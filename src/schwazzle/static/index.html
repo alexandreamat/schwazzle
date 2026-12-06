@@ -84,6 +84,11 @@
   svg .bad-t { fill: var(--bad); font-weight: 600; }
   svg .hit { cursor: pointer; }
   svg .hit:hover rect.box { stroke: var(--fg); }
+  .corrected { margin-bottom: 16px; }
+  .toggle { background: var(--field); color: var(--fg); border: 1px solid var(--line); padding: 6px 12px; border-radius: 999px; font-weight: 500; font-size: .9rem; }
+  .toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .players { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .players button { flex: 1 1 150px; padding: 10px; }
   .notes { margin: 10px 0 0; padding: 0; list-style: none; }
   .notes li { padding: 8px 0; border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: baseline; }
   .notes li span { flex: 1; }
@@ -132,6 +137,24 @@
       <div class="meter"><div id="match-bar"></div></div>
       <div class="chips" id="top"></div>
     </div>
+  </div>
+
+  <div class="card corrected">
+    <label>Hear yourself, corrected</label>
+    <p class="muted" style="margin:0 0 8px">Your own voice with its timing and melody changed to
+      match the reference. Listen for which change makes you sound most native: that is the
+      one to practise first. (Vowels and consonants can't be corrected this way yet.)</p>
+    <div class="row" style="gap:6px">
+      <span style="flex:none" class="muted">Correct:</span>
+      <button class="toggle" style="flex:none" data-fix="duration" aria-pressed="true">Duration &amp; rhythm</button>
+      <button class="toggle" style="flex:none" data-fix="intonation" aria-pressed="true">Intonation</button>
+    </div>
+    <div class="players">
+      <button class="secondary" id="play-you">▶ You</button>
+      <button id="play-fixed">▶ You, corrected</button>
+      <button class="secondary" id="play-ref">▶ Reference</button>
+    </div>
+    <div id="fix-status" class="status"></div>
   </div>
 
   <nav class="tabs" role="tablist" id="tabs"></nav>
@@ -266,9 +289,24 @@ $("record").addEventListener("click", async () => {
     $("record").classList.add("recording");
     setStatus($("status"), "Recording… say the whole text, then press Stop.");
   } catch (e) {
-    showError($("status"), "The microphone isn't available: " + e.message);
+    showError($("status"), e.name === "NotAllowedError" ? micBlockedHelp()
+      : e.name === "NotFoundError" ? "No microphone found. Connect one, or use Upload instead."
+      : "The microphone isn't available here. Use Upload instead.");
   }
 });
+
+// A page can't make the browser ask again once the microphone was refused; only the user can
+// reset it, and the steps depend on the browser.
+function micBlockedHelp() {
+  const ua = navigator.userAgent, host = location.hostname;
+  const safari = /safari/i.test(ua) && !/chrome|chromium|crios|android/i.test(ua);
+  const steps = safari
+    ? `Reload the page and press Record again. If Safari still doesn't ask: Safari › Settings › Websites › Microphone, set ${host} to Ask, then reload.`
+    : /chrome|chromium|edg/i.test(ua)
+      ? `Click the icon left of the address, set Microphone to Allow (or reset the permission), then reload.`
+      : `Allow the microphone for ${host} in the browser's site settings, then reload.`;
+  return `The browser has blocked the microphone for this page. ${steps} On a Mac, also check that the browser is allowed in System Settings › Privacy & Security › Microphone.`;
+}
 
 $("pick").addEventListener("click", () => $("file").click());
 $("file").addEventListener("change", () => {
@@ -319,11 +357,17 @@ async function decode(url) {
   return buffers[url];
 }
 
-let playing = null;
+let sources = [];
+function stopAll() {
+  for (const s of sources) { try { s.stop(); } catch {} }
+  sources = [];
+}
+
 function play(buf, t0, t1, when = 0) {
   const src = audioCtx.createBufferSource();
   src.buffer = buf;
   src.connect(audioCtx.destination);
+  sources.push(src);
   const start = audioCtx.currentTime + when;
   src.start(start, Math.max(0, t0), Math.max(0.05, t1 - t0));
   return start + (t1 - t0);
@@ -338,6 +382,7 @@ function padded(t0, t1, min = 0.35) {
 // Reference first, then you, so they can be compared by ear.
 async function playBoth(refSpan, youSpan) {
   if (audioCtx.state === "suspended") await audioCtx.resume();
+  stopAll();
   const ref = buffers[result.reference.audio_url], you = buffers[result.you.audio_url];
   let end = 0;
   if (refSpan) end = play(ref, ...refSpan) - audioCtx.currentTime + 0.25;
@@ -423,7 +468,53 @@ async function showResults(r) {
   }
   renderTabs();
   $("results").hidden = false;
+  setStatus($("fix-status"), "");
   renderPanel();
+}
+
+// ---------- your voice, corrected ----------
+
+const corrected = {};  // attempt id + fixes -> audio url
+
+function chosenFixes() {
+  return [...document.querySelectorAll("[data-fix]")].filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.dataset.fix);
+}
+
+async function playCorrected(fixes) {
+  if (!fixes.length) return showError($("fix-status"), "Choose at least one thing to correct.");
+  const key = result.id + ":" + [...fixes].sort().join("+");
+  try {
+    if (!corrected[key]) {
+      setStatus($("fix-status"), "Making the corrected version…");
+      const r = await api(`/api/attempts/${encodeURIComponent(result.id)}/corrected`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fixes }),
+      });
+      corrected[key] = r.audio_url;
+    }
+    const buf = await decode(corrected[key]);
+    setStatus($("fix-status"), "");
+    if (audioCtx.state === "suspended") await audioCtx.resume();
+    stopAll();
+    play(buf, 0, buf.duration);
+  } catch (e) {
+    showError($("fix-status"), e.message);
+  }
+}
+
+for (const b of document.querySelectorAll("[data-fix]")) {
+  b.addEventListener("click", () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"));
+}
+$("play-fixed").addEventListener("click", () => playCorrected(chosenFixes()));
+$("play-you").addEventListener("click", () => { const b = buffers[result.you.audio_url]; playBoth(null, [0, b.duration]); });
+$("play-ref").addEventListener("click", () => { const b = buffers[result.reference.audio_url]; playBoth([0, b.duration], null); });
+
+function fixButton(panel, fix, label) {
+  const btn = document.createElement("button");
+  btn.className = "small secondary";
+  btn.style.margin = "0 0 10px";
+  btn.textContent = `▶ Hear yourself with only ${label} corrected`;
+  btn.addEventListener("click", () => playCorrected([fix]));
+  panel.append(btn);
 }
 
 function count(aspect) {
@@ -628,6 +719,7 @@ function voicing(panel) {
 function duration(panel) {
   header(panel, "Duration & rhythm",
     "How long you hold each sound, after allowing for your overall speed. The dashed line is the reference; a bar to the right means you hold the sound longer, to the left shorter. The green band is close enough. English rhythm comes from long stressed vowels and short, weak unstressed ones.");
+  fixButton(panel, "duration", "the durations");
   const lo = Math.log2(0.33), hi = Math.log2(3), scale = (r) => (Math.log2(Math.min(3, Math.max(0.33, r))) - lo) / (hi - lo);
   const rows = result.comparison.pairs.map((p, i) => [p, i]).filter(([p]) => p.duration_ratio !== null).map(([p, i]) => {
     const bad = p.aspects.includes("length"), r = p.duration_ratio;
@@ -651,6 +743,7 @@ function duration(panel) {
 function intonation(panel) {
   header(panel, "Intonation",
     "The melody of your voice: where it rises and falls across the phrase. Each line is measured from that speaker's usual pitch (in semitones, one piano key each), so a deeper voice doesn't count as different; only the shape matters. Your line is stretched to line up with the reference word by word.");
+  fixButton(panel, "intonation", "the melody");
   panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span><span><i style="background:var(--you)"></i>you</span></div>`);
   const W = width(panel), H = 220, top = 10, plotH = H - 50, m = timeMaps(), L = 9;
   const X = (t) => t / m.R * W, Y = (st) => top + (L - Math.max(-L, Math.min(L, st))) / (2 * L) * plotH;

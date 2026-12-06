@@ -20,7 +20,7 @@ from pydantic import BaseModel
 
 from schwazzle import accent
 from schwazzle.align import AlignerMissing, AlignmentError
-from schwazzle.api import Practice
+from schwazzle.api import Practice, UnknownAttempt
 from schwazzle.audio import AudioError
 
 MAX_UPLOAD = 20 * 1024 * 1024  # bytes; minutes of compressed audio
@@ -44,6 +44,10 @@ SETUP_PROBLEM = (
 class ReferenceRequest(BaseModel):
     text: str
     voice: str | None = None
+
+
+class CorrectedRequest(BaseModel):
+    fixes: list[str] = []
 
 
 def create_app(practice: Practice) -> FastAPI:
@@ -86,6 +90,14 @@ def create_app(practice: Practice) -> FastAPI:
             upload.write_bytes(data)
             result = _guard(lambda: practice.attempt(text, upload, voice))
         return with_urls(result.to_dict(), "reference", "you")
+
+    @app.post("/api/attempts/{attempt_id}/corrected")
+    def corrected(attempt_id: str, req: CorrectedRequest) -> dict[str, Any]:
+        try:
+            relative = _guard(lambda: practice.corrected(attempt_id, req.fixes))
+        except UnknownAttempt:
+            raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
+        return {"audio_url": media_url(relative)}
 
     @app.get("/media/{relative:path}")
     def media(relative: str) -> FileResponse:

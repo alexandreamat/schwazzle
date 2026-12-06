@@ -157,3 +157,19 @@ def test_result_has_what_the_page_draws(client: TestClient) -> None:
     pair = body["comparison"]["pairs"][0]
     assert pair["ref_time"] and pair["you_time"] and pair["aspects"] == []
     assert any(p["ref_z"] for p in body["comparison"]["pairs"])
+
+
+def test_corrected_endpoint(client: TestClient) -> None:
+    with SAMPLE_WAV.open("rb") as f:
+        attempt = client.post(
+            "/api/attempt", data={"text": SAMPLE_TEXT}, files={"audio": ("r.wav", f)}
+        ).json()
+    url = f"/api/attempts/{attempt['id']}/corrected"
+    r = client.post(url, json={"fixes": ["intonation", "duration"]})
+    assert r.status_code == 200, r.text
+    audio = client.get(r.json()["audio_url"])
+    assert audio.status_code == 200 and audio.content[:4] == b"RIFF"
+    assert client.post(url, json={"fixes": ["vowels"]}).status_code == 400
+    missing = client.post("/api/attempts/20000101-000000-abcdef/corrected", json={"fixes": []})
+    assert missing.status_code == 404
+    assert client.post("/api/attempts/..%2F..%2Fx/corrected", json={}).status_code == 404

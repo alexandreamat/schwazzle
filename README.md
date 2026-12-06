@@ -82,7 +82,14 @@ the result, one tab per aspect of speech in the usual phonetic terms:
 - prosody (across sounds): **duration & rhythm** and **intonation** (pitch melody, in
   semitones from each speaker's usual pitch); **stress** and **fluency** are planned.
 
-Tap any sound or word to hear the reference, then yourself. The page follows the system's
+Tap any sound or word to hear the reference, then yourself.
+
+**Hear yourself, corrected**: your own recording with its duration & rhythm and/or intonation
+changed to match the reference (Praat's PSOLA: the voice stays yours, only timing and melody
+change). Listen for which correction makes the biggest difference: that is the one to practise
+first. Vowel quality and voicing need the vocal-tract filter changed and are not offered yet.
+The same corrected versions are how a future accent score will be broken down: re-score each
+one, and the drop is that aspect's share of the accent (step 5). The page follows the system's
 light or dark mode. Recordings with far too little speech for the text, and aligner failures,
 come back as plain advice; technical details go to the server log. Settings by environment: `SCHWAZZLE_DATA` (where references and attempts are
 kept, default `./data`), `SCHWAZZLE_ACCENT` (default `en-US`), `SCHWAZZLE_MODELS` (reference

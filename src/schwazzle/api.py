@@ -5,11 +5,13 @@ an attempt and gets the comparison back. Results are dataclasses with JSON-ready
 `to_dict()`. Files live under one data folder:
 
     refs/<key>/ref.wav, ref.TextGrid          reference voice, cached per accent+voice+text
-    attempts/<key>/<id>/upload.*, you.wav, you.TextGrid, result.json
+    attempts/<key>/<id>/upload.*, you.wav, you.TextGrid, result.json,
+                        corrected-<fixes>.wav   your voice with timing/melody corrected
 """
 
 import hashlib
 import json
+import re
 import secrets
 import shutil
 import tempfile
@@ -20,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from schwazzle import audio, tts
+from schwazzle import audio, resynth, tts
 from schwazzle.accent import Accent
 from schwazzle.align import (
     AlignerMissing,
@@ -37,6 +39,11 @@ MAX_TEXT = 600  # characters; about a minute of speech
 # Least speech per word before aligning is worth trying. Natives average 0.25-0.3 s a word;
 # well below this, words are missing and the aligner would fail or force a nonsense fit.
 MIN_SPEECH_PER_WORD = 0.12
+_ATTEMPT_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
+
+
+class UnknownAttempt(LookupError):
+    pass
 
 
 class AttemptError(ValueError):
@@ -162,6 +169,36 @@ class Practice:
         )
         (folder / "result.json").write_text(json.dumps(result.to_dict()), encoding="utf-8")
         return result
+
+    def corrected(self, attempt_id: str, fixes: list[str]) -> str:
+        """Your recording from attempt `attempt_id` with `fixes` (see resynth.FIXES) applied;
+        made once, then cached. Returns its path relative to the data folder."""
+        fixes = sorted(set(fixes))
+        if unknown := set(fixes) - set(resynth.FIXES):
+            raise ValueError(f"unknown correction: {', '.join(sorted(unknown))}")
+        folder = self._attempt_folder(attempt_id)
+        dst = folder / f"corrected-{'+'.join(fixes) or 'none'}.wav"
+        with self._lock(attempt_id):
+            if not dst.exists():
+                saved = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+                ref = self.reference(saved["text"], saved["voice"]).analysis
+                wav = folder / "you.wav"
+                you = analyze(wav, read_textgrid(folder / "you.TextGrid"), accent=self.accent)
+                comparison = compare(ref, you, self.accent)
+                part = dst.with_suffix(".part.wav")
+                resynth.correct(wav, you, ref, comparison, fixes, part)
+                part.rename(dst)
+        return str(dst.relative_to(self.data_dir))
+
+    def _attempt_folder(self, attempt_id: str) -> Path:
+        found = (
+            list((self.data_dir / "attempts").glob(f"*/{attempt_id}/result.json"))
+            if _ATTEMPT_ID.match(attempt_id)
+            else []
+        )
+        if not found:
+            raise UnknownAttempt(attempt_id)
+        return found[0].parent
 
     def file(self, relative: str) -> Path:
         """A file under the data folder, for serving; refuses anything outside it."""
