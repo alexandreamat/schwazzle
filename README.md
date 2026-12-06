@@ -96,6 +96,10 @@ conda run -n mfa mfa model download g2p english_us_arpa
 export SCHWAZZLE_MFA="conda run -n mfa mfa"   # or put mfa on PATH
 ```
 
+Without conda, micromamba (a small stand-alone conda, `brew install micromamba` on macOS)
+does the same: replace `conda` with `micromamba` above, set
+`MAMBA_ROOT_PREFIX=~/micromamba`, and use `SCHWAZZLE_MFA="micromamba run -n mfa mfa"`.
+
 Model names come from the accent's `accent.yaml`. One alignment takes a few seconds once the
 aligner is warm. A word missing from the dictionary switches to a slower mode (about a minute)
 in which the g2p model guesses its pronunciation from the spelling.

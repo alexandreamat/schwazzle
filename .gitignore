@@ -7,3 +7,4 @@ dist/
 *.wav
 !tests/data/*.wav
 data/
+.claude/
