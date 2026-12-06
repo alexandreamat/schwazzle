@@ -158,7 +158,7 @@ def _vowel_note(d1: float, d2: float) -> str | None:
         parts.append("mouth more open" if d1 > 0 else "mouth more closed")
     if abs(d2) >= VOWEL_SHIFT:
         parts.append("tongue further forward" if d2 > 0 else "tongue further back or lips rounder")
-    return "vowel differs: " + " and ".join(parts) + " than the reference" if parts else None
+    return " and ".join(parts) + " than the reference" if parts else None
 
 
 def _pair_phones(
