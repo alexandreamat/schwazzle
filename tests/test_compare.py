@@ -33,7 +33,7 @@ def test_detects_a_long_sound_and_a_shifted_vowel(sample: Analysis) -> None:
     worst = c.top()[0]
     assert (worst.word, worst.phone) == ("see", "IY1")
     assert any(n.startswith("duration ×") for n in worst.notes)
-    assert any(n.startswith("F1 +1.5 SD") for n in worst.notes)
+    assert any(n.startswith("vowel quality differs") for n in worst.notes)
     row = c.to_dict()["pairs"][c.pairs.index(worst)]
     assert row["ipa"] == "i" and row["example"] == "fleece"
 

@@ -246,12 +246,11 @@ def _recognition(
         "inserted_after": _ipa(yv.after),
     }
     found: list[tuple[str, float]] = []
-    sure = f"/{expected}/ at most {chance:.0%} likely"
     weight = PHONE_SEVERITY * (1 - chance)
     if checked and not heard and chance < MAX_CHANCE_DELETED:
-        found.append((f"not recognised ({sure})", weight))
+        found.append((f"/{expected}/ not recognised", weight))
     elif checked and heard and not same(heard, expected) and chance < MAX_CHANCE_SUBSTITUTED:
-        found.append((f"recognised as [{heard}] ({sure})", weight))
+        found.append((f"recognised as [{heard}] instead of /{expected}/", weight))
     # An insertion counts only if the reference has none there.
     for where, mine, theirs in (("before", yv.before, rv.before), ("after", yv.after, rv.after)):
         if mine and not theirs:
@@ -264,10 +263,11 @@ def _ipa(heard: Sequence[Heard]) -> str:
 
 
 def _vowel_note(d1: float, d2: float) -> str | None:
-    """Formant differences in standard deviations (SD) of the speaker's own vowels."""
+    """A note if F1 or F2 differs by VOWEL_SHIFT standard deviations of the speaker's own
+    vowels or more. The amount is shown on the vowel chart, not in words."""
     if abs(d1) < VOWEL_SHIFT and abs(d2) < VOWEL_SHIFT:
         return None
-    return f"F1 {d1:+.1f} SD, F2 {d2:+.1f} SD relative to the reference (Lobanov-normalised)"
+    return "vowel quality differs from the reference's (see the vowel chart)"
 
 
 def _pair_phones(

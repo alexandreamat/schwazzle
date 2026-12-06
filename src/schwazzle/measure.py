@@ -11,10 +11,10 @@ Terms:
 - voicing: share of the phone during which the vocal folds vibrate (Praat finds a pitch).
   Pitch is only reported for a phone voiced at least half the time, so a voiceless /s/
   does not inherit the pitch of the vowel next to it.
-- formant trajectory: F1 and F2 at evenly spaced points through the vowel (20% to 80% of it,
-  away from the transitions into the neighbouring consonants). Vowels are not static: a
-  diphthong (price, face) moves a lot, and even "pure" vowels drift (vowel-inherent spectral
-  change), so a path says more than one midpoint.
+- formant trajectory: F1 and F2 at the vowel's onset and offset (medians over 20-40% and
+  60-80% of it, away from the transitions into the neighbouring consonants). Vowels are not
+  static: a diphthong (price, face) moves a lot, and even "pure" vowels drift (vowel-inherent
+  spectral change), so onset and offset say more than one midpoint.
 - Lobanov normalisation: each formant as a z-score over the speaker's own vowels, so that a
   longer or shorter vocal tract does not read as accent. Over one phrase the mean depends on
   which vowels it has; that is fine for comparing two speakers saying the same phrase.
@@ -34,9 +34,11 @@ from schwazzle.align import Alignment
 MIN_VOICING = 0.5
 
 N_FORMANTS = 3
-TRACK_POINTS = 7  # formant trajectory samples per vowel
+# Formant trajectory: onset and offset of vowels at least this long (shorter ones move too
+# little, over too few analysis frames, to measure), sampled every TRACK_STEP.
+MIN_TRACK_DURATION, TRACK_STEP = 0.1, 0.005
 
-type Track = tuple[tuple[float, float], ...]  # (F1, F2) pairs through a vowel
+type Track = tuple[tuple[float, float], ...]  # (F1, F2) at a vowel's onset and offset
 
 # dB above the noise floor for a frame to count as speech (`speech_time`).
 SPEECH_ABOVE_FLOOR = 12.0
@@ -241,17 +243,24 @@ def _vowel_formants(formant: Any, start: float, end: float) -> tuple[float, ...]
 
 
 def _formant_track(formant: Any, start: float, end: float) -> Track | None:
-    """F1, F2 at TRACK_POINTS times from 20% to 80% of the vowel; gaps (no formant found)
-    are filled from their neighbours, and a vowel with fewer than half the points has none."""
-    times = np.linspace(start + 0.2 * (end - start), start + 0.8 * (end - start), TRACK_POINTS)
-    cols = []
-    for i in (1, 2):
-        v = np.array([formant.get_value_at_time(i, t) for t in times], dtype=float)
-        ok = np.isfinite(v)
-        if ok.sum() < TRACK_POINTS / 2:
-            return None
-        cols.append(np.interp(times, times[ok], v[ok]))
-    return tuple((float(a), float(b)) for a, b in zip(cols[0], cols[1], strict=True))
+    """F1, F2 at the vowel's onset and offset: the medians over 20-40% and 60-80% of it. A
+    median over several frames, not single frames, because the tracker can briefly take one
+    formant for another (F1 and F2 lie close together in back vowels). None for a vowel too
+    short for its movement to be measured."""
+    if end - start < MIN_TRACK_DURATION:
+        return None
+    points = []
+    for a, b in ((0.2, 0.4), (0.6, 0.8)):
+        times = np.arange(start + a * (end - start), start + b * (end - start), TRACK_STEP)
+        point = []
+        for i in (1, 2):
+            v = np.array([formant.get_value_at_time(i, t) for t in times], dtype=float)
+            v = v[np.isfinite(v)]
+            if not v.size:
+                return None
+            point.append(float(np.median(v)))
+        points.append((point[0], point[1]))
+    return tuple(points)
 
 
 def _frames(times: np.ndarray, start: float, end: float) -> np.ndarray:

@@ -91,7 +91,7 @@ def test_substitution_is_found(practice: Practice, fakes: Fakes, tmp_path: Path)
     result = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
     flagged = [p for p in result.comparison.pairs if "phones" in p.aspects]
     assert len(flagged) == 1 and flagged[0].heard == "θ" and flagged[0].checked
-    assert flagged[0].notes[0] == "recognised as [θ] (/s/ at most 0% likely)"
+    assert flagged[0].notes[0] == "recognised as [θ] instead of /s/"
     assert list(tmp_path.glob("refs/*/ref.heard.npz"))  # the reference's is cached
 
 

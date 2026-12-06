@@ -82,13 +82,13 @@
   .chip { padding: 5px 12px; border-radius: 999px; background: var(--field); color: var(--fg); border: 1px solid var(--line); font-size: .9rem; font-weight: 500; }
   .chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
   /* Tabs in three boxed groups: overview, segmental, prosody. */
-  .tabs { display: grid; grid-template-columns: minmax(150px, auto) 1fr 1fr; gap: 10px; margin-bottom: 16px; }
-  @media (max-width: 640px) { .tabs { grid-template-columns: 1fr; } }
-  .tabgroup { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 10px; }
-  .tabgroup:has([aria-selected="true"]) { border-color: var(--accent); }
-  .tabgroup > b { display: block; font-size: .9rem; }
-  .tabgroup > small { display: block; color: var(--muted); font-size: .78rem; margin-bottom: 6px; }
+  .tabs { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: center; margin-bottom: 16px;
+    border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .tabgroup { display: contents; }
+  .tabgroup > b { font-size: .9rem; line-height: 1.15; }
+  .tabgroup > b small { display: block; color: var(--muted); font-size: .75rem; font-weight: 400; }
   .tabgroup > div { display: flex; flex-wrap: wrap; gap: 6px; }
+  @media (max-width: 640px) { .tabs { grid-template-columns: 1fr; gap: 4px; } .tabgroup > div { margin-bottom: 6px; } }
   .tab { background: var(--field); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; white-space: nowrap; font-weight: 600; font-size: .92rem; }
   .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .tab .n { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; font-size: .75rem; background: var(--bad); color: var(--bg); }
@@ -105,7 +105,7 @@
   .pr-word { display: flex; flex-direction: column; gap: 3px; }
   .pr-word > b { font-weight: 500; font-size: .85rem; color: var(--muted); }
   .pr-cols { display: flex; gap: 2px; }
-  .pr-col, .pr-head { display: grid; grid-template-rows: repeat(3, 30px); gap: 2px; }
+  .pr-col, .pr-head { display: grid; grid-template-rows: repeat(2, 30px); gap: 2px; }
   .pr-head span { display: flex; align-items: center; font-size: .8rem; color: var(--muted); padding-right: 6px; }
   .pr-col > * { min-width: 30px; padding: 0 5px; display: flex; align-items: center; justify-content: center;
     border-radius: 5px; font-size: 1.05rem; background: var(--seg-b); color: var(--fg); border: 0; }
@@ -113,6 +113,7 @@
   .pr-col button { cursor: pointer; }
   .pr-col.bad button[data-who="you"] { background: var(--bad-bg); color: var(--bad); font-weight: 600; outline: 1px solid var(--bad-line); }
   .pr-col.unchecked button { opacity: .45; }
+  .pr-col button.ref { color: var(--ref); }
   .pr-col.extra > * { min-width: 22px; }
   .pr-col button:disabled { cursor: default; }
   svg { display: block; width: 100%; overflow: visible; }
@@ -133,11 +134,7 @@
   .vowel { border-top: 1px solid var(--line); padding: 12px 0; margin-top: 8px; }
   .vowel h4 { margin: 0 0 4px; font-size: 1.05rem; }
   .bad { color: var(--bad); }
-  table.meas { border-collapse: collapse; font-size: .88rem; margin: 6px 0; font-variant-numeric: tabular-nums; }
-  table.meas th, table.meas td { padding: 3px 12px 3px 0; text-align: right; }
-  table.meas th:first-child, table.meas td:first-child { text-align: left; }
-  table.meas td.r { color: var(--ref); font-weight: 600; } table.meas td.y { color: var(--you); font-weight: 600; }
-  .spectra { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 6px; }
+  .spectrum { margin-top: 6px; }
   .take { margin-top: 12px; }
   .notes { margin: 12px 0 0; padding: 0; list-style: none; }
   .notes li { border-top: 1px solid var(--line); padding: 8px 2px 0; }
@@ -191,13 +188,14 @@
     </div>
     <div id="status" class="status"></div>
   </div>
-  <div class="nav"><button class="link" data-go="1">← Choose another text</button></div>
+  <div class="nav"><button class="link" data-go="1">← Choose another text</button><button class="link back-full" hidden>↩ Back to the whole text</button></div>
 </section>
 
 <!-- Step 3 -->
 <section id="step3" hidden>
   <div class="nav" style="margin:0 0 12px">
     <button class="secondary" data-go="2">↺ Record again</button>
+    <button class="link back-full" hidden>↩ Back to the whole text</button>
     <button class="link" data-go="1">Choose another text</button>
   </div>
 
@@ -229,6 +227,7 @@
   <div id="closer">
     <h2>Look closer</h2>
     <div class="chips" id="words" aria-label="Show the whole text or one word"></div>
+    <p id="word-practice" hidden></p>
     <nav class="tabs" role="tablist" id="tabs"></nav>
     <div id="play-status" class="status small"></div>
     <div id="panel"></div>
@@ -298,11 +297,13 @@ function go(n) {
     b.disabled = k === 3 && !result;
   }
   setStatus($("status1"), "");
+  for (const b of document.querySelectorAll(".back-full")) b.hidden = !practiceFrom;
   if (n === 2) enterRecord();
   if (n === 3) { renderTop(); renderPanel(); }
   window.scrollTo(0, 0);
 }
 for (const b of document.querySelectorAll("[data-go]")) b.addEventListener("click", () => go(Number(b.dataset.go)));
+for (const b of document.querySelectorAll(".back-full")) b.addEventListener("click", backToFullText);
 $("next1").addEventListener("click", () => go(2));
 
 async function init() {
@@ -319,8 +320,8 @@ async function init() {
   for (const [id, desc] of Object.entries(accent.voices)) $("voice").append(new Option(desc, id));
   const saved = localStorage.getItem("schwazzle.voice." + accent.code);
   if (saved && saved in accent.voices) $("voice").value = saved;
-  select.addEventListener("change", textChanged);
-  $("own").addEventListener("input", textChanged);
+  select.addEventListener("change", () => { practiceFrom = null; textChanged(); });
+  $("own").addEventListener("input", () => { practiceFrom = null; textChanged(); });
   $("voice").addEventListener("change", () => {
     localStorage.setItem("schwazzle.voice." + accent.code, $("voice").value);  // remembered in this browser
     result = null;
@@ -328,6 +329,26 @@ async function init() {
   });
   textChanged();
   go(1);
+}
+
+// Practising one word of a longer text: the text to come back to.
+let practiceFrom = null;
+
+function practiseWord(word) {
+  practiceFrom ||= { item: $("item").value, own: $("own").value };
+  $("item").value = "own";
+  $("own").value = word;
+  textChanged();
+  go(2);
+}
+
+function backToFullText() {
+  if (!practiceFrom) return;
+  $("item").value = practiceFrom.item;
+  $("own").value = practiceFrom.own;
+  practiceFrom = null;
+  textChanged();
+  go(2);
 }
 
 function textChanged() {
@@ -455,74 +476,63 @@ async function submit(blob, name) {
   }
 }
 
-// ---------- playing parts of the native players ----------
+// ---------- playing one sound or one word ----------
 
-let playToken = 0;
-const players = () => [$("p-ref"), $("p-you"), $("p-fixed")];
+// A tapped sound or word plays from the audio already decoded for the waveforms (Web Audio),
+// exactly from its start to its end: no seeking in the native players, which some browsers
+// get wrong. One plays at a time; it stops when a native player starts, and the reverse.
+let audioCtx = null, current = null;
 
-// Play one stretch of one recording in its own native player, so the usual controls show
-// where it is and can stop it. Browsers only allow sound started straight from a click, so
-// when the file is loaded (the usual case) the seek and play() happen right here. If it isn't
-// loaded yet, play() starts it muted, then it seeks and unmutes. `mark` is highlighted while
-// it plays.
-function playSpan(el, t0, t1, mark) {
-  const token = ++playToken, start = Math.max(0, t0);
-  for (const a of players()) if (a !== el) a.pause();
-  document.querySelectorAll(".playing").forEach((x) => x.classList.remove("playing"));
-  let started;
-  if (el.readyState >= 1) {
-    el.muted = false;
-    el.currentTime = start;
-    started = el.play();
-  } else {
-    el.muted = true;
-    started = el.play().then(async () => {
-      if (el.readyState < 1) await once(el, "loadedmetadata");
-      el.currentTime = start;
-      await once(el, "seeked");
-      el.muted = false;
-    });
-  }
-  started.then(() => {
-    if (token !== playToken) return;
-    setStatus($("play-status"), "");
+function stopSpan() {
+  if (!current) return;
+  try { current.src.stop(); } catch { /* already ended */ }
+  current.mark?.classList.remove("playing");
+  current = null;
+}
+
+function playSpan(url, t0, t1, mark) {
+  stopSpan();
+  for (const a of document.querySelectorAll("audio")) a.pause();
+  const buf = buffers[url];
+  if (!buf) return;
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = "playback";  // iPhone: play even in silent mode
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state !== "running") audioCtx.resume();
+    const a = Math.max(0, t0), d = Math.min(buf.duration, t1) - a;
+    if (d <= 0) return;
+    const src = audioCtx.createBufferSource(), gain = audioCtx.createGain(), now = audioCtx.currentTime + 0.01;
+    const fade = Math.min(0.008, d / 4);  // a few ms in and out, so the cut doesn't click
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(1, now + fade);
+    gain.gain.setValueAtTime(1, now + d - fade);
+    gain.gain.linearRampToValueAtTime(0, now + d);
+    src.buffer = buf;
+    src.connect(gain).connect(audioCtx.destination);
+    src.start(now, a, d);
     mark?.classList.add("playing");
-    const tick = () => {
-      if (token !== playToken || el.paused) return mark?.classList.remove("playing");
-      if (el.currentTime >= t1) { el.pause(); return mark?.classList.remove("playing"); }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }).catch((e) => {
-    el.muted = false;
+    current = { src, mark };
+    src.onended = () => { if (current?.src === src) { mark?.classList.remove("playing"); current = null; } };
+    setStatus($("play-status"), "");
+  } catch (e) {
     showError($("play-status"), "Couldn't play the recording here: " + e.message);
-  });
-}
-
-function once(el, event) {
-  return new Promise((resolve) => el.addEventListener(event, resolve, { once: true }));
-}
-
-// A single sound is too short to hear; play it with a little of its surroundings.
-function padded([t0, t1], min = 0.4) {
-  const pad = Math.max(0.08, (min - (t1 - t0)) / 2);
-  return [t0 - pad, t1 + pad];
+  }
 }
 
 // One click plays one recording: the reference's or yours, never both in a row.
 function playPair(i, who, mark) {
   const t = result.comparison.pairs[i][who + "_time"];
-  if (t) playSpan($(who === "ref" ? "p-ref" : "p-you"), ...padded(t), mark);
+  if (t) playSpan(who === "ref" ? result.reference.audio_url : result.you.audio_url, t[0], t[1], mark);
 }
 
 function wordSpan(phones, wi) {
   const ps = phones.filter((p) => p.word_index === wi);
-  return ps.length ? [ps[0].start - 0.06, ps[ps.length - 1].end + 0.06] : null;
+  return ps.length ? [ps[0].start - 0.03, ps[ps.length - 1].end + 0.03] : null;
 }
 
 function playWord(wi, who, mark) {
-  const span = wordSpan((who === "ref" ? result.reference : result.you).analysis.phones, wi);
-  if (span) playSpan($(who === "ref" ? "p-ref" : "p-you"), ...span, mark);
+  const r = who === "ref" ? result.reference : result.you, span = wordSpan(r.analysis.phones, wi);
+  if (span) playSpan(r.audio_url, ...span, mark);
 }
 
 function playButtons(i) {
@@ -560,7 +570,6 @@ async function showResults(r) {
   view.tab = "alignment";
   $("p-ref").src = r.reference.audio_url;
   $("p-you").src = r.you.audio_url;
-  $("p-ref").load(); $("p-you").load();  // ready before the first click, so seeking is instant
   renderTop();
   renderWords();
   renderTabs();
@@ -704,6 +713,16 @@ function renderWords() {
   for (const b of $("words").querySelectorAll("[data-w]")) {
     b.addEventListener("click", () => selectWord(b.dataset.w === "" ? null : Number(b.dataset.w)));
   }
+  renderWordPractice();
+}
+
+function renderWordPractice() {
+  const w = view.word === null ? null : words(result.reference.analysis.phones).find((x) => x.index === view.word);
+  const many = new Set(result.reference.analysis.phones.map((p) => p.word_index)).size > 1;
+  $("word-practice").hidden = !w || !many;
+  if (!w || !many) return;
+  $("word-practice").innerHTML = `<button class="secondary">Practise just “${esc(w.word)}” →</button>`;
+  $("word-practice").querySelector("button").addEventListener("click", () => practiseWord(w.word));
 }
 
 function selectWord(index) {
@@ -715,7 +734,7 @@ function tabsFor(r) { return TABS.flatMap((g) => g.items).filter((t) => !t.when 
 function renderTabs() {
   const inView = pairsInView();
   if (!tabsFor(result).some((t) => t.id === view.tab)) view.tab = "alignment";
-  $("tabs").innerHTML = TABS.map((g) => `<div class="tabgroup"><b>${esc(g.group)}</b><small>${esc(g.about)}</small><div>` +
+  $("tabs").innerHTML = TABS.map((g) => `<div class="tabgroup"><b>${esc(g.group)}<small>${esc(g.about)}</small></b><div>` +
     g.items.filter((t) => !t.when || t.when(result)).map((t) => {
       const n = inView.filter(([p]) => p.aspects.includes(t.aspect)).length;
       return `<button class="tab" role="tab" data-tab="${t.id}" aria-selected="${view.tab === t.id}"
@@ -889,7 +908,7 @@ function alignment(panel) {
 
 function phones(panel) {
   header(panel, "Phone recognition",
-    "Forced alignment only places the phones the text expects. A phone recogniser listens without the text and transcribes what it hears, so it shows substitutions (another phone in place of the expected one), deletions (–) and insertions (+). Rows: the expected phone (from the pronouncing dictionary; two where a word has two pronunciations and you used the other one), what the recogniser heard in the reference, and in yours. Red: differs from the expected phone. Faded: the recogniser didn't hear the reference's phone as expected either, so yours isn't judged there. Tap a phone to play it.");
+    "Forced alignment only places the phones the text expects. A phone recogniser listens without the text and transcribes what it hears, so it shows substitutions (another phone in place of the expected one), deletions (–) and insertions (+). Top row: the expected phones, as the reference says them; bottom row: what the recogniser heard in yours. Red: differs. Faded: the recogniser didn't hear the reference's phone as expected either, so yours isn't judged there. Tap a phone to hear just that phone.");
   const byWord = new Map();
   for (const [p, i] of pairsInView()) {
     if (!p.ref_time || !p.you_time) continue;
@@ -899,26 +918,25 @@ function phones(panel) {
     if (p.inserted_before) cols.push(extraCol(p.inserted_before, flag("before")));
     const judged = p.aspects.includes("phones") && !/recognised (before|after) it$/.test(p.notes[p.aspects.indexOf("phones")]);
     cols.push(`<div class="pr-col ${judged ? "bad" : ""} ${p.checked ? "" : "unchecked"}" title="${esc(p.notes.filter((_, k) => p.aspects[k] === "phones").join("; ") || (p.checked ? "as expected" : "not judged: the reference's phone wasn't recognised as expected either"))}">
-      <span class="ipa">/${esc(p.you_ipa && p.you_ipa !== p.ipa ? p.ipa + ", " + p.you_ipa : p.ipa)}/</span>
-      <button class="ipa" data-pair="${i}" data-who="ref">${esc(p.ref_heard === "" ? "–" : p.ref_heard)}</button>
+      <button class="ipa ref" data-pair="${i}" data-who="ref">${esc(p.you_ipa && p.you_ipa !== p.ipa ? p.ipa + " | " + p.you_ipa : p.ipa)}</button>
       <button class="ipa" data-pair="${i}" data-who="you">${esc(p.heard === "" ? "–" : p.heard)}</button></div>`);
     if (p.inserted_after) cols.push(extraCol(p.inserted_after, flag("after")));
   }
-  const head = `<div class="pr-word"><b>&nbsp;</b><div class="pr-head"><span>Expected</span><span>Reference</span><span>You</span></div></div>`;
+  const head = `<div class="pr-word"><b>&nbsp;</b><div class="pr-head"><span>Reference</span><span>You</span></div></div>`;
   panel.insertAdjacentHTML("beforeend", `<div class="pr">${head}` + [...byWord.values()].map((w) =>
     `<div class="pr-word"><b>${esc(w.word)}</b><div class="pr-cols">${w.cols.join("")}</div></div>`).join("") + "</div>");
   notesList(panel, "phones");
 }
 
 function extraCol(ipa, bad) {
-  return `<div class="pr-col extra ${bad ? "bad" : ""}" title="recognised in addition to the expected phones"><span></span><span></span><button class="ipa" data-who="you" disabled>+${esc(ipa)}</button></div>`;
+  return `<div class="pr-col extra ${bad ? "bad" : ""}" title="recognised in addition to the expected phones"><span></span><button class="ipa" data-who="you" disabled>+${esc(ipa)}</button></div>`;
 }
 
 // ---------- Vowel quality: formant trajectories and spectral slices, one word at a time ----------
 
 function vowels(panel) {
   header(panel, "Vowel quality",
-    "Vowel quality is described by the first two formants, F1 and F2: resonance frequencies of the vocal tract, seen as the peaks of the spectral envelope. Formants are normalised per speaker (Lobanov: standard deviations, SD, from that speaker's mean over the whole text), so speakers with different vocal-tract lengths can be compared.");
+    "Vowel quality is described by the first two formants, F1 and F2: resonances of the vocal tract, seen as the peaks of the spectral envelope (below). F1 is higher in an open vowel, F2 in a front vowel. Pitch (F0, intonation) is a different thing. Each speaker's formants are measured against their own vowels (Lobanov normalisation, in standard deviations, SD), so a deeper or higher voice can be compared.");
   const pairs = result.comparison.pairs;
   if (view.word === null) {
     const flagged = new Set(pairs.filter((p) => p.aspects.includes("vowels")).map((p) => p.word_index));
@@ -936,11 +954,11 @@ function vowels(panel) {
 }
 
 // F1/F2 plane, oriented as a standard vowel chart (F2 falls to the right, F1 rises downward).
-// Each vowel is a trajectory from 20% to 80% of its duration, arrow at the end. In the
+// Each vowel is an arrow from its onset to its offset (or a dot at its midpoint, if short). In the
 // background, the reference speaker's vowel categories (mean midpoints over the whole text).
 function vowelSpace(panel, vs) {
   panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span>
-    <span><i style="background:var(--you)"></i>you</span><span>solid: each vowel's F1/F2 trajectory (20% → 80% of it)</span><span>dashed: on to the next vowel</span>
+    <span><i style="background:var(--you)"></i>you</span><span>solid arrow: from the vowel's onset to its offset (a dot: too short to measure its movement)</span><span>dashed: on to the next vowel</span>
     <span>grey symbols: the reference speaker's vowels over the whole text</span></div>`);
   const W = Math.min(width(panel), 620), H = Math.round(W * 0.75), padL = 46, padB = 40, padT = 14, padR = 14, L = 2.5;
   const X = (z) => padL + (L - z) / (2 * L) * (W - padL - padR);
@@ -992,27 +1010,18 @@ function vowelSpace(panel, vs) {
 }
 
 function vowelDetail(panel, p, i) {
-  const f = (v) => (v === null || v === undefined ? "–" : Math.round(v));
-  const rf = p.ref_formants || [], yf = p.you_formants || [];
-  const note = p.aspects.includes("vowels") ? `<p class="bad small" style="margin:2px 0">${esc(p.notes[p.aspects.indexOf("vowels")])}</p>` : "";
   const id = `spec-${i}`;
   panel.insertAdjacentHTML("beforeend", `<div class="vowel">
-    <h4><span class="ipa">/${esc(p.ipa)}/</span> in “${esc(p.word)}”</h4>${note}
-    <table class="meas"><tr><th></th><th>F1</th><th>F2</th><th>F3</th><th>duration</th></tr>
-      <tr><td class="r">Reference</td><td>${f(rf[0])} Hz</td><td>${f(rf[1])} Hz</td><td>${f(rf[2])} Hz</td><td>${p.ref_ms ?? "–"} ms</td></tr>
-      <tr><td class="y">You</td><td>${f(yf[0])} Hz</td><td>${f(yf[1])} Hz</td><td>${f(yf[2])} Hz</td><td>${p.you_ms ?? "–"} ms</td></tr></table>
+    <h4><span class="ipa">/${esc(p.ipa)}/</span> in “${esc(p.word)}”</h4>
     ${playButtons(i)}
-    <p class="muted small" style="margin:6px 0 0">Spectral slice at the vowel's midpoint (30 ms window, pre-emphasised): FFT spectrum (thin) and LPC spectral envelope (thick); dashed lines: F1–F3 from the formant tracker.</p>
-    <div class="spectra" id="${id}"><div data-who="ref" class="muted small">Loading…</div><div data-who="you" class="muted small">Loading…</div></div>
+    <p class="muted small" style="margin:6px 0 0">Spectral envelope at the middle of the vowel, both speakers superimposed. Its peaks are the formants: F1 and F2 set the vowel quality (F1: how open, F2: how front), F3 colours it (lower in an r-coloured vowel). The frequency axis is scaled to each speaker's vocal-tract length, so that a deeper voice does not shift the peaks.</p>
+    <div class="spectrum" id="${id}"><span class="muted small">Loading…</span></div>
   </div>`);
-  for (const who of ["ref", "you"]) {
-    const t = p[who + "_time"], box = document.querySelector(`#${id} [data-who="${who}"]`);
-    if (!t) { box.textContent = "Not found in this recording."; continue; }
-    loadSpectrum(who, t).then((sp) => {
-      box.className = "";
-      box.innerHTML = spectrumSvg(sp, who === "ref" ? rf : yf, who, Math.min(width(panel), 900) >= 640 ? (width(panel) - 12) / 2 : width(panel));
-    }).catch((e) => { box.className = "small"; box.textContent = e.message; });
-  }
+  const box = document.getElementById(id);
+  const get = (who) => (p[who + "_time"] ? loadSpectrum(who, p[who + "_time"]).catch(() => null) : Promise.resolve(null));
+  Promise.all([get("ref"), get("you")]).then(([ref, you]) => {
+    box.innerHTML = ref || you ? spectrumSvg({ ref, you }, Math.min(width(panel), 720)) : '<span class="muted small">Too little sound there to analyse.</span>';
+  });
 }
 
 const spectra = {};
@@ -1023,23 +1032,36 @@ function loadSpectrum(who, [start, end]) {
   }));
 }
 
-function spectrumSvg(sp, formants, who, W) {
-  const H = 190, padL = 38, padB = 30, padT = 22, padR = 8, maxF = 5000, minDb = -70;
-  const X = (f) => padL + f / maxF * (W - padL - padR), Y = (db) => padT + Math.min(1, -db / -minDb) * (H - padT - padB);
-  const col = who === "ref" ? C.ref : C.you;
-  const line = (vals) => sp.freqs.map((f, k) => f <= maxF ? `${k ? "L" : "M"}${X(f).toFixed(1)},${Y(Math.max(minDb, vals[k])).toFixed(1)}` : "").join("");
-  let s = `<text x="${padL}" y="12" style="font-weight:600">${who === "ref" ? "Reference" : "You"}</text>`;
-  for (let f = 0; f <= maxF; f += 1000) s += `<line x1="${X(f)}" x2="${X(f)}" y1="${padT}" y2="${H - padB}" stroke="${C.grid}"/><text x="${X(f)}" y="${H - padB + 14}" text-anchor="middle" class="muted-t">${f / 1000}k</text>`;
-  for (let db = 0; db >= -60; db -= 20) s += `<line x1="${padL}" x2="${W - padR}" y1="${Y(db)}" y2="${Y(db)}" stroke="${C.grid}"/><text x="${padL - 4}" y="${Y(db) + 4}" text-anchor="end" class="muted-t">${db}</text>`;
-  s += `<text x="${W - padR}" y="${H - 2}" text-anchor="end" class="muted-t">Hz</text><text x="2" y="${padT - 6}" class="muted-t">dB</text>`;
-  s += `<path d="${line(sp.spectrum_db)}" fill="none" stroke="${col}" stroke-width="1" opacity=".5"/>`;
-  s += `<path d="${line(sp.envelope_db)}" fill="none" stroke="${col}" stroke-width="2.5"/>`;
-  formants.slice(0, 3).forEach((f, k) => {
-    if (!f || f > maxF) return;
-    s += `<line x1="${X(f)}" x2="${X(f)}" y1="${padT}" y2="${H - padB}" stroke="${C.fg}" stroke-dasharray="3 3"/>
-      <text x="${X(f) + 3}" y="${padT + 10 + k * 13}" style="font-size:11px">F${k + 1} ${Math.round(f)}</text>`;
+// Both envelopes on one plot. x: frequency as a share of each speaker's formant ceiling (which
+// scales with vocal-tract length), so the same vowel peaks in the same place for both.
+function spectrumSvg(slices, W) {
+  const H = 220, padL = 12, padB = 26, padT = 34, padR = 12, minDb = -60;
+  const Y = (db) => padT + Math.min(1, db / minDb) * (H - padT - padB);
+  let s = `<line x1="${padL}" x2="${W - padR}" y1="${H - padB}" y2="${H - padB}" stroke="${C.axis}"/>
+    <text x="${padL}" y="${H - 8}" class="muted-t">low</text><text x="${W - padR}" y="${H - 8}" text-anchor="end" class="muted-t">high</text>
+    <text x="${W / 2}" y="${H - 8}" text-anchor="middle" class="muted-t">frequency →</text>`;
+  const who = [["ref", "Reference"], ["you", "You"]].filter(([k]) => slices[k]), labels = [];
+  who.forEach(([k, name], n) => {
+    const sp = slices[k], col = k === "ref" ? C.ref : C.you, top = Math.max(...sp.freqs);
+    const X = (f) => padL + f / top * (W - padL - padR);
+    const d = sp.freqs.map((f, j) => `${j ? "L" : "M"}${X(f).toFixed(1)},${Y(Math.max(minDb, sp.envelope_db[j])).toFixed(1)}`).join("");
+    s += `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.5"/>
+      <text x="${padL + n * 110}" y="14" style="font-weight:600;fill:${col}">— ${name}</text>`;
+    sp.peaks.slice(0, 3).forEach((f, j) => {
+      const at = sp.freqs.reduce((b, g, q) => (Math.abs(g - f) < Math.abs(sp.freqs[b] - f) ? q : b), 0);
+      const y = Y(Math.max(minDb, sp.envelope_db[at]));
+      s += `<circle cx="${X(f)}" cy="${y}" r="3.5" fill="${col}"/>`;
+      labels.push({ x: X(f), y: y - 9, text: `F${j + 1}`, col });
+    });
   });
-  return `<svg viewBox="0 0 ${W} ${H}" height="${H}">${s}</svg>`;
+  // Labels above their peaks; one that would overlap another moves up.
+  const placed = [];
+  for (const l of labels.sort((a, b) => b.y - a.y)) {
+    while (placed.some((q) => Math.abs(q.x - l.x) < 22 && Math.abs(q.y - l.y) < 13)) l.y -= 13;
+    placed.push(l);
+    s += `<text x="${l.x}" y="${Math.max(26, l.y)}" text-anchor="middle" style="font-size:12px;font-weight:600;fill:${l.col}">${l.text}</text>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" height="${H}" style="max-width:${W}px">${s}</svg>`;
 }
 
 // ---------- rows of bars (voicing, duration) ----------
@@ -1180,7 +1202,7 @@ window.addEventListener("resize", () => {
 
 // Only one recording plays at a time: starting any player pauses the others.
 for (const a of document.querySelectorAll("audio")) {
-  a.addEventListener("play", () => { for (const b of document.querySelectorAll("audio")) if (b !== a) b.pause(); });
+  a.addEventListener("play", () => { stopSpan(); for (const b of document.querySelectorAll("audio")) if (b !== a) b.pause(); });
 }
 
 init().catch((e) => showError($("status1"), "Could not load the practice list: " + e.message));

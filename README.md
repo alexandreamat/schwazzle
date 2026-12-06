@@ -84,20 +84,25 @@ yourself, then the results:
 - **listen and compare** in the browser's own players: reference, you, and you corrected;
 - **look closer**, for the whole text or one chosen word, one tab per aspect of speech in the
   usual phonetic terms: **alignment** (both recordings segmented into phones), segmental
-  **phone recognition** (substitutions, deletions and insertions, see below), **vowel quality** (one word at a time: F1/F2 trajectories in the Lobanov-normalised vowel
-  plane, and per vowel a spectral slice, FFT spectrum with its LPC envelope and F1–F3 marked)
+  **phone recognition** (substitutions, deletions and insertions, see below), **vowel quality** (one word at a time: an arrow from each vowel's onset to its offset in the
+  Lobanov-normalised F1/F2 plane, a dot for vowels under 100 ms; per vowel both speakers'
+  LPC spectral envelopes superimposed, frequency scaled to each speaker's formant ceiling,
+  peaks marked F1–F3)
   and **consonant voicing** (voiced share of each consonant), prosody **duration & rhythm**
   (duration ratios, normalised for speech rate) and **intonation** (F0 contour in semitones
   from each speaker's median F0). Long texts are drawn phrase by phrase, cut where the native
   speaker pauses.
 
-Notes state the measure and its value ("F1 +0.9 SD, F2 −1.2 SD relative to the reference"),
-never articulation advice.
+Notes say what was measured ("recognised as [s] instead of /θ/", "duration ×1.8 the
+reference's"), never articulation advice; vowel differences are shown on the charts, not as
+numbers.
 
 In step 2 you can listen back to your recording and redo it before analysing; the chosen
 reference voice is remembered in the browser. Tapping a
-sound plays just that recording (the reference's or yours), in its player; only one player
-plays at a time. After the results, **Try again** records the same text and says how the count of differing sounds
+sound or a word plays exactly that stretch of one recording (the reference's or yours), from
+the audio already decoded for the waveforms (Web Audio), not by seeking the native players;
+one thing plays at a time. With a word selected, **Practise just “word”** starts a round on
+that word alone, and **Back to the whole text** returns. After the results, **Try again** records the same text and says how the count of differing sounds
 changed. The page follows the system's light or dark mode. Recordings with far too little
 speech for the text, and aligner failures, come back as plain advice; technical details go to
 the server log.
