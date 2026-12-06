@@ -1,0 +1,187 @@
+"""Per-phone acoustics: formants, pitch, intensity and duration (step 1, `analyze`).
+
+All measurements are Praat's algorithms, through Parselmouth.
+
+Terms:
+- formants (F1, F2, F3): resonances of the vocal tract. F1 rises as the jaw opens, F2 rises
+  as the tongue moves forward, F3 drops for an English /r/. Measured for vowels only.
+- formant ceiling: the highest frequency Burg's method looks for 5 formants under. Too low
+  and two formants merge, too high and noise counts as one. It scales with vocal-tract
+  length, so it depends on the speaker.
+- Lobanov normalisation: each formant as a z-score over the speaker's own vowels, so that a
+  longer or shorter vocal tract does not read as accent. Over one phrase the mean depends on
+  which vowels it has; that is fine for comparing two speakers saying the same phrase.
+"""
+
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import parselmouth
+
+from schwazzle.align import Alignment
+
+# ARPAbet vowels (MFA's English phone set); the label carries a stress digit, e.g. "IY1".
+VOWELS = frozenset(
+    {"AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY", "IH", "IY", "OW", "OY", "UH", "UW"}
+)
+N_FORMANTS = 3
+
+
+def is_vowel(phone: str) -> bool:
+    return phone.rstrip("012") in VOWELS
+
+
+@dataclass(frozen=True)
+class Settings:
+    pitch_floor: float
+    pitch_ceiling: float
+    formant_ceiling: float
+
+
+@dataclass(frozen=True)
+class Phone:
+    word: str
+    phone: str
+    start: float
+    end: float
+    f0: float | None  # Hz, median over voiced frames; None if unvoiced
+    intensity: float | None  # dB, energy mean
+    formants: tuple[float, ...] | None  # F1..F3 in Hz, vowels only
+    formants_z: tuple[float, ...] | None  # Lobanov z-scores of the same
+
+    @property
+    def duration(self) -> float:
+        return self.end - self.start
+
+
+@dataclass(frozen=True)
+class Analysis:
+    settings: Settings
+    phones: tuple[Phone, ...]
+
+    def rows(self) -> list[dict[str, Any]]:
+        """One flat record per phone, for tables, CSV and JSON."""
+        rows = []
+        for p in self.phones:
+            row: dict[str, Any] = {
+                "word": p.word,
+                "phone": p.phone,
+                "start": round(p.start, 3),
+                "end": round(p.end, 3),
+                "dur_ms": round(p.duration * 1000),
+                "f0_hz": _round(p.f0, 1),
+                "int_db": _round(p.intensity, 1),
+            }
+            for i in range(N_FORMANTS):
+                row[f"f{i + 1}_hz"] = _round(p.formants[i], 0) if p.formants else None
+            for i in range(N_FORMANTS):
+                row[f"f{i + 1}_z"] = _round(p.formants_z[i], 2) if p.formants_z else None
+            rows.append(row)
+        return rows
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"settings": asdict(self.settings), "phones": self.rows()}
+
+
+def analyze(
+    audio: Path | parselmouth.Sound,
+    alignment: Alignment,
+    *,
+    formant_ceiling: float | None = None,
+) -> Analysis:
+    sound = audio if isinstance(audio, parselmouth.Sound) else parselmouth.Sound(str(audio))
+    if sound.n_channels > 1:
+        sound = sound.convert_to_mono()
+
+    pitch_floor, pitch_ceiling = pitch_range(sound)
+    pitch = sound.to_pitch_ac(pitch_floor=pitch_floor, pitch_ceiling=pitch_ceiling)
+    f0_t, f0 = pitch.xs(), pitch.selected_array["frequency"]
+    if formant_ceiling is None:
+        voiced = f0[f0 > 0]
+        formant_ceiling = default_formant_ceiling(float(np.median(voiced)) if voiced.size else None)
+    formant = sound.to_formant_burg(max_number_of_formants=5, maximum_formant=formant_ceiling)
+    intensity = sound.to_intensity(minimum_pitch=pitch_floor)
+    db_t, db = intensity.xs(), intensity.values[0]
+
+    raw = []
+    for iv in alignment.phones:
+        voiced_f0 = f0[_frames(f0_t, iv.start, iv.end)]
+        voiced_f0 = voiced_f0[voiced_f0 > 0]
+        energy = 10 ** (db[_frames(db_t, iv.start, iv.end)] / 10)
+        raw.append(
+            Phone(
+                word=alignment.word_at((iv.start + iv.end) / 2),
+                phone=iv.label,
+                start=iv.start,
+                end=iv.end,
+                f0=float(np.median(voiced_f0)) if voiced_f0.size else None,
+                intensity=float(10 * np.log10(energy.mean())) if energy.size else None,
+                formants=_vowel_formants(formant, iv.start, iv.end) if is_vowel(iv.label) else None,
+                formants_z=None,
+            )
+        )
+    settings = Settings(pitch_floor, pitch_ceiling, formant_ceiling)
+    return Analysis(settings, tuple(lobanov(raw)))
+
+
+def pitch_range(sound: parselmouth.Sound) -> tuple[float, float]:
+    """Speaker-specific pitch floor and ceiling, two-pass (De Looze & Hirst 2008): track with
+    a wide range, then set floor = 0.75 x 1st quartile and ceiling = 1.5 x 3rd quartile. A
+    tight range keeps the tracker from jumping an octave."""
+    f0 = sound.to_pitch_ac(pitch_floor=50, pitch_ceiling=700).selected_array["frequency"]
+    f0 = f0[f0 > 0]
+    if f0.size < 10:
+        return 75.0, 500.0
+    q1, q3 = np.percentile(f0, [25, 75])
+    return float(round(max(40.0, 0.75 * q1))), float(round(min(800.0, 1.5 * q3)))
+
+
+def default_formant_ceiling(median_f0: float | None) -> float:
+    """Praat's usual defaults: 5000 Hz for a low voice (typically an adult male, longer vocal
+    tract), 5500 Hz otherwise. A rough guess; pass the ceiling explicitly when it matters."""
+    return 5000.0 if median_f0 is not None and median_f0 < 165 else 5500.0
+
+
+def lobanov(phones: list[Phone]) -> list[Phone]:
+    """Fill `formants_z` with each formant's z-score over all vowels in `phones`."""
+    vowels = [p.formants for p in phones if p.formants is not None]
+    if len(vowels) < 2:
+        return phones
+    table = np.array(vowels)
+    mean, sd = table.mean(axis=0), table.std(axis=0, ddof=1)
+    out = []
+    for p in phones:
+        if p.formants is not None:
+            z = tuple(float(v) for v in (np.array(p.formants) - mean) / sd)
+            p = replace(p, formants_z=z)
+        out.append(p)
+    return out
+
+
+def _vowel_formants(formant: Any, start: float, end: float) -> tuple[float, ...] | None:
+    """Median of F1..F3 over the middle third of the vowel, away from the transitions into
+    and out of neighbouring consonants."""
+    third = (end - start) / 3
+    times = np.linspace(start + third, end - third, 5)
+    values = []
+    for i in range(1, N_FORMANTS + 1):
+        track = np.array([formant.get_value_at_time(i, t) for t in times])
+        track = track[np.isfinite(track)]
+        if not track.size:
+            return None
+        values.append(float(np.median(track)))
+    return tuple(values)
+
+
+def _frames(times: np.ndarray, start: float, end: float) -> np.ndarray:
+    """Frames inside [start, end); for a phone shorter than one frame, the nearest one."""
+    inside = (times >= start) & (times < end)
+    if not inside.any() and times.size:
+        inside[np.argmin(np.abs(times - (start + end) / 2))] = True
+    return inside
+
+
+def _round(x: float | None, digits: int) -> float | None:
+    return None if x is None else round(x, digits)
