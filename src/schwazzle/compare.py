@@ -7,18 +7,24 @@ vocal tract or a slower tempo do not count as accent:
 - duration: share of the phrase's speaking time;
 - F0 (pitch): semitones (st) above or below the speaker's median F0;
 - vowel quality: Lobanov z-scores of F1 and F2 (see measure.py).
+
+With phone recognition (recognize.py, mdd.py), a sound is also checked against what a
+recogniser heard: [s] for /θ/ is a substitution. Only where the recogniser heard the
+reference's sound right, so that its own mistakes are not taken for yours.
 """
 
 import difflib
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
+from schwazzle import mdd
 from schwazzle.accent import Accent, load
 from schwazzle.measure import Analysis, Phone
+from schwazzle.recognize import Heard, Recognition
 
 # Thresholds for a note. Vowel shifts are in standard deviations of the speaker's own vowels.
 VOWEL_SHIFT = 0.75
@@ -28,7 +34,13 @@ PITCH_ST = 3.0
 MISSING, EXTRA = "not found in your recording", "not in the reference"
 
 # What a note is about; the page has one tab for each, plus one for the alignment.
-ASPECTS = ("sounds", "length", "vowels", "pitch", "voicing")
+ASPECTS = ("sounds", "phones", "length", "vowels", "pitch", "voicing")
+PHONE_SEVERITY, INSERTION_SEVERITY = 2.0, 1.0
+# A substitution or deletion counts only if the recogniser gave the expected sound less than
+# this probability throughout the stretch the aligner gave it (with a frame or two around).
+# Deletions need more certainty: natives drop sounds in connected speech too (the /h/ of
+# "her", the /d/ of "and"), and a recogniser in doubt tends to leave a sound out.
+MAX_CHANCE_SUBSTITUTED, MAX_CHANCE_DELETED, CHANCE_MARGIN = 0.5, 0.1, 0.04
 
 
 @dataclass(frozen=True)
@@ -42,6 +54,14 @@ class Pair:
     notes: tuple[str, ...] = ()
     severity: float = 0.0
     aspects: tuple[str, ...] = ()  # from ASPECTS, one per note
+    # Phone recognition, IPA. None: not run, or the reference's sound wasn't heard right so
+    # yours can't be judged (`checked` False). "": nothing heard in its place.
+    heard: str | None = None
+    ref_heard: str | None = None
+    checked: bool = False
+    chance: float | None = None  # the recogniser's highest probability for the expected sound
+    inserted_before: str = ""  # heard just before it, not in the text (yours only)
+    inserted_after: str = ""
 
     @property
     def phone(self) -> str:
@@ -60,6 +80,7 @@ class Pair:
             "example": i.example,
             "vowel": i.vowel,
             "you_phone": y.phone if y else None,
+            "you_ipa": accent.phone(y.phone).ipa if y else None,
             "ref_time": [round(r.start, 3), round(r.end, 3)] if r else None,
             "you_time": [round(y.start, 3), round(y.end, 3)] if y else None,
             "ref_voicing": round(r.voicing, 2) if r else None,
@@ -79,6 +100,12 @@ class Pair:
             "notes": list(self.notes),
             "aspects": list(self.aspects),
             "severity": round(self.severity, 2),
+            "heard": self.heard,
+            "ref_heard": self.ref_heard,
+            "checked": self.checked,
+            "chance": _round(self.chance, 2),
+            "inserted_before": self.inserted_before,
+            "inserted_after": self.inserted_after,
         }
 
 
@@ -102,8 +129,17 @@ class Comparison:
         }
 
 
-def compare(ref: Analysis, you: Analysis, accent: Accent | None = None) -> Comparison:
+def compare(
+    ref: Analysis,
+    you: Analysis,
+    accent: Accent | None = None,
+    heard: tuple[Recognition, Recognition] | None = None,
+) -> Comparison:
+    """Pair the phones of `ref` and `you` and note what differs. `heard`: what a phone
+    recogniser heard in the reference and in yours, to check for substitutions too."""
     accent = accent or load()
+    verdicts = _verdicts(ref, you, accent, heard)
+    yours = heard[1] if heard else None
     is_vowel = accent.is_vowel
     ref_tempo, you_tempo = _speaking_time(ref), _speaking_time(you)
     ref_median, you_median = _median_f0(ref), _median_f0(you)
@@ -144,8 +180,87 @@ def compare(ref: Analysis, you: Analysis, accent: Accent | None = None) -> Compa
                 severity += 1.0
                 aspects.append("voicing")
 
-        pairs.append(Pair(word, r, y, ratio, pitch, shift, tuple(notes), severity, tuple(aspects)))
+        recognised: dict[str, Any] = {}
+        if verdicts:
+            assert yours is not None
+            recognised, found = _recognition(r, y, verdicts, yours, accent)
+            notes[:0] = [note for note, _ in found]
+            aspects[:0] = ["phones"] * len(found)
+            severity += sum(weight for _, weight in found)
+        pairs.append(
+            Pair(
+                word,
+                r,
+                y,
+                ratio,
+                pitch,
+                shift,
+                tuple(notes),
+                severity,
+                tuple(aspects),
+                **recognised,
+            )  # fmt: skip
+        )
     return Comparison(tuple(pairs), accent)
+
+
+def _verdicts(
+    ref: Analysis,
+    you: Analysis,
+    accent: Accent,
+    heard: tuple[Recognition, Recognition] | None,
+) -> dict[int, mdd.Verdict]:
+    """Phone recognition verdicts, keyed by id() of each phone of `ref` and `you`."""
+    if heard is None or accent.recognizer is None:
+        return {}
+    same = accent.recognizer.same
+    out: dict[int, mdd.Verdict] = {}
+    for analysis, h in zip((ref, you), heard, strict=True):
+        expected = [accent.phone(p.phone).ipa for p in analysis.phones]
+        for p, v in zip(analysis.phones, mdd.match(expected, h.heard, same), strict=True):
+            out[id(p)] = v
+    return out
+
+
+def _recognition(
+    r: Phone, y: Phone, verdicts: dict[int, mdd.Verdict], yours: Recognition, accent: Accent
+) -> tuple[dict[str, Any], list[tuple[str, float]]]:
+    """Pair fields and notes (with severity) from phone recognition of one pair."""
+    assert accent.recognizer is not None
+    rec = accent.recognizer
+    same = rec.same
+    rv, yv = verdicts[id(r)], verdicts[id(y)]
+    expected_ref, expected = accent.phone(r.phone).ipa, accent.phone(y.phone).ipa
+    checked = rv.heard is not None and same(rv.heard.ipa, expected_ref)
+    heard = yv.heard.ipa if yv.heard else ""
+    chance = max(
+        yours.chance(alt, y.start - CHANCE_MARGIN, y.end + CHANCE_MARGIN)
+        for alt in rec.alternatives(expected)
+    )
+    fields: dict[str, Any] = {
+        "chance": chance,
+        "heard": heard,
+        "ref_heard": rv.heard.ipa if rv.heard else "",
+        "checked": checked,
+        "inserted_before": _ipa(yv.before),
+        "inserted_after": _ipa(yv.after),
+    }
+    found: list[tuple[str, float]] = []
+    sure = f"/{expected}/ at most {chance:.0%} likely"
+    weight = PHONE_SEVERITY * (1 - chance)
+    if checked and not heard and chance < MAX_CHANCE_DELETED:
+        found.append((f"not recognised ({sure})", weight))
+    elif checked and heard and not same(heard, expected) and chance < MAX_CHANCE_SUBSTITUTED:
+        found.append((f"recognised as [{heard}] ({sure})", weight))
+    # An insertion counts only if the reference has none there.
+    for where, mine, theirs in (("before", yv.before, rv.before), ("after", yv.after, rv.after)):
+        if mine and not theirs:
+            found.append((f"[{_ipa(mine)}] recognised {where} it", INSERTION_SEVERITY))
+    return fields, found
+
+
+def _ipa(heard: Sequence[Heard]) -> str:
+    return "".join(h.ipa for h in heard)
 
 
 def _vowel_note(d1: float, d2: float) -> str | None:

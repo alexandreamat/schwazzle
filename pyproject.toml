@@ -15,6 +15,8 @@ dependencies = [
     "python-multipart>=0.0.34",
     "imageio-ffmpeg>=0.8.2",
     "pyyaml>=6.0.4",
+    "torch>=2.4",
+    "transformers>=4.44",
 ]
 
 [project.optional-dependencies]
@@ -43,9 +45,9 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
-# Slow tests run the real aligner (about a minute): uv run pytest -m slow
+# Slow tests run the real aligner and phone recogniser (about a minute): uv run pytest -m slow
 addopts = "-m 'not slow'"
-markers = ["slow: runs Montreal Forced Aligner"]
+markers = ["slow: runs Montreal Forced Aligner or the phone recogniser"]
 
 [tool.mypy]
 strict = true

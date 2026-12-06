@@ -52,6 +52,21 @@ class Aligner:
 
 
 @dataclass(frozen=True)
+class Recognizer:
+    model: str  # Hugging Face id of a wav2vec 2.0 CTC model that writes IPA
+    # Groups of symbols not told apart: the model lacks one of them, or the accent's
+    # speakers commonly merge them.
+    equivalent: tuple[frozenset[str], ...] = ()
+
+    def same(self, a: str, b: str) -> bool:
+        return a == b or any(a in g and b in g for g in self.equivalent)
+
+    def alternatives(self, a: str) -> frozenset[str]:
+        """`a` and every symbol equivalent to it."""
+        return frozenset({a}).union(*(g for g in self.equivalent if a in g))
+
+
+@dataclass(frozen=True)
 class Accent:
     code: str
     name: str
@@ -61,6 +76,7 @@ class Accent:
     phones: dict[str, PhoneInfo]
     stress_marks: str
     groups: tuple[Group, ...]
+    recognizer: Recognizer | None = None
 
     def base(self, label: str) -> str:
         """Phone label without its stress mark: "IY1" -> "IY"."""
@@ -72,6 +88,11 @@ class Accent:
 
     def is_vowel(self, label: str) -> bool:
         return self.phone(label).vowel
+
+    @property
+    def symbols(self) -> frozenset[str]:
+        """Every IPA symbol of the accent's phones."""
+        return frozenset(p.ipa for p in self.phones.values())
 
     @property
     def items(self) -> tuple[Item, ...]:
@@ -146,6 +167,12 @@ def load(code: str = DEFAULT) -> Accent:
         },
         stress_marks=str(phones.get("stress_marks", "")),
         groups=groups,
+        recognizer=Recognizer(
+            str(meta["recognizer"]["model"]),
+            tuple(frozenset(map(str, g)) for g in meta["recognizer"].get("equivalent", [])),
+        )
+        if "recognizer" in meta
+        else None,
     )
 
 

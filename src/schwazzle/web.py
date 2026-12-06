@@ -8,6 +8,7 @@ HOST and PORT.
 import logging
 import os
 import tempfile
+import threading
 from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
@@ -18,7 +19,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from schwazzle import accent
+from schwazzle import accent, recognize
 from schwazzle.align import AlignerMissing, AlignmentError
 from schwazzle.api import Practice, UnknownAttempt
 from schwazzle.audio import AudioError
@@ -138,9 +139,12 @@ def _guard[T](work: Callable[[], T]) -> T:
 
 def default_app() -> FastAPI:
     data = Path(os.environ.get("SCHWAZZLE_DATA", "data"))
-    return create_app(
-        Practice(data, accent.load(os.environ.get("SCHWAZZLE_ACCENT", accent.DEFAULT)))
-    )
+    chosen = accent.load(os.environ.get("SCHWAZZLE_ACCENT", accent.DEFAULT))
+    if chosen.recognizer:  # load the phone recogniser now, not on the first attempt
+        threading.Thread(
+            target=recognize.warm_up, args=(chosen.recognizer.model,), daemon=True
+        ).start()
+    return create_app(Practice(data, chosen))
 
 
 def main() -> None:

@@ -96,6 +96,20 @@
   .seg button { background: var(--field); color: var(--fg); border-radius: 0; padding: 4px 10px; font-size: .85rem; font-weight: 500; }
   .seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
   .phrase { margin: 0 0 18px; }
+  .pr { display: flex; flex-wrap: wrap; gap: 14px 6px; align-items: flex-end; }
+  .pr-word { display: flex; flex-direction: column; gap: 3px; }
+  .pr-word > b { font-weight: 500; font-size: .85rem; color: var(--muted); }
+  .pr-cols { display: flex; gap: 2px; }
+  .pr-col, .pr-head { display: grid; grid-template-rows: repeat(3, 30px); gap: 2px; }
+  .pr-head span { display: flex; align-items: center; font-size: .8rem; color: var(--muted); padding-right: 6px; }
+  .pr-col > * { min-width: 30px; padding: 0 5px; display: flex; align-items: center; justify-content: center;
+    border-radius: 5px; font-size: 1.05rem; background: var(--seg-b); color: var(--fg); border: 0; }
+  .pr-col > span { background: transparent; color: var(--muted); }
+  .pr-col button { cursor: pointer; }
+  .pr-col.bad button[data-who="you"] { background: var(--bad-bg); color: var(--bad); font-weight: 600; outline: 1px solid var(--bad-line); }
+  .pr-col.unchecked button { opacity: .45; }
+  .pr-col.extra > * { min-width: 22px; }
+  .pr-col button:disabled { cursor: default; }
   svg { display: block; width: 100%; overflow: visible; }
   svg text { font: 12px system-ui, sans-serif; fill: var(--fg); }
   svg .ipa-t { font-family: "Charis SIL", "Doulos SIL", "Gentium Plus", serif; }
@@ -232,6 +246,7 @@ const buffers = {}, peaks = {};  // url -> AudioBuffer (for drawing waveforms on
 const TABS = [
   { group: "Overview", about: "the phones as aligned", items: [{ id: "alignment", name: "Alignment", aspect: "sounds" }] },
   { group: "Segmental", about: "individual sounds", items: [
+    { id: "phones", name: "Phone recognition", aspect: "phones", when: (r) => r.comparison.pairs.some((p) => p.heard !== null) },
     { id: "vowels", name: "Vowel quality", aspect: "vowels" },
     { id: "voicing", name: "Consonant voicing", aspect: "voicing" },
   ]},
@@ -647,10 +662,13 @@ function selectWord(index) {
   steady(() => { view.word = index; renderWords(); renderTabs(); renderPanel(); });
 }
 
+function tabsFor(r) { return TABS.flatMap((g) => g.items).filter((t) => !t.when || t.when(r)); }
+
 function renderTabs() {
   const inView = pairsInView();
+  if (!tabsFor(result).some((t) => t.id === view.tab)) view.tab = "alignment";
   $("tabs").innerHTML = TABS.map((g) => `<div class="tabgroup"><b>${esc(g.group)}</b><small>${esc(g.about)}</small><div>` +
-    g.items.map((t) => {
+    g.items.filter((t) => !t.when || t.when(result)).map((t) => {
       const n = inView.filter(([p]) => p.aspects.includes(t.aspect)).length;
       return `<button class="tab" role="tab" data-tab="${t.id}" aria-selected="${view.tab === t.id}"
         title="${n} sound${n === 1 ? "" : "s"} differ${n === 1 ? "s" : ""} here">${esc(t.name)}<span class="n ${n ? "" : "zero"}">${n}</span></button>`;
@@ -671,7 +689,7 @@ function renderPanel() {
   palette();
   const panel = $("panel");
   panel.innerHTML = "";
-  ({ alignment, vowels, voicing, duration, intonation })[view.tab](panel);
+  ({ alignment, phones, vowels, voicing, duration, intonation })[view.tab](panel);
   bindPlays(panel);
 }
 
@@ -780,13 +798,19 @@ function lane({ url, who, toX, toT, W, H, segs, wordsRow, title, color }) {
 
 function alignment(panel) {
   header(panel, "Alignment",
-    "Both recordings segmented into phones by forced alignment, yours under the reference's. Red phones differ in at least one measure; the other tabs give the measures. Tap a phone or a word in either recording to play it.");
+    "Both recordings segmented into phones by forced alignment, yours under the reference's. Red phones differ in at least one measure; the other tabs give the measures. In yours, [brackets] show a different phone recognised in that place, – none, + one recognised in addition. Tap a phone or a word in either recording to play it.");
   panel.insertAdjacentHTML("beforeend", `<span class="seg"><button data-mode="1" aria-pressed="${view.lined}">Lined up</button><button data-mode="0" aria-pressed="${!view.lined}">Real timing</button></span>`);
   for (const b of panel.querySelectorAll("[data-mode]")) b.addEventListener("click", () => steady(() => { view.lined = b.dataset.mode === "1"; renderPanel(); }));
   const W = width(panel), H = view.word === null ? 70 : 110, m = timeMaps(), pairs = result.comparison.pairs;
-  const segsOf = (key) => pairs.map((p, i) => p[key] && {
-    i, k: i, t0: p[key][0], t1: p[key][1], ipa: p.ipa, bad: p.notes.length > 0,
-    title: `${p.word}: /${p.ipa}/${p.notes.length ? " – " + p.notes.join("; ") : ""}`,
+  const segsOf = (key) => pairs.map((p, i) => {
+    if (!p[key]) return null;
+    const misheard = key === "you_time" && p.aspects.includes("phones");
+    return {
+      i, k: i, t0: p[key][0], t1: p[key][1], bad: p.notes.length > 0,
+      // yours: what the phone recogniser heard, where it differs from the expected sound
+      ipa: misheard ? (p.inserted_before ? "+" + p.inserted_before + " " : "") + (p.heard === p.ipa || p.heard === null ? p.ipa : p.heard ? `[${p.heard}]` : "–") + (p.inserted_after ? " +" + p.inserted_after : "") : p.ipa,
+      title: `${p.word}: /${p.ipa}/${p.notes.length ? " – " + p.notes.join("; ") : ""}`,
+    };
   }).filter(Boolean);
   const wins = windows(), laneH = 18 + H + 46;
   for (const win of wins) {
@@ -807,6 +831,35 @@ function alignment(panel) {
       <svg viewBox="0 0 ${W} ${laneH * 2 + 12}" height="${laneH * 2 + 12}">${ref}<g transform="translate(0 ${laneH + 12})">${you}</g></svg></div>`);
   }
   notesList(panel, "sounds");
+}
+
+// ---------- Phone recognition: what a recogniser heard, against the expected phones ----------
+
+function phones(panel) {
+  header(panel, "Phone recognition",
+    "Forced alignment only places the phones the text expects. A phone recogniser listens without the text and transcribes what it hears, so it shows substitutions (another phone in place of the expected one), deletions (–) and insertions (+). Rows: the expected phone (from the pronouncing dictionary; two where a word has two pronunciations and you used the other one), what the recogniser heard in the reference, and in yours. Red: differs from the expected phone. Faded: the recogniser didn't hear the reference's phone as expected either, so yours isn't judged there. Tap a phone to play it.");
+  const byWord = new Map();
+  for (const [p, i] of pairsInView()) {
+    if (!p.ref_time || !p.you_time) continue;
+    if (!byWord.has(p.word_index)) byWord.set(p.word_index, { word: p.word, cols: [] });
+    const flag = (where) => p.notes.some((n, k) => p.aspects[k] === "phones" && n.endsWith(where + " it"));
+    const cols = byWord.get(p.word_index).cols;
+    if (p.inserted_before) cols.push(extraCol(p.inserted_before, flag("before")));
+    const judged = p.aspects.includes("phones") && !/recognised (before|after) it$/.test(p.notes[p.aspects.indexOf("phones")]);
+    cols.push(`<div class="pr-col ${judged ? "bad" : ""} ${p.checked ? "" : "unchecked"}" title="${esc(p.notes.filter((_, k) => p.aspects[k] === "phones").join("; ") || (p.checked ? "as expected" : "not judged: the reference's phone wasn't recognised as expected either"))}">
+      <span class="ipa">/${esc(p.you_ipa && p.you_ipa !== p.ipa ? p.ipa + ", " + p.you_ipa : p.ipa)}/</span>
+      <button class="ipa" data-pair="${i}" data-who="ref">${esc(p.ref_heard === "" ? "–" : p.ref_heard)}</button>
+      <button class="ipa" data-pair="${i}" data-who="you">${esc(p.heard === "" ? "–" : p.heard)}</button></div>`);
+    if (p.inserted_after) cols.push(extraCol(p.inserted_after, flag("after")));
+  }
+  const head = `<div class="pr-word"><b>&nbsp;</b><div class="pr-head"><span>Expected</span><span>Reference</span><span>You</span></div></div>`;
+  panel.insertAdjacentHTML("beforeend", `<div class="pr">${head}` + [...byWord.values()].map((w) =>
+    `<div class="pr-word"><b>${esc(w.word)}</b><div class="pr-cols">${w.cols.join("")}</div></div>`).join("") + "</div>");
+  notesList(panel, "phones");
+}
+
+function extraCol(ipa, bad) {
+  return `<div class="pr-col extra ${bad ? "bad" : ""}" title="recognised in addition to the expected phones"><span></span><span></span><button class="ipa" data-who="you" disabled>+${esc(ipa)}</button></div>`;
 }
 
 // ---------- Vowel quality: formant trajectories and spectral slices, one word at a time ----------

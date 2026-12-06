@@ -14,7 +14,9 @@ Praat has the measurements but no score; accent apps have the score but no expla
 
 ```
 you.wav + text ──► align ──► measure ──► normalise ──┐
+you.wav ─────────► recognise phones ─────────────────┤
                                                      ├──► compare ──► report + plots
+ref.wav ─────────► recognise phones ─────────────────┤
 ref.wav + text ──► align ──► measure ──► normalise ──┘
 you.wav ──► score ──► "93% Spanish"
 you.wav ──► resynth (one feature corrected) ──► score again ──► that feature's share of the accent
@@ -80,7 +82,7 @@ yourself, then the results:
 - **listen and compare** in the browser's own players: reference, you, and you corrected;
 - **look closer**, for the whole text or one chosen word, one tab per aspect of speech in the
   usual phonetic terms: **alignment** (both recordings segmented into phones), segmental
-  **vowel quality** (one word at a time: F1/F2 trajectories in the Lobanov-normalised vowel
+  **phone recognition** (substitutions, deletions and insertions, see below), **vowel quality** (one word at a time: F1/F2 trajectories in the Lobanov-normalised vowel
   plane, and per vowel a spectral slice, FFT spectrum with its LPC envelope and F1–F3 marked)
   and **consonant voicing** (voiced share of each consonant), prosody **duration & rhythm**
   (duration ratios, normalised for speech rate) and **intonation** (F0 contour in semitones
@@ -97,6 +99,21 @@ plays at a time. After the results, **Try again** records the same text and says
 changed. The page follows the system's light or dark mode. Recordings with far too little
 speech for the text, and aligner failures, come back as plain advice; technical details go to
 the server log.
+
+**Phone recognition** (mispronunciation detection). Forced alignment is told the text, so it
+only ever finds the expected phones: say "sink" for "think" and it still reports /θ/. A phone
+recogniser transcribes what it hears without the text: wav2vec 2.0 XLSR-53 fine-tuned on the
+hand-transcribed part of L2-ARCTIC (non-native English), so it writes what was said rather than
+what the English word should be (a model trained on native speech heard "sink" as "think").
+Its phones are lined up with the expected ones by edit distance. A phone is judged only where
+the same recogniser heard the native reference as expected, and flagged only where the
+recogniser gave the expected phone little probability in that stretch (under 50% for a
+substitution, 10% for a deletion: natives drop sounds in connected speech too). Tested on
+Kokoro saying "I sink zis is ze sing zey want" (all four th→s/z found, no false alarm on the
+correct sentence) and "eSpain … estreet" (both inserted vowels found). The model (about
+1.3 GB, Apache-2.0; L2-ARCTIC itself is CC BY-NC) is set per accent in `accent.yaml`,
+downloaded from Hugging Face on first use, and loaded when the server starts. If it can't be
+loaded the rest of the analysis goes on without it, and the tab is hidden.
 
 **You, corrected**: your own recording with its duration & rhythm and/or intonation
 changed to match the reference (Praat's PSOLA: the voice stays yours, only durations and F0

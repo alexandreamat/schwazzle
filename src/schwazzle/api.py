@@ -4,13 +4,15 @@ A front end (the web app today) asks for a reference recording of a phrase, then
 an attempt and gets the comparison back. Results are dataclasses with JSON-ready
 `to_dict()`. Files live under one data folder:
 
-    refs/<key>/ref.wav, ref.TextGrid          reference voice, cached per accent+voice+text
-    attempts/<key>/<id>/upload.*, you.wav, you.TextGrid, result.json,
+    refs/<key>/ref.wav, ref.TextGrid,         reference voice, cached per accent+voice+text
+               ref.heard.npz                  what the phone recogniser heard in it
+    attempts/<key>/<id>/upload.*, you.wav, you.TextGrid, you.heard.npz, result.json,
                         corrected-<fixes>.wav   your voice with durations/F0 corrected
 """
 
 import hashlib
 import json
+import logging
 import re
 import secrets
 import shutil
@@ -22,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from schwazzle import audio, resynth, spectrum, tts
+from schwazzle import audio, recognize, resynth, spectrum, tts
 from schwazzle.accent import Accent
 from schwazzle.align import (
     AlignerMissing,
@@ -34,6 +36,9 @@ from schwazzle.align import (
 )
 from schwazzle.compare import Comparison, compare
 from schwazzle.measure import Analysis, analyze, speech_time
+from schwazzle.recognize import Recognition
+
+log = logging.getLogger("schwazzle")
 
 MAX_TEXT = 600  # characters; about a minute of speech
 # Least speech per word before aligning is worth trying. Natives average 0.25-0.3 s a word;
@@ -55,6 +60,8 @@ class AttemptError(ValueError):
 Synthesize = Callable[[str, Path, str, str], None]
 # (wav, text, TextGrid to write, accent)
 Align = Callable[[Path, str, Path, Accent], Alignment]
+# (wav, accent) -> phones heard
+Recognize = Callable[[Path, Accent], Recognition]
 
 
 def _synthesize(text: str, dst: Path, voice: str, lang: str) -> None:
@@ -71,6 +78,11 @@ def _align(wav: Path, text: str, save_to: Path, accent: Accent) -> Alignment:
         g2p_model=a.g2p_model,
         save_to=save_to,
     )
+
+
+def _recognize(wav: Path, accent: Accent) -> Recognition:
+    assert accent.recognizer is not None
+    return recognize.recognize(wav, accent.recognizer.model, accent.symbols)
 
 
 @dataclass(frozen=True)
@@ -110,11 +122,13 @@ class Practice:
         *,
         synthesize: Synthesize = _synthesize,
         align: Align = _align,
+        recognize: Recognize | None = _recognize,
     ) -> None:
         self.data_dir = data_dir.resolve()
         self.accent = accent
         self._synthesize = synthesize
         self._align = align
+        self._recognize = recognize if accent.recognizer else None
         self._locks: dict[str, threading.Lock] = {}
         self._locks_lock = threading.Lock()
 
@@ -164,9 +178,13 @@ class Practice:
                 "and in order, somewhere quiet, then try again."
             ) from e
         you = self._recording(wav, alignment)
-        result = Attempt(
-            attempt_id, text, voice, ref, you, compare(ref.analysis, you.analysis, self.accent)
+        ref_heard = self._heard(
+            self.file(ref.audio), self.file(ref.audio).with_suffix(".heard.npz")
         )
+        you_heard = self._heard(wav, folder / "you.heard.npz") if ref_heard is not None else None
+        heard = (ref_heard, you_heard) if ref_heard is not None and you_heard is not None else None
+        comparison = compare(ref.analysis, you.analysis, self.accent, heard)
+        result = Attempt(attempt_id, text, voice, ref, you, comparison)
         (folder / "result.json").write_text(json.dumps(result.to_dict()), encoding="utf-8")
         return result
 
@@ -219,6 +237,21 @@ class Practice:
         if not path.is_relative_to(self.data_dir) or not path.is_file():
             raise FileNotFoundError(relative)
         return path
+
+    def _heard(self, wav: Path, cache: Path) -> Recognition | None:
+        """Phones the recogniser hears in `wav`, cached in `cache`. None if there is no
+        recogniser or it failed: the rest of the analysis goes on without it."""
+        if self._recognize is None:
+            return None
+        if cache.exists():
+            return recognize.read(cache)
+        try:
+            heard = self._recognize(wav, self.accent)
+        except Exception:
+            log.exception("phone recognition failed on %s", wav)
+            return None
+        recognize.write(heard, cache)
+        return heard
 
     def _recording(self, wav: Path, alignment: Alignment) -> Recording:
         analysis = analyze(wav, alignment, accent=self.accent)

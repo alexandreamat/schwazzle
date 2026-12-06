@@ -17,6 +17,9 @@ sound and feature, resynthesise the fix. Plan and pipeline: README.md.
   Command from `$SCHWAZZLE_MFA`, default `mfa`.
 - Reference voice: Kokoro via kokoro-onnx; model files from GitHub releases into
   `$SCHWAZZLE_MODELS`.
+- Phone recogniser (mispronunciation detection): a wav2vec 2.0 CTC model from Hugging Face,
+  set per accent in accent.yaml, via transformers/torch (recognize.py, mdd.py). Optional at
+  run time: if it can't load, attempts are analysed without it.
 
 ## Checks
 
@@ -49,7 +52,8 @@ Kokoro files: `curl -sL -o $SCHWAZZLE_MODELS/<file>
 https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/<file>` for
 kokoro-v1.0.onnx and voices-v1.0.bin (or let tts.py download them).
 
-Also blocked: Hugging Face (Piper voices, SpeechBrain models), BAS WebMAUS, most speech
+Also blocked: Hugging Face (Piper voices, SpeechBrain models, the phone recogniser: its slow
+test skips), BAS WebMAUS, most speech
 corpora. PyPI and conda-forge work.
 
 ## Style

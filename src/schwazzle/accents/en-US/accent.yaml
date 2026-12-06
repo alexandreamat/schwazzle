@@ -13,3 +13,13 @@ tts:
   voices:  # the first is the default
     af_heart: American, female
     am_michael: American, male
+
+# Phone recogniser for mispronunciation detection (recognize.py): wav2vec 2.0 XLSR-53
+# fine-tuned on the hand-transcribed part of L2-ARCTIC (non-native English speakers), so it
+# writes what was said, not what English words should sound like. Apache-2.0.
+recognizer:
+  model: mrrubino/wav2vec2-large-xlsr-53-l2-arctic-phoneme
+  equivalent:
+    - [ə, ʌ]  # the model has no [ə]
+    - [ɝ, ɚ]  # the model has no [ɝ]
+    - [ɑ, ɔ]  # merged by many American speakers (cot-caught)
