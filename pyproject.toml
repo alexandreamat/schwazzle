@@ -9,6 +9,11 @@ dependencies = [
     "scipy>=1.13",
     "praat-parselmouth>=0.4.5",
     "matplotlib>=3.9",
+    "kokoro-onnx>=0.6.1",
+    "fastapi>=0.165.2",
+    "uvicorn[standard]>=0.55.0",
+    "python-multipart>=0.0.34",
+    "imageio-ffmpeg>=0.8.2",
 ]
 
 [project.optional-dependencies]
