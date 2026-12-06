@@ -6,7 +6,7 @@ an attempt and gets the comparison back. Results are dataclasses with JSON-ready
 
     refs/<key>/ref.wav, ref.TextGrid          reference voice, cached per accent+voice+text
     attempts/<key>/<id>/upload.*, you.wav, you.TextGrid, result.json,
-                        corrected-<fixes>.wav   your voice with timing/melody corrected
+                        corrected-<fixes>.wav   your voice with durations/F0 corrected
 """
 
 import hashlib
@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from schwazzle import audio, resynth, tts
+from schwazzle import audio, resynth, spectrum, tts
 from schwazzle.accent import Accent
 from schwazzle.align import (
     AlignerMissing,
@@ -189,6 +189,19 @@ class Practice:
                 resynth.correct(wav, you, ref, comparison, fixes, part)
                 part.rename(dst)
         return str(dst.relative_to(self.data_dir))
+
+    def spectrum(self, attempt_id: str, who: str, start: float, end: float) -> spectrum.Slice:
+        """Spectral slice (FFT and LPC envelope) at the middle of [start, end] in the
+        reference ("ref") or your recording ("you") of an attempt."""
+        if who not in ("ref", "you"):
+            raise ValueError("who must be 'ref' or 'you'")
+        if not 0 <= start < end or end - start > 2:
+            raise ValueError("choose a stretch of up to 2 seconds")
+        folder = self._attempt_folder(attempt_id)
+        saved = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+        side = saved["reference" if who == "ref" else "you"]
+        ceiling = float(side["analysis"]["settings"]["formant_ceiling"])
+        return spectrum.spectral_slice(self.file(side["audio"]), start, end, ceiling=ceiling)
 
     def _attempt_folder(self, attempt_id: str) -> Path:
         found = (

@@ -1,0 +1,105 @@
+"""A spectral slice: the spectrum of a short stretch of a vowel and its LPC envelope.
+
+- FFT spectrum: how much energy there is at each frequency. In a vowel it is a row of
+  narrow peaks, the harmonics of the voice (multiples of F0).
+- spectral envelope: the smooth curve over those harmonics, the shape the vocal tract gives
+  them. Its peaks are the formants (F1, F2, F3). It is computed by linear prediction (LPC):
+  the frame is modelled as the output of an all-pole filter, whose frequency response is the
+  envelope. Praat's Burg formant tracker (measure.py) is built on the same model.
+
+Both are computed on the same 30 ms Hann-windowed frame at the middle of the stretch,
+resampled to twice the formant ceiling and pre-emphasised (+6 dB per octave above 50 Hz, as
+Praat does before formant analysis), so higher formants are not drowned by the low ones.
+"""
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import parselmouth
+
+FRAME = 0.03  # s
+N_FFT = 1024
+PRE_EMPHASIS_FROM = 50.0  # Hz
+N_POLES_PER_KHZ = 2  # LPC order: two poles per kHz of bandwidth, plus two
+
+
+@dataclass(frozen=True)
+class Slice:
+    time: float  # s, centre of the frame
+    freqs: tuple[float, ...]  # Hz
+    spectrum_db: tuple[float, ...]  # FFT, dB relative to the frame's loudest bin
+    envelope_db: tuple[float, ...]  # LPC envelope, same scale
+    peaks: tuple[float, ...]  # Hz, envelope maxima, lowest first
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "time": round(self.time, 3),
+            "freqs": [round(f) for f in self.freqs],
+            "spectrum_db": [round(v, 1) for v in self.spectrum_db],
+            "envelope_db": [round(v, 1) for v in self.envelope_db],
+            "peaks": [round(f) for f in self.peaks],
+        }
+
+
+def spectral_slice(wav: Path, start: float, end: float, *, ceiling: float) -> Slice:
+    """Spectrum and LPC envelope at the middle of [start, end] in `wav`, up to `ceiling` Hz
+    (the speaker's formant ceiling)."""
+    sound = parselmouth.Sound(str(wav))
+    if sound.n_channels > 1:
+        sound = sound.convert_to_mono()
+    sound = sound.resample(2 * ceiling)
+    rate = sound.sampling_frequency
+    mid = (start + end) / 2
+    a = max(0, int(round((mid - FRAME / 2) * rate)))
+    x = sound.values[0][a : a + int(round(FRAME * rate))].astype(float)
+    if x.size < 32 or not np.any(x):
+        raise ValueError("too little sound there to analyse")
+    alpha = np.exp(-2 * np.pi * PRE_EMPHASIS_FROM / rate)
+    x = np.append(x[0], x[1:] - alpha * x[:-1]) * np.hanning(x.size)
+
+    freqs = np.fft.rfftfreq(N_FFT, 1 / rate)
+    spectrum = 20 * np.log10(np.abs(np.fft.rfft(x, N_FFT)) + 1e-12)
+
+    order = int(2 + N_POLES_PER_KHZ * ceiling / 1000)
+    coeffs, gain = _lpc(x, order)
+    response = np.fft.rfft(coeffs, N_FFT)
+    envelope = 20 * np.log10(gain / (np.abs(response) + 1e-12) + 1e-12)
+    # The envelope's level is arbitrary; sit it on top of the harmonics.
+    envelope += np.max(spectrum) - np.max(envelope)
+    top = np.max(spectrum)
+    keep = freqs <= ceiling
+    peaks = _peaks(freqs, envelope)
+    return Slice(
+        float(mid),
+        tuple(float(f) for f in freqs[keep]),
+        tuple(float(v) for v in spectrum[keep] - top),
+        tuple(float(v) for v in envelope[keep] - top),
+        tuple(float(f) for f in peaks if 90 < f < ceiling - 50),
+    )
+
+
+def _lpc(x: np.ndarray, order: int) -> tuple[np.ndarray, float]:
+    """LPC by the autocorrelation method (Levinson-Durbin): A(z) = 1 + a1 z^-1 + ... and
+    the prediction error, whose square root is the filter's gain."""
+    r = np.correlate(x, x, mode="full")[x.size - 1 : x.size + order]
+    r[0] *= 1 + 1e-9  # a whisker of white noise keeps the recursion stable
+    a = np.zeros(order + 1)
+    a[0], err = 1.0, r[0]
+    for i in range(1, order + 1):
+        k = -(r[i] + np.dot(a[1:i], r[i - 1 : 0 : -1])) / err
+        a[1 : i + 1] = a[1 : i + 1] + k * a[i - 1 :: -1][:i]
+        err *= 1 - k * k
+    return a, float(np.sqrt(max(err, 1e-20)))
+
+
+def _peaks(freqs: np.ndarray, envelope: np.ndarray) -> list[float]:
+    """Local maxima of the envelope, refined by fitting a parabola through each."""
+    out = []
+    for i in range(1, envelope.size - 1):
+        if envelope[i] > envelope[i - 1] and envelope[i] >= envelope[i + 1]:
+            y0, y1, y2 = envelope[i - 1 : i + 2]
+            shift = 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2) if y0 - 2 * y1 + y2 else 0.0
+            out.append(float(freqs[i] + shift * (freqs[1] - freqs[0])))
+    return out

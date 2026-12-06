@@ -7,8 +7,8 @@ this way (they need the vocal-tract filter itself changed), so they are not offe
 
 - duration: each sound held for the reference's share of the speaking time, at your overall
   speed (a slow speaker stays slow, only the rhythm changes);
-- intonation: the reference's melody, in semitones from its usual pitch, moved to your usual
-  pitch and lined up with your words.
+- intonation: the reference's F0 contour, in semitones from its median F0, moved to your
+  median F0 and time-aligned to your words.
 
 Times are matched through the comparison's paired sounds (see `time_map`).
 """
@@ -87,7 +87,7 @@ def _pitch_tier(duration: float, you: Analysis, ref: Analysis, comparison: Compa
     you_end = max([p.end for p in you.phones], default=duration)
     to_you = time_map(comparison, ref_end, you_end)
     tier = call("Create PitchTier", "corrected", 0, duration)
-    for t, f in ref.pitch[::2]:  # every other 10 ms frame is plenty for a melody
+    for t, f in ref.pitch[::2]:  # every other 10 ms frame is plenty for an F0 contour
         call(tier, "Add point", to_you(t), you_median * f / ref_median)
     return tier
 

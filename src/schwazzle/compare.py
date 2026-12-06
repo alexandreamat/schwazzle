@@ -1,9 +1,11 @@
-"""Step 2: your phones set against the reference's, with notes in plain words.
+"""Step 2: your phones set against the reference's, with notes that state what was measured.
+
+Notes give the measure and its value, not advice on how to articulate.
 
 Every feature is made relative to its own speaker first, so that a deeper voice, a longer
 vocal tract or a slower tempo do not count as accent:
 - duration: share of the phrase's speaking time;
-- pitch: semitones above or below the speaker's median (a semitone is one piano key);
+- F0 (pitch): semitones (st) above or below the speaker's median F0;
 - vowel quality: Lobanov z-scores of F1 and F2 (see measure.py).
 """
 
@@ -22,6 +24,8 @@ from schwazzle.measure import Analysis, Phone
 VOWEL_SHIFT = 0.75
 LONG, SHORT = 1.6, 0.6
 PITCH_ST = 3.0
+
+MISSING, EXTRA = "not found in your recording", "not in the reference"
 
 # What a note is about; the page has one tab for each, plus one for the alignment.
 ASPECTS = ("sounds", "length", "vowels", "pitch", "voicing")
@@ -62,6 +66,8 @@ class Pair:
             "you_voicing": round(y.voicing, 2) if y else None,
             "ref_z": _z(r),
             "you_z": _z(y),
+            "ref_track_z": _track(r),
+            "you_track_z": _track(y),
             "ref_ms": round(self.ref.duration * 1000) if self.ref else None,
             "you_ms": round(self.you.duration * 1000) if self.you else None,
             "duration_ratio": _round(self.duration_ratio, 2),
@@ -105,16 +111,14 @@ def compare(ref: Analysis, you: Analysis, accent: Accent | None = None) -> Compa
     for r, y in _pair_phones(ref, you, accent.base):
         word = (r or y or _NO_PHONE).word
         if r is None or y is None:
-            what = "missing" if y is None else "extra sound"
+            what = MISSING if y is None else EXTRA
             pairs.append(Pair(word, r, y, notes=(what,), severity=1.0, aspects=("sounds",)))
             continue
         notes, aspects, severity = [], [], 0.0
 
         ratio = (y.duration / you_tempo) / (r.duration / ref_tempo)
         if ratio >= LONG or ratio <= SHORT:
-            notes.append(
-                f"{'longer' if ratio > 1 else 'shorter'} than the reference (×{ratio:.1f})"
-            )
+            notes.append(f"duration ×{ratio:.1f} the reference's (normalised for speech rate)")
             severity += abs(math.log2(ratio))
             aspects.append("length")
 
@@ -130,20 +134,13 @@ def compare(ref: Analysis, you: Analysis, accent: Accent | None = None) -> Compa
         if is_vowel(r.phone) and r.f0 and y.f0 and ref_median and you_median:
             pitch = _semitones(y.f0, you_median) - _semitones(r.f0, ref_median)
             if abs(pitch) >= PITCH_ST:
-                notes.append(
-                    f"pitch {'higher' if pitch > 0 else 'lower'} than in the reference's "
-                    f"melody ({pitch:+.0f} semitones)"
-                )
+                notes.append(f"F0 {pitch:+.0f} st relative to the reference's contour")
                 severity += abs(pitch) / PITCH_ST
                 aspects.append("pitch")
 
         if not is_vowel(r.phone):
-            if r.voicing >= 0.5 and y.voicing < 0.3:
-                notes.append("voice off: may sound like its voiceless partner")
-                severity += 1.0
-                aspects.append("voicing")
-            elif r.voicing < 0.3 and y.voicing >= 0.5:
-                notes.append("voiced where the reference is not")
+            if (r.voicing >= 0.5 and y.voicing < 0.3) or (r.voicing < 0.3 and y.voicing >= 0.5):
+                notes.append(f"voiced {y.voicing:.0%} of its duration (reference {r.voicing:.0%})")
                 severity += 1.0
                 aspects.append("voicing")
 
@@ -152,13 +149,10 @@ def compare(ref: Analysis, you: Analysis, accent: Accent | None = None) -> Compa
 
 
 def _vowel_note(d1: float, d2: float) -> str | None:
-    """F1 follows how open the mouth is; F2 how far forward the tongue is."""
-    parts = []
-    if abs(d1) >= VOWEL_SHIFT:
-        parts.append("mouth more open" if d1 > 0 else "mouth more closed")
-    if abs(d2) >= VOWEL_SHIFT:
-        parts.append("tongue further forward" if d2 > 0 else "tongue further back or lips rounder")
-    return " and ".join(parts) + " than the reference" if parts else None
+    """Formant differences in standard deviations (SD) of the speaker's own vowels."""
+    if abs(d1) < VOWEL_SHIFT and abs(d2) < VOWEL_SHIFT:
+        return None
+    return f"F1 {d1:+.1f} SD, F2 {d2:+.1f} SD relative to the reference (Lobanov-normalised)"
 
 
 def _pair_phones(
@@ -203,7 +197,12 @@ def _semitones(f0: float, reference: float) -> float:
 
 
 def _hz(p: Phone | None) -> list[float] | None:
-    return [round(f) for f in p.formants[:2]] if p and p.formants else None
+    """F1, F2, F3 at the vowel's middle, in Hz."""
+    return [round(f) for f in p.formants] if p and p.formants else None
+
+
+def _track(p: Phone | None) -> list[list[float]] | None:
+    return [[round(a, 2), round(b, 2)] for a, b in p.track_z] if p and p.track_z else None
 
 
 def _z(p: Phone | None) -> list[float] | None:

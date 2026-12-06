@@ -79,29 +79,31 @@ yourself, then the results:
 - **where you differ most** from the reference, biggest first, each in plain words;
 - **listen and compare** in the browser's own players: reference, you, and you corrected;
 - **look closer**, for the whole text or one chosen word, one tab per aspect of speech in the
-  usual phonetic terms: **alignment** (your waveform cut into its sounds, under the
-  reference's), segmental (single sounds) **vowel quality** (vowel chart, arrows show where to
-  move) and **consonant voicing**, prosody (across sounds) **duration & rhythm** and
-  **intonation** (pitch melody in semitones from each speaker's usual pitch). Long texts are
-  drawn phrase by phrase, cut where the native speaker pauses.
+  usual phonetic terms: **alignment** (both recordings segmented into phones), segmental
+  **vowel quality** (one word at a time: F1/F2 trajectories in the Lobanov-normalised vowel
+  plane, and per vowel a spectral slice, FFT spectrum with its LPC envelope and F1–F3 marked)
+  and **consonant voicing** (voiced share of each consonant), prosody **duration & rhythm**
+  (duration ratios, normalised for speech rate) and **intonation** (F0 contour in semitones
+  from each speaker's median F0). Long texts are drawn phrase by phrase, cut where the native
+  speaker pauses.
 
-Tapping a sound plays just that recording (the reference's or yours), in its player. After
-the results, **Try again** records the same text and says how the count of differing sounds
+Notes state the measure and its value ("F1 +0.9 SD, F2 −1.2 SD relative to the reference"),
+never articulation advice.
+
+In step 2 you can listen back to your recording and redo it before analysing; the chosen
+reference voice is remembered in the browser. Tapping a
+sound plays just that recording (the reference's or yours), in its player; only one player
+plays at a time. After the results, **Try again** records the same text and says how the count of differing sounds
 changed. The page follows the system's light or dark mode. Recordings with far too little
 speech for the text, and aligner failures, come back as plain advice; technical details go to
 the server log.
 
 **You, corrected**: your own recording with its duration & rhythm and/or intonation
-changed to match the reference (Praat's PSOLA: the voice stays yours, only timing and melody
+changed to match the reference (Praat's PSOLA: the voice stays yours, only durations and F0
 change). Listen for which correction makes the biggest difference: that is the one to practise
 first. Vowel quality and voicing need the vocal-tract filter changed and are not offered yet.
 The same corrected versions are how a future accent score will be broken down: re-score each
-one, and the drop is that aspect's share of the accent (step 5). The page follows the system's
-light or dark mode. Recordings with far too little speech for the text, and aligner failures,
-come back as plain advice; technical details go to the server log. Settings by environment: `SCHWAZZLE_DATA` (where references and attempts are
-kept, default `./data`), `SCHWAZZLE_ACCENT` (default `en-US`), `SCHWAZZLE_MODELS` (reference
-voice files, default `~/.cache/schwazzle`; about 350 MB, downloaded on first use), `HOST`,
-`PORT`.
+one, and the drop is that aspect's share of the accent (step 5).
 
 A phone browser only allows the microphone over https (or on localhost). Over plain http on a
 local network, use "Upload a recording", which opens the phone's recorder.

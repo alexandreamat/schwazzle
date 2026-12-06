@@ -4,7 +4,7 @@ import pytest
 from conftest import SAMPLE_TEXTGRID, SAMPLE_WAV
 
 from schwazzle.align import read_textgrid
-from schwazzle.compare import compare
+from schwazzle.compare import MISSING, compare
 from schwazzle.measure import Analysis, analyze
 
 
@@ -32,8 +32,8 @@ def test_detects_a_long_sound_and_a_shifted_vowel(sample: Analysis) -> None:
     c = compare(sample, replace(sample, phones=tuple(phones)))
     worst = c.top()[0]
     assert (worst.word, worst.phone) == ("see", "IY1")
-    assert any("longer" in n for n in worst.notes)
-    assert any("mouth more open" in n for n in worst.notes)
+    assert any(n.startswith("duration ×") for n in worst.notes)
+    assert any(n.startswith("F1 +1.5 SD") for n in worst.notes)
     row = c.to_dict()["pairs"][c.pairs.index(worst)]
     assert row["ipa"] == "i" and row["example"] == "fleece"
 
@@ -41,4 +41,4 @@ def test_detects_a_long_sound_and_a_shifted_vowel(sample: Analysis) -> None:
 def test_missing_phone_is_reported(sample: Analysis) -> None:
     fewer = replace(sample, phones=tuple(p for p in sample.phones if p.word != "the"))
     c = compare(sample, fewer)
-    assert sum("missing" in p.notes for p in c.pairs) == 2  # DH AH0
+    assert sum(MISSING in p.notes for p in c.pairs) == 2  # DH AH0

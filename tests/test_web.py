@@ -173,3 +173,18 @@ def test_corrected_endpoint(client: TestClient) -> None:
     missing = client.post("/api/attempts/20000101-000000-abcdef/corrected", json={"fixes": []})
     assert missing.status_code == 404
     assert client.post("/api/attempts/..%2F..%2Fx/corrected", json={}).status_code == 404
+
+
+def test_spectrum_endpoint(client: TestClient) -> None:
+    with SAMPLE_WAV.open("rb") as f:
+        attempt = client.post(
+            "/api/attempt", data={"text": SAMPLE_TEXT}, files={"audio": ("r.wav", f)}
+        ).json()
+    vowel = next(p for p in attempt["you"]["analysis"]["phones"] if p["f1_hz"])
+    url = f"/api/attempts/{attempt['id']}/spectrum"
+    r = client.post(url, json={"who": "you", "start": vowel["start"], "end": vowel["end"]})
+    assert r.status_code == 200, r.text
+    s = r.json()
+    assert len(s["freqs"]) == len(s["spectrum_db"]) == len(s["envelope_db"]) > 100
+    assert abs(s["peaks"][0] - vowel["f1_hz"]) < 100  # the envelope's first peak is F1
+    assert client.post(url, json={"who": "x", "start": 0, "end": 1}).status_code == 400

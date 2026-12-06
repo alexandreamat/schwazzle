@@ -50,6 +50,12 @@ class CorrectedRequest(BaseModel):
     fixes: list[str] = []
 
 
+class SpectrumRequest(BaseModel):
+    who: str
+    start: float
+    end: float
+
+
 def create_app(practice: Practice) -> FastAPI:
     app = FastAPI(title="schwazzle")
     page = (resources.files("schwazzle") / "static" / "index.html").read_text(encoding="utf-8")
@@ -98,6 +104,14 @@ def create_app(practice: Practice) -> FastAPI:
         except UnknownAttempt:
             raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
         return {"audio_url": media_url(relative)}
+
+    @app.post("/api/attempts/{attempt_id}/spectrum")
+    def spectrum(attempt_id: str, req: SpectrumRequest) -> dict[str, Any]:
+        try:
+            s = _guard(lambda: practice.spectrum(attempt_id, req.who, req.start, req.end))
+        except UnknownAttempt:
+            raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
+        return s.to_dict()
 
     @app.get("/media/{relative:path}")
     def media(relative: str) -> FileResponse:

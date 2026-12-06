@@ -76,12 +76,16 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
   .chip { padding: 5px 12px; border-radius: 999px; background: var(--field); color: var(--fg); border: 1px solid var(--line); font-size: .9rem; font-weight: 500; }
   .chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-  .tabs { display: flex; flex-wrap: wrap; align-items: end; gap: 2px 14px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
-  .tabgroup { display: flex; flex-direction: column; }
-  .tabgroup > small { color: var(--muted); font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; padding-left: 4px; }
-  .tabgroup > div { display: flex; flex-wrap: wrap; }
-  .tab { background: none; color: var(--muted); border-radius: 0; padding: 8px 10px; white-space: nowrap; border-bottom: 3px solid transparent; font-weight: 600; }
-  .tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+  /* Tabs in three boxed groups: overview, segmental, prosody. */
+  .tabs { display: grid; grid-template-columns: minmax(150px, auto) 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  @media (max-width: 640px) { .tabs { grid-template-columns: 1fr; } }
+  .tabgroup { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 10px; }
+  .tabgroup:has([aria-selected="true"]) { border-color: var(--accent); }
+  .tabgroup > b { display: block; font-size: .9rem; }
+  .tabgroup > small { display: block; color: var(--muted); font-size: .78rem; margin-bottom: 6px; }
+  .tabgroup > div { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tab { background: var(--field); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; white-space: nowrap; font-weight: 600; font-size: .92rem; }
+  .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .tab .n { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; font-size: .75rem; background: var(--bad); color: var(--bg); }
   .tab .n.zero { background: var(--meter); color: var(--muted); }
   #panel { min-height: 70vh; }
@@ -103,6 +107,19 @@
   .plays button { padding: 3px 10px; font-size: .82rem; border-radius: 6px; font-weight: 500; }
   .plays .r { background: var(--ref); color: var(--on-accent); }
   .plays .y { background: var(--you); color: var(--on-accent); }
+  .playing { outline: 3px solid var(--accent); outline-offset: 1px; }
+  svg .playing { outline: none; stroke: var(--accent); stroke-width: 3; }
+  svg .playing rect, svg .playing circle, svg .playing polyline { stroke: var(--accent); stroke-width: 4; }
+  .chip.flag { border-color: var(--bad); color: var(--bad); }
+  .vowel { border-top: 1px solid var(--line); padding: 12px 0; margin-top: 8px; }
+  .vowel h4 { margin: 0 0 4px; font-size: 1.05rem; }
+  .bad { color: var(--bad); }
+  table.meas { border-collapse: collapse; font-size: .88rem; margin: 6px 0; font-variant-numeric: tabular-nums; }
+  table.meas th, table.meas td { padding: 3px 12px 3px 0; text-align: right; }
+  table.meas th:first-child, table.meas td:first-child { text-align: left; }
+  table.meas td.r { color: var(--ref); font-weight: 600; } table.meas td.y { color: var(--you); font-weight: 600; }
+  .spectra { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 6px; }
+  .take { margin-top: 12px; }
   .notes { margin: 12px 0 0; padding: 0; list-style: none; }
   .notes li { border-top: 1px solid var(--line); padding: 8px 2px 0; }
 </style>
@@ -148,6 +165,11 @@
       <button class="grow secondary" id="pick">Upload a recording</button>
     </div>
     <input type="file" id="file" accept="audio/*" capture hidden>
+    <div class="take" id="take" hidden>
+      <p class="muted small" style="margin:0 0 4px">Your recording. Listen back: if you're happy with it, analyse it; if not, record again.</p>
+      <audio id="take-audio" controls preload="auto"></audio>
+      <button id="analyse" style="width:100%;margin-top:8px">Analyse this recording →</button>
+    </div>
     <div id="status" class="status"></div>
   </div>
   <div class="nav"><button class="link" data-go="1">← Choose another text</button></div>
@@ -175,13 +197,13 @@
     <fieldset>
       <legend>In “You, corrected”, change your recording's:</legend>
       <label class="check"><input type="checkbox" name="fix" value="duration" checked>
-        <span><b>Duration &amp; rhythm</b> <span class="muted">— how long you hold each sound</span></span></label>
+        <span><b>Duration &amp; rhythm</b> <span class="muted">— the duration of each sound</span></span></label>
       <label class="check"><input type="checkbox" name="fix" value="intonation" checked>
-        <span><b>Intonation</b> <span class="muted">— the melody: where your voice rises and falls</span></span></label>
+        <span><b>Intonation</b> <span class="muted">— the F0 (pitch) contour</span></span></label>
     </fieldset>
-    <p class="muted small" style="margin-bottom:0">It is still your voice; only these change, to match the reference.
-      Switch them on one at a time to hear which matters most. Vowels and consonants can't be changed
-      in a recording: those have to come from you.</p>
+    <p class="muted small" style="margin-bottom:0">Your recording, resynthesised with these set to the
+      reference's (PSOLA); everything else is unchanged. Switch them on one at a time to hear which
+      matters most. Formants (vowel quality) and voicing can't be modified this way.</p>
     <div id="fix-status" class="status small"></div>
   </div>
 
@@ -189,6 +211,7 @@
     <h2>Look closer</h2>
     <div class="chips" id="words" aria-label="Show the whole text or one word"></div>
     <nav class="tabs" role="tablist" id="tabs"></nav>
+    <div id="play-status" class="status small"></div>
     <div id="panel"></div>
   </div>
   <div class="card" style="text-align:center">
@@ -207,12 +230,12 @@ const buffers = {}, peaks = {};  // url -> AudioBuffer (for drawing waveforms on
 
 // The aspects of speech, in the usual terms. `aspect` is what the comparison flags.
 const TABS = [
-  { group: "", items: [{ id: "alignment", name: "Alignment", aspect: "sounds" }] },
-  { group: "Segmental: single sounds", items: [
+  { group: "Overview", about: "the phones as aligned", items: [{ id: "alignment", name: "Alignment", aspect: "sounds" }] },
+  { group: "Segmental", about: "individual sounds", items: [
     { id: "vowels", name: "Vowel quality", aspect: "vowels" },
     { id: "voicing", name: "Consonant voicing", aspect: "voicing" },
   ]},
-  { group: "Prosody: across sounds", items: [
+  { group: "Prosody", about: "timing and pitch across sounds", items: [
     { id: "duration", name: "Duration & rhythm", aspect: "length" },
     { id: "intonation", name: "Intonation", aspect: "pitch" },
   ]},
@@ -274,9 +297,15 @@ async function init() {
   }
   select.append(new Option("Your own words…", "own"));
   for (const [id, desc] of Object.entries(accent.voices)) $("voice").append(new Option(desc, id));
+  const saved = localStorage.getItem("schwazzle.voice." + accent.code);
+  if (saved && saved in accent.voices) $("voice").value = saved;
   select.addEventListener("change", textChanged);
   $("own").addEventListener("input", textChanged);
-  $("voice").addEventListener("change", () => { result = null; loadReference(); });
+  $("voice").addEventListener("change", () => {
+    localStorage.setItem("schwazzle.voice." + accent.code, $("voice").value);  // remembered in this browser
+    result = null;
+    loadReference();
+  });
   textChanged();
   go(1);
 }
@@ -294,6 +323,11 @@ function textChanged() {
 function enterRecord() {
   $("say2").textContent = currentText();
   setStatus($("status"), "");
+  if (take && take.text !== currentText()) {
+    take = null;
+    $("take").hidden = true;
+    $("record").textContent = "● Record";
+  }
   loadReference();
 }
 
@@ -330,12 +364,14 @@ $("record").addEventListener("click", async () => {
     recorder.ondataavailable = (e) => chunks.push(e.data);
     recorder.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
-      $("record").textContent = "● Record";
+      $("record").textContent = "● Record again";
       $("record").classList.remove("recording");
       const type = recorder.mimeType || "audio/webm";
       const ext = type.includes("mp4") ? ".m4a" : type.includes("ogg") ? ".ogg" : ".webm";
-      submit(new Blob(chunks, { type }), "recording" + ext);
+      keepTake(new Blob(chunks, { type }), "recording" + ext);
     };
+    $("take-audio").pause();
+    $("take").hidden = true;
     recorder.start(250);  // small slices: some Safari versions lose an unsliced recording
     $("record").textContent = "■ Stop";
     $("record").classList.add("recording");
@@ -363,13 +399,25 @@ function micBlockedHelp() {
 $("pick").addEventListener("click", () => $("file").click());
 $("file").addEventListener("change", () => {
   const f = $("file").files[0];
-  if (f) submit(f, f.name);
+  if (f) keepTake(f, f.name);
   $("file").value = "";
 });
 
-async function submit(blob, name) {
+// The latest recording, kept until the user chooses to analyse it or record again.
+let take = null;
+function keepTake(blob, name) {
   if (blob.size < 2000) return showError($("status"), "The recording is empty. Try again, a little longer.");
-  $("record").disabled = $("pick").disabled = true;
+  take = { blob, name, text: currentText() };
+  if ($("take-audio").src) URL.revokeObjectURL($("take-audio").src);
+  $("take-audio").src = URL.createObjectURL(blob);
+  $("take").hidden = false;
+  $("record").textContent = "● Record again";
+  setStatus($("status"), "");
+}
+$("analyse").addEventListener("click", () => take && submit(take.blob, take.name));
+
+async function submit(blob, name) {
+  $("record").disabled = $("pick").disabled = $("analyse").disabled = true;
   setStatus($("status"), "Analysing your recording (a few seconds)…");
   const form = new FormData();
   form.append("audio", blob, name);
@@ -383,7 +431,7 @@ async function submit(blob, name) {
   } catch (e) {
     showError($("status"), e.message);
   } finally {
-    $("record").disabled = $("pick").disabled = false;
+    $("record").disabled = $("pick").disabled = $("analyse").disabled = false;
   }
 }
 
@@ -392,27 +440,41 @@ async function submit(blob, name) {
 let playToken = 0;
 const players = () => [$("p-ref"), $("p-you"), $("p-fixed")];
 
-// Play [audio element, from, to] spans one after another in the page's own players, so the
-// usual controls show where it is and can stop it.
-async function playSpans(spans) {
+// Play one stretch of one recording in its own native player, so the usual controls show
+// where it is and can stop it. play() is called straight from the click (browsers only allow
+// sound that way); the player starts muted, seeks once it has loaded (Safari refuses to seek
+// an unloaded file), then unmutes. `mark` is highlighted while it plays.
+async function playSpan(el, t0, t1, mark) {
   const token = ++playToken;
-  for (const a of players()) a.pause();
-  for (const [el, t0, t1] of spans) {
-    if (token !== playToken) return;
+  for (const a of players()) if (a !== el) a.pause();
+  document.querySelectorAll(".playing").forEach((x) => x.classList.remove("playing"));
+  el.muted = true;
+  try {
+    await el.play();
+    if (el.readyState < 1) await once(el, "loadedmetadata");
     el.currentTime = Math.max(0, t0);
-    try { await el.play(); } catch { return; }
-    const finished = await new Promise((done) => {
-      const tick = () => {
-        if (token !== playToken) return done(false);
-        if (el.currentTime >= t1) { el.pause(); return done(true); }
-        if (el.paused) return done(false);  // stopped by the user
-        requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    });
-    if (!finished) { playToken++; return; }
-    await new Promise((r) => setTimeout(r, 250));
+    await once(el, "seeked");
+  } catch (e) {
+    el.muted = false;
+    return showError($("play-status"), "Couldn't play the recording here: " + e.message);
   }
+  if (token !== playToken) return;
+  el.muted = false;
+  setStatus($("play-status"), "");
+  mark?.classList.add("playing");
+  await new Promise((done) => {
+    const tick = () => {
+      if (token !== playToken || el.paused) return done();
+      if (el.currentTime >= t1) { el.pause(); return done(); }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  mark?.classList.remove("playing");
+}
+
+function once(el, event) {
+  return new Promise((resolve) => el.addEventListener(event, resolve, { once: true }));
 }
 
 // A single sound is too short to hear; play it with a little of its surroundings.
@@ -422,9 +484,9 @@ function padded([t0, t1], min = 0.4) {
 }
 
 // One click plays one recording: the reference's or yours, never both in a row.
-function playPair(i, who) {
+function playPair(i, who, mark) {
   const t = result.comparison.pairs[i][who + "_time"];
-  if (t) playSpans([[$(who === "ref" ? "p-ref" : "p-you"), ...padded(t)]]);
+  if (t) playSpan($(who === "ref" ? "p-ref" : "p-you"), ...padded(t), mark);
 }
 
 function wordSpan(phones, wi) {
@@ -432,9 +494,9 @@ function wordSpan(phones, wi) {
   return ps.length ? [ps[0].start - 0.06, ps[ps.length - 1].end + 0.06] : null;
 }
 
-function playWord(wi, who) {
+function playWord(wi, who, mark) {
   const span = wordSpan((who === "ref" ? result.reference : result.you).analysis.phones, wi);
-  if (span) playSpans([[$(who === "ref" ? "p-ref" : "p-you"), ...span]]);
+  if (span) playSpan($(who === "ref" ? "p-ref" : "p-you"), ...span, mark);
 }
 
 function playButtons(i) {
@@ -501,10 +563,10 @@ function renderTop() {
 
 function bindPlays(root) {
   for (const el of root.querySelectorAll("[data-pair][data-who]")) {
-    el.addEventListener("click", (e) => { e.stopPropagation(); playPair(Number(el.dataset.pair), el.dataset.who); });
+    el.addEventListener("click", (e) => { e.stopPropagation(); playPair(Number(el.dataset.pair), el.dataset.who, el); });
   }
   for (const el of root.querySelectorAll("[data-word][data-who]")) {
-    el.addEventListener("click", (e) => { e.stopPropagation(); playWord(Number(el.dataset.word), el.dataset.who); });
+    el.addEventListener("click", (e) => { e.stopPropagation(); playWord(Number(el.dataset.word), el.dataset.who, el); });
   }
   for (const el of root.querySelectorAll("[data-word]:not([data-who])")) {
     el.addEventListener("click", () => selectWord(Number(el.dataset.word)));
@@ -580,7 +642,7 @@ function selectWord(index) {
 
 function renderTabs() {
   const inView = pairsInView();
-  $("tabs").innerHTML = TABS.map((g) => `<div class="tabgroup"><small>${esc(g.group) || "&nbsp;"}</small><div>` +
+  $("tabs").innerHTML = TABS.map((g) => `<div class="tabgroup"><b>${esc(g.group)}</b><small>${esc(g.about)}</small><div>` +
     g.items.map((t) => {
       const n = inView.filter(([p]) => p.aspects.includes(t.aspect)).length;
       return `<button class="tab" role="tab" data-tab="${t.id}" aria-selected="${view.tab === t.id}"
@@ -648,7 +710,7 @@ function timeMaps() {
 }
 
 // The stretches to draw, in reference time: the chosen word, or the whole text cut into short
-// phrases where the native speaker pauses (at most 5 words each), since a melody or a waveform
+// phrases where the native speaker pauses (at most 5 words each), since an F0 contour or a waveform
 // across a whole paragraph can't be read.
 function windows() {
   const ws = words(result.reference.analysis.phones), R = buffers[result.reference.audio_url].duration;
@@ -711,7 +773,7 @@ function lane({ url, who, toX, toT, W, H, segs, wordsRow, title, color }) {
 
 function alignment(panel) {
   header(panel, "Alignment",
-    "Your recording cut into its sounds, under the native speaker's. Red marks a sound that differs; the other tabs say how. Tap a sound or a word in either recording to hear just that.");
+    "Both recordings segmented into phones by forced alignment, yours under the reference's. Red phones differ in at least one measure; the other tabs give the measures. Tap a phone or a word in either recording to play it.");
   panel.insertAdjacentHTML("beforeend", `<span class="seg"><button data-mode="1" aria-pressed="${view.lined}">Lined up</button><button data-mode="0" aria-pressed="${!view.lined}">Real timing</button></span>`);
   for (const b of panel.querySelectorAll("[data-mode]")) b.addEventListener("click", () => steady(() => { view.lined = b.dataset.mode === "1"; renderPanel(); }));
   const W = width(panel), H = view.word === null ? 70 : 110, m = timeMaps(), pairs = result.comparison.pairs;
@@ -740,40 +802,127 @@ function alignment(panel) {
   notesList(panel, "sounds");
 }
 
-// ---------- Vowel quality: the vowel chart ----------
+// ---------- Vowel quality: formant trajectories and spectral slices, one word at a time ----------
 
 function vowels(panel) {
   header(panel, "Vowel quality",
-    "Where each vowel sits in the mouth. Up and down: how open the mouth is (first formant, F1). Left and right: how far forward the tongue is (second formant, F2). Each speaker is measured against their own vowels, so a different voice doesn't count as accent. The arrow shows where to move.");
-  panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span>
-    <span><i style="background:var(--you)"></i>you</span><span>→ move this way</span><span>tap a circle or dot to hear it</span></div>`);
-  const W = Math.min(width(panel), 640), H = Math.round(W * 0.72), pad = 34, L = 2.6;
-  const X = (z) => pad + (L - z) / (2 * L) * (W - 2 * pad);  // F2 high (front) on the left
-  const Y = (z) => pad + (z + L) / (2 * L) * (H - 2 * pad);  // F1 high (open) at the bottom
-  const c = (z) => Math.max(-L, Math.min(L, z));
-  let s = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-    <path d="M0,0 L10,5 L0,10 z" fill="${C.fg}"/></marker></defs>
-    <rect x="${pad}" y="${pad}" width="${W - 2 * pad}" height="${H - 2 * pad}" fill="${C.bg}" rx="8"/>
-    <text x="${pad}" y="${pad - 10}" class="muted-t">tongue forward</text>
-    <text x="${W - pad}" y="${pad - 10}" text-anchor="end" class="muted-t">tongue back</text>
-    <text x="${pad - 8}" y="${pad + 14}" text-anchor="end" class="muted-t" transform="rotate(-90 ${pad - 8} ${pad + 14})">mouth closed</text>
-    <text x="${pad - 8}" y="${H - pad}" class="muted-t" transform="rotate(-90 ${pad - 8} ${H - pad})">open</text>`;
-  let any = false;
-  for (const [p, i] of pairsInView()) {
-    if (!p.ref_z || !p.you_z) continue;
-    any = true;
-    const bad = p.aspects.includes("vowels");
-    const rx = X(c(p.ref_z[1])), ry = Y(c(p.ref_z[0])), yx = X(c(p.you_z[1])), yy = Y(c(p.you_z[0]));
-    s += `<g opacity="${bad || view.word !== null ? 1 : .4}"><title>${esc(p.word)}: /${esc(p.ipa)}/${bad ? " – " + esc(p.notes[p.aspects.indexOf("vowels")]) : ""}</title>
-      ${bad ? `<line x1="${yx}" y1="${yy}" x2="${rx}" y2="${ry}" stroke="${C.fg}" stroke-width="1.5" marker-end="url(#arr)"/>` : ""}
-      <circle class="hit" data-pair="${i}" data-who="ref" cx="${rx}" cy="${ry}" r="7" fill="${C.bg}" stroke="${C.ref}" stroke-width="2"/>
-      <circle class="hit" data-pair="${i}" data-who="you" cx="${yx}" cy="${yy}" r="7" fill="${C.you}"/>
-      <text x="${rx + 9}" y="${ry + 4}" class="ipa-t" style="font-size:14px">/${esc(p.ipa)}/</text>
-      <text x="${yx + 9}" y="${yy + 16}" class="${bad ? "bad-t" : "muted-t"}">${esc(p.word)}</text></g>`;
+    "Vowel quality is described by the first two formants, F1 and F2: resonance frequencies of the vocal tract, seen as the peaks of the spectral envelope. Formants are normalised per speaker (Lobanov: standard deviations, SD, from that speaker's mean over the whole text), so speakers with different vocal-tract lengths can be compared.");
+  const pairs = result.comparison.pairs;
+  if (view.word === null) {
+    const flagged = new Set(pairs.filter((p) => p.aspects.includes("vowels")).map((p) => p.word_index));
+    const has = new Set(pairs.filter((p) => p.vowel && p.ref_time && p.you_time).map((p) => p.word_index));
+    const list = words(result.reference.analysis.phones).filter((w) => has.has(w.index))
+      .sort((a, b) => flagged.has(b.index) - flagged.has(a.index));
+    panel.insertAdjacentHTML("beforeend", `<p>Vowels are shown one word at a time. Choose a word${flagged.size ? " (words with a vowel difference first, in red)" : ""}:</p>
+      <div class="chips">${list.map((w) => `<button class="chip ${flagged.has(w.index) ? "flag" : ""}" data-word="${w.index}">${esc(w.word)}</button>`).join("")}</div>`);
+    return;
   }
-  panel.insertAdjacentHTML("beforeend", any ? `<svg viewBox="0 0 ${W} ${H}" height="${H}" style="max-width:${W}px">${s}</svg>`
-    : '<p class="muted">No vowels to place here. Vowel positions are measured against the speaker\'s other vowels, so the whole text needs at least two.</p>');
-  notesList(panel, "vowels");
+  const vs = pairsInView().filter(([p]) => p.vowel && (p.ref_time || p.you_time));
+  if (!vs.length) return panel.insertAdjacentHTML("beforeend", '<p class="muted">This word has no vowel to measure.</p>');
+  vowelSpace(panel, vs);
+  for (const [p, i] of vs) vowelDetail(panel, p, i);
+}
+
+// F1/F2 plane, oriented as a standard vowel chart (F2 falls to the right, F1 rises downward).
+// Each vowel is a trajectory from 20% to 80% of its duration, arrow at the end. In the
+// background, the reference speaker's vowel categories (mean midpoints over the whole text).
+function vowelSpace(panel, vs) {
+  panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span>
+    <span><i style="background:var(--you)"></i>you</span><span>line: F1/F2 trajectory, 20% → 80% of the vowel</span>
+    <span>grey symbols: the reference speaker's vowels over the whole text</span></div>`);
+  const W = Math.min(width(panel), 620), H = Math.round(W * 0.75), padL = 46, padB = 40, padT = 14, padR = 14, L = 2.5;
+  const X = (z) => padL + (L - z) / (2 * L) * (W - padL - padR);
+  const Y = (z) => padT + (z + L) / (2 * L) * (H - padT - padB);
+  const c = (z) => Math.max(-L, Math.min(L, z));
+  const marker = (id, col) => `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${col}"/></marker>`;
+  let s = `<defs>${marker("end-ref", C.ref)}${marker("end-you", C.you)}</defs>
+    <rect x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}" fill="${C.bg}" stroke="${C.line}"/>`;
+  for (let z = -2; z <= 2; z++) {
+    s += `<line x1="${X(z)}" x2="${X(z)}" y1="${padT}" y2="${H - padB}" stroke="${C.grid}"/><text x="${X(z)}" y="${H - padB + 14}" text-anchor="middle" class="muted-t">${z}</text>
+      <line x1="${padL}" x2="${W - padR}" y1="${Y(z)}" y2="${Y(z)}" stroke="${C.grid}"/><text x="${padL - 6}" y="${Y(z) + 4}" text-anchor="end" class="muted-t">${z}</text>`;
+  }
+  s += `<text x="${(padL + W - padR) / 2}" y="${H - 6}" text-anchor="middle" class="muted-t">F2 (SD) — higher to the left</text>
+    <text x="12" y="${(padT + H - padB) / 2}" text-anchor="middle" class="muted-t" transform="rotate(-90 12 ${(padT + H - padB) / 2})">F1 (SD) — higher downward</text>`;
+  const cats = {};
+  for (const p of result.comparison.pairs) {
+    if (!p.ref_z) continue;
+    (cats[p.ipa] ||= []).push(p.ref_z);
+  }
+  for (const [ipa, zs] of Object.entries(cats)) {
+    const f1 = zs.reduce((a, z) => a + z[0], 0) / zs.length, f2 = zs.reduce((a, z) => a + z[1], 0) / zs.length;
+    s += `<text x="${X(c(f2))}" y="${Y(c(f1)) + 5}" text-anchor="middle" class="ipa-t muted-t" style="font-size:15px;opacity:.55">${esc(ipa)}</text>`;
+  }
+  const path = (track, mid) => {
+    const pts = (track || (mid ? [mid] : [])).map(([f1, f2]) => `${X(c(f2)).toFixed(1)},${Y(c(f1)).toFixed(1)}`);
+    return pts;
+  };
+  for (const [p, i] of vs) {
+    for (const who of ["ref", "you"]) {
+      const pts = path(p[who + "_track_z"], p[who + "_z"]);
+      if (!pts.length) continue;
+      const col = who === "ref" ? C.ref : C.you, [x0, y0] = pts[0].split(",");
+      s += `<g class="hit" data-pair="${i}" data-who="${who}"><title>${who === "ref" ? "Reference" : "You"}: /${esc(p.ipa)}/ in ${esc(p.word)}</title>
+        ${pts.length > 1 ? `<polyline points="${pts.join(" ")}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" marker-end="url(#end-${who})"/>` : ""}
+        <circle cx="${x0}" cy="${y0}" r="${pts.length > 1 ? 3.5 : 6}" fill="${col}"/></g>`;
+    }
+    const lab = path(p.ref_track_z, p.ref_z);
+    if (lab.length) {
+      const [lx, ly] = lab[Math.floor(lab.length / 2)].split(",");
+      s += `<text x="${+lx + 8}" y="${+ly - 8}" class="ipa-t" style="font-size:16px;font-weight:600">${esc(p.ipa)}</text>`;
+    }
+  }
+  panel.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${W} ${H}" height="${H}" style="max-width:${W}px">${s}</svg>`);
+}
+
+function vowelDetail(panel, p, i) {
+  const f = (v) => (v === null || v === undefined ? "–" : Math.round(v));
+  const rf = p.ref_formants || [], yf = p.you_formants || [];
+  const note = p.aspects.includes("vowels") ? `<p class="bad small" style="margin:2px 0">${esc(p.notes[p.aspects.indexOf("vowels")])}</p>` : "";
+  const id = `spec-${i}`;
+  panel.insertAdjacentHTML("beforeend", `<div class="vowel">
+    <h4><span class="ipa">/${esc(p.ipa)}/</span> in “${esc(p.word)}”</h4>${note}
+    <table class="meas"><tr><th></th><th>F1</th><th>F2</th><th>F3</th><th>duration</th></tr>
+      <tr><td class="r">Reference</td><td>${f(rf[0])} Hz</td><td>${f(rf[1])} Hz</td><td>${f(rf[2])} Hz</td><td>${p.ref_ms ?? "–"} ms</td></tr>
+      <tr><td class="y">You</td><td>${f(yf[0])} Hz</td><td>${f(yf[1])} Hz</td><td>${f(yf[2])} Hz</td><td>${p.you_ms ?? "–"} ms</td></tr></table>
+    ${playButtons(i)}
+    <p class="muted small" style="margin:6px 0 0">Spectral slice at the vowel's midpoint (30 ms window, pre-emphasised): FFT spectrum (thin) and LPC spectral envelope (thick); dashed lines: F1–F3 from the formant tracker.</p>
+    <div class="spectra" id="${id}"><div data-who="ref" class="muted small">Loading…</div><div data-who="you" class="muted small">Loading…</div></div>
+  </div>`);
+  for (const who of ["ref", "you"]) {
+    const t = p[who + "_time"], box = document.querySelector(`#${id} [data-who="${who}"]`);
+    if (!t) { box.textContent = "Not found in this recording."; continue; }
+    loadSpectrum(who, t).then((sp) => {
+      box.className = "";
+      box.innerHTML = spectrumSvg(sp, who === "ref" ? rf : yf, who, Math.min(width(panel), 900) >= 640 ? (width(panel) - 12) / 2 : width(panel));
+    }).catch((e) => { box.className = "small"; box.textContent = e.message; });
+  }
+}
+
+const spectra = {};
+function loadSpectrum(who, [start, end]) {
+  const key = `${result.id}:${who}:${start}:${end}`;
+  return (spectra[key] ||= api(`/api/attempts/${encodeURIComponent(result.id)}/spectrum`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ who, start, end }),
+  }));
+}
+
+function spectrumSvg(sp, formants, who, W) {
+  const H = 190, padL = 38, padB = 30, padT = 22, padR = 8, maxF = 5000, minDb = -70;
+  const X = (f) => padL + f / maxF * (W - padL - padR), Y = (db) => padT + Math.min(1, -db / -minDb) * (H - padT - padB);
+  const col = who === "ref" ? C.ref : C.you;
+  const line = (vals) => sp.freqs.map((f, k) => f <= maxF ? `${k ? "L" : "M"}${X(f).toFixed(1)},${Y(Math.max(minDb, vals[k])).toFixed(1)}` : "").join("");
+  let s = `<text x="${padL}" y="12" style="font-weight:600">${who === "ref" ? "Reference" : "You"}</text>`;
+  for (let f = 0; f <= maxF; f += 1000) s += `<line x1="${X(f)}" x2="${X(f)}" y1="${padT}" y2="${H - padB}" stroke="${C.grid}"/><text x="${X(f)}" y="${H - padB + 14}" text-anchor="middle" class="muted-t">${f / 1000}k</text>`;
+  for (let db = 0; db >= -60; db -= 20) s += `<line x1="${padL}" x2="${W - padR}" y1="${Y(db)}" y2="${Y(db)}" stroke="${C.grid}"/><text x="${padL - 4}" y="${Y(db) + 4}" text-anchor="end" class="muted-t">${db}</text>`;
+  s += `<text x="${W - padR}" y="${H - 2}" text-anchor="end" class="muted-t">Hz</text><text x="2" y="${padT - 6}" class="muted-t">dB</text>`;
+  s += `<path d="${line(sp.spectrum_db)}" fill="none" stroke="${col}" stroke-width="1" opacity=".5"/>`;
+  s += `<path d="${line(sp.envelope_db)}" fill="none" stroke="${col}" stroke-width="2.5"/>`;
+  formants.slice(0, 3).forEach((f, k) => {
+    if (!f || f > maxF) return;
+    s += `<line x1="${X(f)}" x2="${X(f)}" y1="${padT}" y2="${H - padB}" stroke="${C.fg}" stroke-dasharray="3 3"/>
+      <text x="${X(f) + 3}" y="${padT + 10 + k * 13}" style="font-size:11px">F${k + 1} ${Math.round(f)}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" height="${H}">${s}</svg>`;
 }
 
 // ---------- rows of bars (voicing, duration) ----------
@@ -800,7 +949,7 @@ function bars(panel, rows, { scale, mid, band, legend }) {
 
 function voicing(panel) {
   header(panel, "Consonant voicing",
-    "Whether your vocal folds vibrate during each consonant. Put a hand on your throat: z buzzes (voiced), s doesn't (voiceless). Swapping them can change the word: <i>rise</i> sounds like <i>rice</i>. The bars show how much of each consonant was voiced.");
+    "Voicing: the share of each consonant's duration with vocal-fold vibration, i.e. with a periodic signal (F0 detected). Voiced and voiceless consonants (/z/ and /s/, /b/ and /p/) can distinguish words.");
   const rows = pairsInView().filter(([p]) => !p.vowel && p.ref_voicing !== null && p.you_voicing !== null)
     .map(([p, i]) => {
       const bad = p.aspects.includes("voicing");
@@ -813,7 +962,7 @@ function voicing(panel) {
       };
     });
   if (!rows.length) return panel.insertAdjacentHTML("beforeend", '<p class="muted">No consonants to compare here.</p>');
-  bars(panel, rows, { scale: (v) => v, legend: `<span><i style="background:var(--ref)"></i>reference</span><span><i style="background:var(--you)"></i>you</span><span>bar: how much of the sound is voiced, 0 to 100%</span>` });
+  bars(panel, rows, { scale: (v) => v, legend: `<span><i style="background:var(--ref)"></i>reference</span><span><i style="background:var(--you)"></i>you</span><span>bar: voiced share of the duration, 0–100%</span>` });
   notesList(panel, "voicing");
 }
 
@@ -821,7 +970,7 @@ function voicing(panel) {
 
 function duration(panel) {
   header(panel, "Duration & rhythm",
-    "How long you hold each sound, allowing for your overall speed. The dashed line is the reference: a bar to the right means you hold the sound longer, to the left shorter. Inside the green band is close enough. English rhythm comes from long stressed vowels and short, weak unstressed ones.");
+    "Duration of each phone as a share of the speaker's total speaking time (normalised for speech rate), shown as a ratio to the reference on a log scale. Dashed line: equal to the reference. Green band: within ×0.6–×1.6.");
   const lo = Math.log2(0.33), hi = Math.log2(3), scale = (r) => (Math.log2(Math.min(3, Math.max(0.33, r))) - lo) / (hi - lo);
   const rows = pairsInView().filter(([p]) => p.duration_ratio !== null).map(([p, i]) => {
     const bad = p.aspects.includes("length"), r = p.duration_ratio;
@@ -836,7 +985,7 @@ function duration(panel) {
     };
   });
   bars(panel, rows, { scale, mid: 1, band: [0.6, 1.6],
-    legend: `<span>from ×0.33 to ×3 the reference's length</span><span><i style="background:var(--ok)"></i>close enough</span>` });
+    legend: `<span>scale: ×0.33 to ×3</span><span><i style="background:var(--ok)"></i>within tolerance</span>` });
   notesList(panel, "length");
 }
 
@@ -844,8 +993,8 @@ function duration(panel) {
 
 function intonation(panel) {
   header(panel, "Intonation",
-    "The melody of your voice: where it rises and falls. Shown phrase by phrase (pick a word above to zoom in). Each line is measured from that speaker's usual pitch, in semitones (one piano key each), so a deeper voice doesn't count as different: only the shape matters.");
-  panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span><span><i style="background:var(--you)"></i>you, lined up with the reference</span></div>`);
+    "The F0 contour (fundamental frequency, heard as pitch) of each phrase, in semitones (st) relative to each speaker's median F0, so speakers with different voice ranges can be compared. Phrase by phrase; choose a word above to zoom in.");
+  panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span><span><i style="background:var(--you)"></i>you, time-aligned to the reference</span></div>`);
   const W = width(panel), H = 200, top = 10, plotH = H - 60, m = timeMaps(), L = 9;
   const ra = result.reference.analysis, ya = result.you.analysis, wins = windows();
   for (const win of wins) {
@@ -865,9 +1014,9 @@ function intonation(panel) {
     let s = "";
     for (const st of [-6, 0, 6]) {
       s += `<line x1="0" x2="${W}" y1="${Y(st)}" y2="${Y(st)}" stroke="${st ? C.grid : C.axis}"/>
-        <text x="${W}" y="${Y(st) - 3}" text-anchor="end" class="muted-t">${st ? (st > 0 ? "+" : "") + st : "usual pitch"}</text>`;
+        <text x="${W}" y="${Y(st) - 3}" text-anchor="end" class="muted-t">${st ? (st > 0 ? "+" : "") + st + " st" : "median F0"}</text>`;
     }
-    // Sounds and words under the melody, so each rise and fall can be placed.
+    // Phones and words under the contour, so each rise and fall can be placed.
     for (const p of ra.phones) {
       if (p.end <= win.r0 || p.start >= win.r1) continue;
       const x0 = Math.max(0, X(p.start)), x1 = Math.min(W, X(p.end));
@@ -888,7 +1037,7 @@ function intonation(panel) {
       const x = X(mid);
       s += `<g><title>${esc(p.notes[p.aspects.indexOf("pitch")])}</title>
         <circle cx="${x}" cy="${top + 10}" r="9" fill="${C.bad}"/><text x="${x}" y="${top + 14}" text-anchor="middle" style="fill:${C.bg};font-weight:700">!</text>
-        <text x="${x + 13}" y="${top + 14}" class="bad-t">${p.pitch_st > 0 ? "+" : ""}${Math.round(p.pitch_st)}</text></g>`;
+        <text x="${x + 13}" y="${top + 14}" class="bad-t">${p.pitch_st > 0 ? "+" : ""}${Math.round(p.pitch_st)} st</text></g>`;
     }
     panel.insertAdjacentHTML("beforeend", `<div class="phrase">${phraseTitle(win, wins.length > 1)}<svg viewBox="0 0 ${W} ${H}" height="${H}">${s}</svg></div>`);
   }
@@ -911,6 +1060,11 @@ window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => { if (step === 3) renderPanel(); }, 150);
 });
+
+// Only one recording plays at a time: starting any player pauses the others.
+for (const a of document.querySelectorAll("audio")) {
+  a.addEventListener("play", () => { for (const b of document.querySelectorAll("audio")) if (b !== a) b.pause(); });
+}
 
 init().catch((e) => showError($("status1"), "Could not load the practice list: " + e.message));
 </script>

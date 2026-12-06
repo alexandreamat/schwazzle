@@ -11,6 +11,10 @@ Terms:
 - voicing: share of the phone during which the vocal folds vibrate (Praat finds a pitch).
   Pitch is only reported for a phone voiced at least half the time, so a voiceless /s/
   does not inherit the pitch of the vowel next to it.
+- formant trajectory: F1 and F2 at evenly spaced points through the vowel (20% to 80% of it,
+  away from the transitions into the neighbouring consonants). Vowels are not static: a
+  diphthong (price, face) moves a lot, and even "pure" vowels drift (vowel-inherent spectral
+  change), so a path says more than one midpoint.
 - Lobanov normalisation: each formant as a z-score over the speaker's own vowels, so that a
   longer or shorter vocal tract does not read as accent. Over one phrase the mean depends on
   which vowels it has; that is fine for comparing two speakers saying the same phrase.
@@ -30,6 +34,9 @@ from schwazzle.align import Alignment
 MIN_VOICING = 0.5
 
 N_FORMANTS = 3
+TRACK_POINTS = 7  # formant trajectory samples per vowel
+
+type Track = tuple[tuple[float, float], ...]  # (F1, F2) pairs through a vowel
 
 # dB above the noise floor for a frame to count as speech (`speech_time`).
 SPEECH_ABOVE_FLOOR = 12.0
@@ -54,6 +61,8 @@ class Phone:
     formants: tuple[float, ...] | None  # F1..F3 in Hz, vowels only
     formants_z: tuple[float, ...] | None  # Lobanov z-scores of the same
     word_index: int = -1  # position of `word` in the alignment's words
+    track: Track | None = None  # F1, F2 in Hz through the vowel
+    track_z: Track | None = None  # the same, Lobanov z-scores
 
     @property
     def duration(self) -> float:
@@ -85,6 +94,10 @@ class Analysis:
                 row[f"f{i + 1}_hz"] = _round(p.formants[i], 0) if p.formants else None
             for i in range(N_FORMANTS):
                 row[f"f{i + 1}_z"] = _round(p.formants_z[i], 2) if p.formants_z else None
+            row["track_hz"] = [[round(a), round(b)] for a, b in p.track] if p.track else None
+            row["track_z"] = (
+                [[round(a, 2), round(b, 2)] for a, b in p.track_z] if p.track_z else None
+            )
             rows.append(row)
         return rows
 
@@ -143,6 +156,7 @@ def analyze(
                 intensity=float(10 * np.log10(energy.mean())) if energy.size else None,
                 formants=_vowel_formants(formant, iv.start, iv.end) if is_vowel(iv.label) else None,
                 formants_z=None,
+                track=_formant_track(formant, iv.start, iv.end) if is_vowel(iv.label) else None,
             )
         )
     settings = Settings(pitch_floor, pitch_ceiling, formant_ceiling)
@@ -204,6 +218,9 @@ def lobanov(phones: list[Phone]) -> list[Phone]:
         if p.formants is not None:
             z = tuple(float(v) for v in (np.array(p.formants) - mean) / sd)
             p = replace(p, formants_z=z)
+        if p.track is not None:
+            tz = (np.array(p.track) - mean[:2]) / sd[:2]
+            p = replace(p, track_z=tuple((float(a), float(b)) for a, b in tz))
         out.append(p)
     return out
 
@@ -221,6 +238,20 @@ def _vowel_formants(formant: Any, start: float, end: float) -> tuple[float, ...]
             return None
         values.append(float(np.median(track)))
     return tuple(values)
+
+
+def _formant_track(formant: Any, start: float, end: float) -> Track | None:
+    """F1, F2 at TRACK_POINTS times from 20% to 80% of the vowel; gaps (no formant found)
+    are filled from their neighbours, and a vowel with fewer than half the points has none."""
+    times = np.linspace(start + 0.2 * (end - start), start + 0.8 * (end - start), TRACK_POINTS)
+    cols = []
+    for i in (1, 2):
+        v = np.array([formant.get_value_at_time(i, t) for t in times], dtype=float)
+        ok = np.isfinite(v)
+        if ok.sum() < TRACK_POINTS / 2:
+            return None
+        cols.append(np.interp(times, times[ok], v[ok]))
+    return tuple((float(a), float(b)) for a, b in zip(cols[0], cols[1], strict=True))
 
 
 def _frames(times: np.ndarray, start: float, end: float) -> np.ndarray:
