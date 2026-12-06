@@ -78,7 +78,9 @@ uv run schwazzle          # http://localhost:8000
 The page is a three-step wizard: choose a text, listen to the native speaker and record
 yourself, then the results:
 
-- **where you differ most** from the reference, biggest first, each in plain words;
+- **where you differ** from the reference: the text's words in reading order, each over a
+  stack of cells, one per aspect of speech that differs somewhere, shaded by the biggest
+  difference in that word; tap a cell to open that word in that aspect's tab;
 - **listen and compare** in the browser's own players: reference, you, and you corrected;
 - **look closer**, for the whole text or one chosen word, one tab per aspect of speech in the
   usual phonetic terms: **alignment** (both recordings segmented into phones), segmental

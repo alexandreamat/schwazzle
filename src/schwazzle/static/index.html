@@ -62,10 +62,15 @@
   .alert b { display: block; }
 
   /* Results */
-  .top { margin: 0; padding: 0; list-style: none; }
-  .top li { border-top: 1px solid var(--line); }
-  .top button { width: 100%; text-align: left; background: none; color: var(--fg); font-weight: 400; padding: 9px 2px; border-radius: 0; }
-  .top .aspect { color: var(--muted); font-size: .85rem; }
+  .map { display: flex; flex-wrap: wrap; gap: 10px 3px; align-items: flex-end; margin: 0 0 6px; }
+  .map > div { display: grid; gap: 2px; }
+  .map b { font-weight: 400; font-size: .85rem; text-align: center; padding: 0 1px; white-space: nowrap; }
+  .map .keys span { height: 14px; font-size: .7rem; line-height: 14px; color: var(--muted); text-align: right; padding-right: 6px; white-space: nowrap; }
+  .map button { height: 14px; min-width: 24px; padding: 0; border-radius: 3px; background: var(--seg-b); border: 0; cursor: default; }
+  .map button.on { cursor: pointer; }
+  .map button.on:hover { outline: 2px solid var(--fg); }
+  .map-none { margin: 4px 0 0; }
+  .map .cut { flex-basis: 100%; height: 0; margin-top: -10px; }
   .player { display: grid; grid-template-columns: 130px 1fr; gap: 10px; align-items: center; margin: 6px 0; }
   .player span { font-weight: 600; }
   fieldset { border: 0; padding: 0; margin: 12px 0 0; }
@@ -197,10 +202,10 @@
   </div>
 
   <div class="card">
-    <h3>Where you differ most from the reference</h3>
+    <h3>Where you differ from the reference</h3>
     <p id="progress" class="small" style="margin:0 0 6px" hidden></p>
-    <p class="muted small">The sounds that differ most, biggest first. Tap one to look closer below.</p>
-    <ol class="top" id="top"></ol>
+    <p class="muted small">Under each word, one cell per aspect of speech. Coloured: differs from the reference; the darker, the bigger the difference. Tap a cell to look closer below.</p>
+    <div id="map"></div>
   </div>
 
   <div class="card">
@@ -294,7 +299,7 @@ function go(n) {
   }
   setStatus($("status1"), "");
   if (n === 2) enterRecord();
-  if (n === 3) renderPanel();
+  if (n === 3) { renderTop(); renderPanel(); }
   window.scrollTo(0, 0);
 }
 for (const b of document.querySelectorAll("[data-go]")) b.addEventListener("click", () => go(Number(b.dataset.go)));
@@ -562,25 +567,68 @@ async function showResults(r) {
   updateCorrected();
 }
 
+// Repeat the row names at the start of every line the words wrap onto.
+function legendPerLine(map) {
+  if (!map) return;
+  const legend = map.querySelector(".keys");
+  map.querySelectorAll(".copy").forEach((x) => x.remove());
+  let top = legend.offsetTop;
+  for (const el of [...map.children]) {
+    if (el.offsetTop > top + el.offsetHeight / 2) {
+      const copy = legend.cloneNode(true), cut = document.createElement("i");
+      copy.classList.add("copy");
+      cut.className = "copy cut";  // a line break, so the copy starts the new line
+      map.insertBefore(cut, el);
+      map.insertBefore(copy, el);
+      top = el.offsetTop;
+    }
+  }
+}
+
+// How far one sound differs in one aspect, 0 (not flagged) to 1, for the overview's shading.
+function strength(p, aspect) {
+  if (!p.aspects.includes(aspect)) return 0;
+  const clip = (x) => Math.max(0.15, Math.min(1, x));
+  switch (aspect) {
+    case "phones": return clip(p.chance === null ? 1 : 1 - p.chance);
+    case "vowels": return clip(Math.hypot(p.f1_shift || 0, p.f2_shift || 0) / 2.5);
+    case "length": return clip(Math.abs(Math.log2(p.duration_ratio || 1)) / 1.5);
+    case "pitch": return clip(Math.abs(p.pitch_st || 0) / 8);
+    default: return 1;
+  }
+}
+
+// Overview: the text's words in reading order, each over a stack of cells, one per aspect that
+// differs somewhere; a cell is shaded by the biggest difference in that word.
 function renderTop() {
-  const pairs = result.comparison.pairs;
-  const rows = result.comparison.top.map((i) => {
-    const p = pairs[i];
-    const what = p.aspects.map((a, k) => `<span class="aspect">${esc(TAB_OF[a]?.name || a)}:</span> ${esc(p.notes[k])}`).join("<br>");
-    return `<li><button data-top="${i}"><b>${esc(p.word)}</b> · the <span class="ipa">/${esc(p.ipa)}/</span>
-      sound${p.example ? ` (as in <i>${esc(p.example)}</i>)` : ""}<br>${what}</button>${playButtons(i)}</li>`;
-  });
-  $("top").innerHTML = rows.join("") || '<li class="muted" style="padding:8px 0">No clear differences from the reference. Well done!</li>';
-  for (const b of $("top").querySelectorAll("[data-top]")) {
+  palette();
+  const aspects = tabsFor(result).filter((t) => t.id !== "alignment");
+  const byWord = new Map();
+  for (const p of result.comparison.pairs) {
+    const w = byWord.get(p.word_index) || byWord.set(p.word_index, {}).get(p.word_index);
+    for (const t of aspects) w[t.aspect] = Math.max(w[t.aspect] || 0, strength(p, t.aspect));
+  }
+  const rows = aspects.filter((t) => [...byWord.values()].some((w) => w[t.aspect]));
+  const quiet = aspects.filter((t) => !rows.includes(t)).map((t) => t.name.toLowerCase());
+  const ws = words(result.reference.analysis.phones);
+  $("map").innerHTML = !rows.length
+    ? '<p style="margin:0"><b>No clear differences from the reference. Well done!</b></p>'
+    : `<div class="map"><div class="keys"><b>&nbsp;</b>${rows.map((t) => `<span>${esc(t.name)}</span>`).join("")}</div>` +
+      ws.map((w) => `<div><b>${esc(w.word)}</b>` + rows.map((t) => {
+        const v = byWord.get(w.index)?.[t.aspect] || 0;
+        return v ? `<button class="on" data-w="${w.index}" data-tab="${t.id}" title="${esc(w.word)}: ${esc(t.name)}" style="background:color-mix(in srgb, ${C.bad} ${Math.round(20 + 80 * v)}%, ${C.seg_b})"></button>`
+          : '<button tabindex="-1" aria-hidden="true"></button>';
+      }).join("") + "</div>").join("") + "</div>" +
+      (quiet.length ? `<p class="muted small map-none">No differences in ${esc(quiet.join(", "))}.</p>` : "");
+  legendPerLine($("map").querySelector(".map"));
+  for (const b of $("map").querySelectorAll("button.on")) {
     b.addEventListener("click", () => {
-      const p = pairs[Number(b.dataset.top)];
-      view.word = p.word_index;
-      view.tab = TAB_OF[p.aspects[0]]?.id || "alignment";
+      view.word = Number(b.dataset.w);
+      view.tab = b.dataset.tab;
       renderWords(); renderTabs(); renderPanel();
       $("closer").scrollIntoView({ behavior: "smooth" });
     });
   }
-  bindPlays($("top"));
 }
 
 function bindPlays(root) {
@@ -744,14 +792,18 @@ function windows() {
     const w = ws.find((x) => x.index === view.word);
     return w ? [pad({ words: [w], r0: w.start, r1: w.end })] : [];
   }
+  return phrases().map((p) => pad({ words: p, r0: p[0].start, r1: p[p.length - 1].end }));
+}
+
+// The whole text's words in phrases: cut where the native speaker pauses, at most 5 words each.
+function phrases() {
   const out = [];
   let cur = null;
-  for (const w of ws) {
-    if (!cur || w.start - cur.r1 > 0.12 || cur.words.length >= 5) { cur = { words: [], r0: w.start, r1: w.end }; out.push(cur); }
-    cur.words.push(w);
-    cur.r1 = w.end;
+  for (const w of words(result.reference.analysis.phones)) {
+    if (!cur || w.start - cur.at(-1).end > 0.12 || cur.length >= 5) out.push(cur = []);
+    cur.push(w);
   }
-  return out.map(pad);
+  return out;
 }
 
 function phraseTitle(win, many) {
@@ -1119,11 +1171,11 @@ function ipaOf(label) {
   return ipaCache[label];
 }
 
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (step === 3) renderPanel(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (step === 3) { renderTop(); renderPanel(); } });
 let resizeTimer = null;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => { if (step === 3) renderPanel(); }, 150);
+  resizeTimer = setTimeout(() => { if (step === 3) { renderTop(); renderPanel(); } }, 150);
 });
 
 // Only one recording plays at a time: starting any player pauses the others.
