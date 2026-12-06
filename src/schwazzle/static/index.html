@@ -441,36 +441,42 @@ let playToken = 0;
 const players = () => [$("p-ref"), $("p-you"), $("p-fixed")];
 
 // Play one stretch of one recording in its own native player, so the usual controls show
-// where it is and can stop it. play() is called straight from the click (browsers only allow
-// sound that way); the player starts muted, seeks once it has loaded (Safari refuses to seek
-// an unloaded file), then unmutes. `mark` is highlighted while it plays.
-async function playSpan(el, t0, t1, mark) {
-  const token = ++playToken;
+// where it is and can stop it. Browsers only allow sound started straight from a click, so
+// when the file is loaded (the usual case) the seek and play() happen right here. If it isn't
+// loaded yet, play() starts it muted, then it seeks and unmutes. `mark` is highlighted while
+// it plays.
+function playSpan(el, t0, t1, mark) {
+  const token = ++playToken, start = Math.max(0, t0);
   for (const a of players()) if (a !== el) a.pause();
   document.querySelectorAll(".playing").forEach((x) => x.classList.remove("playing"));
-  el.muted = true;
-  try {
-    await el.play();
-    if (el.readyState < 1) await once(el, "loadedmetadata");
-    el.currentTime = Math.max(0, t0);
-    await once(el, "seeked");
-  } catch (e) {
+  let started;
+  if (el.readyState >= 1) {
     el.muted = false;
-    return showError($("play-status"), "Couldn't play the recording here: " + e.message);
+    el.currentTime = start;
+    started = el.play();
+  } else {
+    el.muted = true;
+    started = el.play().then(async () => {
+      if (el.readyState < 1) await once(el, "loadedmetadata");
+      el.currentTime = start;
+      await once(el, "seeked");
+      el.muted = false;
+    });
   }
-  if (token !== playToken) return;
-  el.muted = false;
-  setStatus($("play-status"), "");
-  mark?.classList.add("playing");
-  await new Promise((done) => {
+  started.then(() => {
+    if (token !== playToken) return;
+    setStatus($("play-status"), "");
+    mark?.classList.add("playing");
     const tick = () => {
-      if (token !== playToken || el.paused) return done();
-      if (el.currentTime >= t1) { el.pause(); return done(); }
+      if (token !== playToken || el.paused) return mark?.classList.remove("playing");
+      if (el.currentTime >= t1) { el.pause(); return mark?.classList.remove("playing"); }
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+  }).catch((e) => {
+    el.muted = false;
+    showError($("play-status"), "Couldn't play the recording here: " + e.message);
   });
-  mark?.classList.remove("playing");
 }
 
 function once(el, event) {
@@ -534,6 +540,7 @@ async function showResults(r) {
   view.tab = "alignment";
   $("p-ref").src = r.reference.audio_url;
   $("p-you").src = r.you.audio_url;
+  $("p-ref").load(); $("p-you").load();  // ready before the first click, so seeking is instant
   renderTop();
   renderWords();
   renderTabs();
@@ -828,7 +835,7 @@ function vowels(panel) {
 // background, the reference speaker's vowel categories (mean midpoints over the whole text).
 function vowelSpace(panel, vs) {
   panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span>
-    <span><i style="background:var(--you)"></i>you</span><span>line: F1/F2 trajectory, 20% → 80% of the vowel</span>
+    <span><i style="background:var(--you)"></i>you</span><span>solid: each vowel's F1/F2 trajectory (20% → 80% of it)</span><span>dashed: on to the next vowel</span>
     <span>grey symbols: the reference speaker's vowels over the whole text</span></div>`);
   const W = Math.min(width(panel), 620), H = Math.round(W * 0.75), padL = 46, padB = 40, padT = 14, padR = 14, L = 2.5;
   const X = (z) => padL + (L - z) / (2 * L) * (W - padL - padR);
@@ -856,19 +863,24 @@ function vowelSpace(panel, vs) {
     const pts = (track || (mid ? [mid] : [])).map(([f1, f2]) => `${X(c(f2)).toFixed(1)},${Y(c(f1)).toFixed(1)}`);
     return pts;
   };
-  for (const [p, i] of vs) {
-    for (const who of ["ref", "you"]) {
+  // Per speaker: each vowel's trajectory (arrow at its end), then a dashed arrow from the end
+  // of one vowel to the start of the next, the glide through the word. Both labelled with the
+  // vowel's IPA symbol, in the speaker's colour.
+  for (const who of ["ref", "you"]) {
+    const col = who === "ref" ? C.ref : C.you;
+    let prevEnd = null;
+    for (const [p, i] of vs) {
       const pts = path(p[who + "_track_z"], p[who + "_z"]);
       if (!pts.length) continue;
-      const col = who === "ref" ? C.ref : C.you, [x0, y0] = pts[0].split(",");
+      const [x0, y0] = pts[0].split(","), [x1, y1] = pts[pts.length - 1].split(",");
+      if (prevEnd) {
+        s += `<line x1="${prevEnd[0]}" y1="${prevEnd[1]}" x2="${x0}" y2="${y0}" stroke="${col}" stroke-width="1.5" stroke-dasharray="4 4" opacity=".7" marker-end="url(#end-${who})"/>`;
+      }
       s += `<g class="hit" data-pair="${i}" data-who="${who}"><title>${who === "ref" ? "Reference" : "You"}: /${esc(p.ipa)}/ in ${esc(p.word)}</title>
         ${pts.length > 1 ? `<polyline points="${pts.join(" ")}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" marker-end="url(#end-${who})"/>` : ""}
-        <circle cx="${x0}" cy="${y0}" r="${pts.length > 1 ? 3.5 : 6}" fill="${col}"/></g>`;
-    }
-    const lab = path(p.ref_track_z, p.ref_z);
-    if (lab.length) {
-      const [lx, ly] = lab[Math.floor(lab.length / 2)].split(",");
-      s += `<text x="${+lx + 8}" y="${+ly - 8}" class="ipa-t" style="font-size:16px;font-weight:600">${esc(p.ipa)}</text>`;
+        <circle cx="${x0}" cy="${y0}" r="${pts.length > 1 ? 4 : 6}" fill="${col}"/>
+        <text x="${+x0 + (who === "ref" ? 8 : -8)}" y="${+y0 - 8}" text-anchor="${who === "ref" ? "start" : "end"}" class="ipa-t" style="font-size:16px;font-weight:600;fill:${col}">${esc(p.ipa)}</text></g>`;
+      prevEnd = [x1, y1];
     }
   }
   panel.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${W} ${H}" height="${H}" style="max-width:${W}px">${s}</svg>`);
