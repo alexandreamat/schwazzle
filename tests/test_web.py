@@ -9,8 +9,8 @@ from conftest import SAMPLE_TEXT, SAMPLE_TEXTGRID, SAMPLE_WAV
 from fastapi.testclient import TestClient
 
 from schwazzle.accent import Accent, load
-from schwazzle.align import Alignment, read_textgrid
-from schwazzle.api import Practice
+from schwazzle.align import Alignment, AlignmentError, read_textgrid
+from schwazzle.api import AttemptError, Practice
 from schwazzle.web import create_app
 
 
@@ -99,8 +99,61 @@ def test_bad_requests(client: TestClient, payload: dict[str, str], message: str)
 def test_unreadable_recording(client: TestClient) -> None:
     files = {"audio": ("rec.webm", b"not audio", "audio/webm")}
     r = client.post("/api/attempt", data={"text": SAMPLE_TEXT}, files=files)
-    assert r.status_code == 400 and "could not read" in r.json()["detail"]
+    assert r.status_code == 400 and "couldn't read" in r.json()["detail"]
 
 
 def test_media_outside_data_is_404(client: TestClient) -> None:
     assert client.get("/media/../pyproject.toml").status_code == 404
+
+
+def test_too_little_speech_is_explained(practice: Practice, tmp_path: Path) -> None:
+    import numpy as np
+    from scipy.io import wavfile
+
+    rng = np.random.default_rng(0)
+    rate = 16_000
+    quiet = rng.normal(0, 30, rate * 3)  # room noise
+    quiet[rate : rate + rate // 3] += 3000 * np.sin(np.arange(rate // 3) * 0.06)  # 1/3 s "word"
+    wav = tmp_path / "short.wav"
+    wavfile.write(wav, rate, quiet.astype(np.int16))
+    with pytest.raises(AttemptError, match="too little for 7 words"):
+        practice.attempt("kit, ship, sick, bridge, milk, myth, busy", wav)
+    wavfile.write(wav, rate, rng.normal(0, 30, rate * 3).astype(np.int16))
+    with pytest.raises(AttemptError, match="couldn't hear any speech"):
+        practice.attempt("kit", wav)
+
+
+def test_aligner_failure_is_explained(tmp_path: Path, fakes: Fakes) -> None:
+    def fail(wav: Path, text: str, save_to: Path, accent: Accent) -> Alignment:
+        if "attempts" in str(save_to):
+            raise AlignmentError("MFA failed:\nkalpy.exceptions.AlignerError: beam size")
+        return fakes.align(wav, text, save_to, accent)
+
+    practice = Practice(tmp_path, load(), synthesize=fakes.synthesize, align=fail)
+    client = TestClient(create_app(practice))
+    with SAMPLE_WAV.open("rb") as f:
+        r = client.post("/api/attempt", data={"text": SAMPLE_TEXT}, files={"audio": ("r.wav", f)})
+    detail = r.json()["detail"]
+    assert r.status_code == 400 and "couldn't match" in detail and "beam" not in detail
+
+
+def test_server_errors_hide_details(tmp_path: Path, fakes: Fakes) -> None:
+    def broken(text: str, dst: Path, voice: str, lang: str) -> None:
+        raise OSError("/secret/path: disk full")
+
+    practice = Practice(tmp_path, load(), synthesize=broken, align=fakes.align)
+    client = TestClient(create_app(practice))
+    r = client.post("/api/reference", json={"text": "hello"})
+    assert r.status_code == 500 and "secret" not in r.json()["detail"]
+
+
+def test_result_has_what_the_page_draws(client: TestClient) -> None:
+    with SAMPLE_WAV.open("rb") as f:
+        body = client.post(
+            "/api/attempt", data={"text": SAMPLE_TEXT}, files={"audio": ("r.wav", f)}
+        ).json()
+    analysis = body["you"]["analysis"]
+    assert analysis["pitch"] and analysis["median_f0"]
+    pair = body["comparison"]["pairs"][0]
+    assert pair["ref_time"] and pair["you_time"] and pair["aspects"] == []
+    assert any(p["ref_z"] for p in body["comparison"]["pairs"])

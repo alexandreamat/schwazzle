@@ -23,6 +23,9 @@ VOWEL_SHIFT = 0.75
 LONG, SHORT = 1.6, 0.6
 PITCH_ST = 3.0
 
+# What a note is about; the page has one tab for each, plus one for the alignment.
+ASPECTS = ("sounds", "length", "vowels", "pitch", "voicing")
+
 
 @dataclass(frozen=True)
 class Pair:
@@ -34,6 +37,7 @@ class Pair:
     vowel_shift: tuple[float, float] | None = None  # your F1, F2 z-scores minus reference's
     notes: tuple[str, ...] = ()
     severity: float = 0.0
+    aspects: tuple[str, ...] = ()  # from ASPECTS, one per note
 
     @property
     def phone(self) -> str:
@@ -43,12 +47,21 @@ class Pair:
 
     def to_dict(self, accent: Accent) -> dict[str, Any]:
         i = accent.phone(self.phone)
+        r, y = self.ref, self.you
         return {
             "word": self.word,
+            "word_index": (r or y or _NO_PHONE).word_index,
             "phone": self.phone,
             "ipa": i.ipa,
             "example": i.example,
-            "you_phone": self.you.phone if self.you else None,
+            "vowel": i.vowel,
+            "you_phone": y.phone if y else None,
+            "ref_time": [round(r.start, 3), round(r.end, 3)] if r else None,
+            "you_time": [round(y.start, 3), round(y.end, 3)] if y else None,
+            "ref_voicing": round(r.voicing, 2) if r else None,
+            "you_voicing": round(y.voicing, 2) if y else None,
+            "ref_z": _z(r),
+            "you_z": _z(y),
             "ref_ms": round(self.ref.duration * 1000) if self.ref else None,
             "you_ms": round(self.you.duration * 1000) if self.you else None,
             "duration_ratio": _round(self.duration_ratio, 2),
@@ -58,6 +71,7 @@ class Pair:
             "ref_formants": _hz(self.ref),
             "you_formants": _hz(self.you),
             "notes": list(self.notes),
+            "aspects": list(self.aspects),
             "severity": round(self.severity, 2),
         }
 
@@ -92,9 +106,9 @@ def compare(ref: Analysis, you: Analysis, accent: Accent | None = None) -> Compa
         word = (r or y or _NO_PHONE).word
         if r is None or y is None:
             what = "missing" if y is None else "extra sound"
-            pairs.append(Pair(word, r, y, notes=(what,), severity=1.0))
+            pairs.append(Pair(word, r, y, notes=(what,), severity=1.0, aspects=("sounds",)))
             continue
-        notes, severity = [], 0.0
+        notes, aspects, severity = [], [], 0.0
 
         ratio = (y.duration / you_tempo) / (r.duration / ref_tempo)
         if ratio >= LONG or ratio <= SHORT:
@@ -102,6 +116,7 @@ def compare(ref: Analysis, you: Analysis, accent: Accent | None = None) -> Compa
                 f"{'longer' if ratio > 1 else 'shorter'} than the reference (×{ratio:.1f})"
             )
             severity += abs(math.log2(ratio))
+            aspects.append("length")
 
         shift = None
         if r.formants_z and y.formants_z:
@@ -109,6 +124,7 @@ def compare(ref: Analysis, you: Analysis, accent: Accent | None = None) -> Compa
             if note := _vowel_note(*shift):
                 notes.append(note)
                 severity += math.hypot(*shift)
+                aspects.append("vowels")
 
         pitch = None
         if is_vowel(r.phone) and r.f0 and y.f0 and ref_median and you_median:
@@ -119,16 +135,19 @@ def compare(ref: Analysis, you: Analysis, accent: Accent | None = None) -> Compa
                     f"melody ({pitch:+.0f} semitones)"
                 )
                 severity += abs(pitch) / PITCH_ST
+                aspects.append("pitch")
 
         if not is_vowel(r.phone):
             if r.voicing >= 0.5 and y.voicing < 0.3:
                 notes.append("voice off: may sound like its voiceless partner")
                 severity += 1.0
+                aspects.append("voicing")
             elif r.voicing < 0.3 and y.voicing >= 0.5:
                 notes.append("voiced where the reference is not")
                 severity += 1.0
+                aspects.append("voicing")
 
-        pairs.append(Pair(word, r, y, ratio, pitch, shift, tuple(notes), severity))
+        pairs.append(Pair(word, r, y, ratio, pitch, shift, tuple(notes), severity, tuple(aspects)))
     return Comparison(tuple(pairs), accent)
 
 
@@ -185,6 +204,11 @@ def _semitones(f0: float, reference: float) -> float:
 
 def _hz(p: Phone | None) -> list[float] | None:
     return [round(f) for f in p.formants[:2]] if p and p.formants else None
+
+
+def _z(p: Phone | None) -> list[float] | None:
+    """F1, F2 as Lobanov z-scores: where the vowel sits among the speaker's own vowels."""
+    return [round(z, 2) for z in p.formants_z[:2]] if p and p.formants_z else None
 
 
 def _round(x: float | None, digits: int) -> float | None:

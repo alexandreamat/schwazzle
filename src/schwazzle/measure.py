@@ -31,6 +31,9 @@ MIN_VOICING = 0.5
 
 N_FORMANTS = 3
 
+# dB above the noise floor for a frame to count as speech (`speech_time`).
+SPEECH_ABOVE_FLOOR = 12.0
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -61,6 +64,7 @@ class Phone:
 class Analysis:
     settings: Settings
     phones: tuple[Phone, ...]
+    pitch: tuple[tuple[float, float], ...] = ()  # (time s, Hz) of every voiced frame
 
     def rows(self) -> list[dict[str, Any]]:
         """One flat record per phone, for tables, CSV and JSON."""
@@ -84,8 +88,18 @@ class Analysis:
             rows.append(row)
         return rows
 
+    @property
+    def median_f0(self) -> float | None:
+        """The speaker's usual pitch, in Hz."""
+        return float(np.median([f for _, f in self.pitch])) if self.pitch else None
+
     def to_dict(self) -> dict[str, Any]:
-        return {"settings": asdict(self.settings), "phones": self.rows()}
+        return {
+            "settings": asdict(self.settings),
+            "phones": self.rows(),
+            "pitch": [[round(t, 3), round(f, 1)] for t, f in self.pitch],
+            "median_f0": _round(self.median_f0, 1),
+        }
 
 
 def analyze(
@@ -132,7 +146,32 @@ def analyze(
             )
         )
     settings = Settings(pitch_floor, pitch_ceiling, formant_ceiling)
-    return Analysis(settings, tuple(lobanov(raw)))
+    track = tuple((float(t), float(f)) for t, f in zip(f0_t, f0, strict=True) if f > 0)
+    return Analysis(settings, tuple(lobanov(raw)), track)
+
+
+def speech_time(audio: Path | parselmouth.Sound) -> float:
+    """Seconds of `audio` loud enough to be speech rather than room noise.
+
+    A frame counts if it is well above the recording's quietest tenth (the noise floor) and
+    within 30 dB of its loudest moments. A recording with no frame clearly above the floor
+    has no speech.
+    """
+    sound = audio if isinstance(audio, parselmouth.Sound) else parselmouth.Sound(str(audio))
+    if sound.n_channels > 1:
+        sound = sound.convert_to_mono()
+    if sound.duration < 0.1:
+        return 0.0
+    step = 0.01
+    db = sound.to_intensity(minimum_pitch=100, time_step=step).values[0]
+    db = db[np.isfinite(db)]
+    if not db.size:
+        return 0.0
+    floor, peak = np.percentile(db, [10, 99])
+    if peak - floor < SPEECH_ABOVE_FLOOR:
+        return 0.0
+    threshold = max(floor + SPEECH_ABOVE_FLOOR, peak - 30)
+    return float((db > threshold).sum() * step)
 
 
 def pitch_range(sound: parselmouth.Sound) -> tuple[float, float]:

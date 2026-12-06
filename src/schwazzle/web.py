@@ -5,6 +5,7 @@ SCHWAZZLE_DATA (data folder, default ./data), SCHWAZZLE_ACCENT (default en-US),
 HOST and PORT.
 """
 
+import logging
 import os
 import tempfile
 from collections.abc import Callable
@@ -18,15 +19,26 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
 from schwazzle import accent
-from schwazzle.align import AlignmentError
+from schwazzle.align import AlignerMissing, AlignmentError
 from schwazzle.api import Practice
 from schwazzle.audio import AudioError
 
 MAX_UPLOAD = 20 * 1024 * 1024  # bytes; minutes of compressed audio
 
-# What the user did wrong (400) versus what broke on our side (500).
+log = logging.getLogger("schwazzle")
+
+# What the user can fix (400, message shown as it is) versus what broke on our side (500: a
+# plain message for the user, the details in the server log).
 _USER_ERRORS = (ValueError, AudioError)
 _SERVER_ERRORS = (AlignmentError, parselmouth.PraatError, OSError)
+SERVER_PROBLEM = (
+    "Something went wrong on our side while analysing. Please try again in a moment; if it "
+    "keeps happening, the details are in the server log."
+)
+SETUP_PROBLEM = (
+    "The pronunciation analysis isn't set up on this server (the aligner is missing). "
+    "See the README."
+)
 
 
 class ReferenceRequest(BaseModel):
@@ -90,8 +102,12 @@ def _guard[T](work: Callable[[], T]) -> T:
         return work()
     except _USER_ERRORS as e:
         raise HTTPException(400, str(e)) from e
+    except AlignerMissing as e:
+        log.error("%s", e)
+        raise HTTPException(503, SETUP_PROBLEM) from e
     except _SERVER_ERRORS as e:
-        raise HTTPException(500, str(e)) from e
+        log.exception("analysis failed")
+        raise HTTPException(500, SERVER_PROBLEM) from e
 
 
 def default_app() -> FastAPI:

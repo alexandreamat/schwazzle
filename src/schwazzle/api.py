@@ -22,11 +22,27 @@ from typing import Any
 
 from schwazzle import audio, tts
 from schwazzle.accent import Accent
-from schwazzle.align import Alignment, align_mfa, read_textgrid
+from schwazzle.align import (
+    AlignerMissing,
+    Alignment,
+    AlignmentError,
+    UnknownWordsError,
+    align_mfa,
+    read_textgrid,
+)
 from schwazzle.compare import Comparison, compare
-from schwazzle.measure import Analysis, analyze
+from schwazzle.measure import Analysis, analyze, speech_time
 
 MAX_TEXT = 600  # characters; about a minute of speech
+# Least speech per word before aligning is worth trying. Natives average 0.25-0.3 s a word;
+# well below this, words are missing and the aligner would fail or force a nonsense fit.
+MIN_SPEECH_PER_WORD = 0.12
+
+
+class AttemptError(ValueError):
+    """Something about the recording the user can fix. The message is in plain words, ready
+    to show as it is."""
+
 
 # (text, wav to write, voice, language)
 Synthesize = Callable[[str, Path, str, str], None]
@@ -125,7 +141,22 @@ class Practice:
         shutil.copyfile(upload, kept)
         wav = folder / "you.wav"
         audio.to_wav(kept, wav)
-        you = self._recording(wav, self._align(wav, text, folder / "you.TextGrid", self.accent))
+        _check_speech(wav, text)
+        try:
+            alignment = self._align(wav, text, folder / "you.TextGrid", self.accent)
+        except AlignerMissing:
+            raise
+        except UnknownWordsError as e:
+            raise AttemptError(
+                f"I don't know how to pronounce: {', '.join(e.words)}. Check the spelling, "
+                "or try other words."
+            ) from e
+        except AlignmentError as e:
+            raise AttemptError(
+                "I couldn't match your recording to the words. Say the whole text, clearly "
+                "and in order, somewhere quiet, then try again."
+            ) from e
+        you = self._recording(wav, alignment)
         result = Attempt(
             attempt_id, text, voice, ref, you, compare(ref.analysis, you.analysis, self.accent)
         )
@@ -161,3 +192,19 @@ class Practice:
     def _lock(self, key: str) -> threading.Lock:
         with self._locks_lock:
             return self._locks.setdefault(key, threading.Lock())
+
+
+def _check_speech(wav: Path, text: str) -> None:
+    """Refuse a recording with far too little speech for `text`, in words the user can act
+    on, instead of letting the aligner fail on it."""
+    heard, words = speech_time(wav), len(text.split())
+    if heard < 0.15:
+        raise AttemptError(
+            "I couldn't hear any speech. Check that the right microphone is on and not muted, "
+            "then record again, a little closer to it."
+        )
+    if heard < MIN_SPEECH_PER_WORD * words:
+        raise AttemptError(
+            f"I heard only about {heard:.1f} seconds of speech, too little for "
+            f"{words} words. Say the whole text and record again."
+        )

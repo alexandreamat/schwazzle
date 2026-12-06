@@ -34,6 +34,10 @@ class AlignmentError(RuntimeError):
     pass
 
 
+class AlignerMissing(AlignmentError):
+    """The aligner is not installed or not found: a setup problem, not the recording's."""
+
+
 class UnknownWordsError(AlignmentError):
     def __init__(self, path: Path, words: list[str]) -> None:
         super().__init__(f"{path}: no pronunciation for {', '.join(words)}")
@@ -114,7 +118,7 @@ def align_mfa(
     """
     command = shlex.split(os.environ.get(MFA_ENV, "mfa"))
     if not command or shutil.which(command[0]) is None:
-        raise AlignmentError(f"Montreal Forced Aligner not found.\n{MFA_INSTALL_HINT}")
+        raise AlignerMissing(f"Montreal Forced Aligner not found.\n{MFA_INSTALL_HINT}")
     with _MFA_LOCK, tempfile.TemporaryDirectory(prefix="schwazzle-mfa-") as tmp:
         corpus = Path(tmp, Path(tmp).name)  # MFA names its work folder after the corpus
         corpus.mkdir()

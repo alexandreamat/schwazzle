@@ -73,8 +73,18 @@ uv sync
 uv run schwazzle          # http://localhost:8000
 ```
 
-Pick an item (or type your own words), hear the reference, record yourself, read the
-differences. Settings by environment: `SCHWAZZLE_DATA` (where references and attempts are
+Pick an item (or type your own words), hear the reference, record yourself, then look at
+the result, one tab per aspect of speech in the usual phonetic terms:
+
+- **Alignment**: your waveform cut into its sounds (phones), lined up under the reference;
+- segmental (single sounds): **vowel quality** (vowel chart from F1/F2, arrows show where to
+  move) and **consonant voicing**;
+- prosody (across sounds): **duration & rhythm** and **intonation** (pitch melody, in
+  semitones from each speaker's usual pitch); **stress** and **fluency** are planned.
+
+Tap any sound or word to hear the reference, then yourself. The page follows the system's
+light or dark mode. Recordings with far too little speech for the text, and aligner failures,
+come back as plain advice; technical details go to the server log. Settings by environment: `SCHWAZZLE_DATA` (where references and attempts are
 kept, default `./data`), `SCHWAZZLE_ACCENT` (default `en-US`), `SCHWAZZLE_MODELS` (reference
 voice files, default `~/.cache/schwazzle`; about 350 MB, downloaded on first use), `HOST`,
 `PORT`.
