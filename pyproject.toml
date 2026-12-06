@@ -1,0 +1,39 @@
+[project]
+name = "schwazzle"
+version = "0.0.1"
+description = "Hear how foreign you sound, why, and what the fix sounds like in your own voice."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2",
+    "scipy>=1.13",
+    "praat-parselmouth>=0.4.5",
+    "matplotlib>=3.9",
+]
+
+[project.optional-dependencies]
+score = ["speechbrain>=1.0", "torchaudio>=2.4"]
+
+[project.scripts]
+schwazzle = "schwazzle.cli:main"
+
+[dependency-groups]
+dev = ["ruff>=0.6", "mypy>=1.11", "pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["parselmouth.*", "scipy.*", "matplotlib.*"]
+ignore_missing_imports = true
