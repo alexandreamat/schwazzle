@@ -59,7 +59,7 @@ class SpectrumRequest(BaseModel):
 
 def create_app(practice: Practice) -> FastAPI:
     app = FastAPI(title="schwazzle")
-    page = (resources.files("schwazzle") / "static" / "index.html").read_text(encoding="utf-8")
+    static = resources.files("schwazzle") / "static"
 
     def media_url(relative: str) -> str:
         return f"/media/{relative}"
@@ -71,7 +71,8 @@ def create_app(practice: Practice) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
-        return page
+        # read on each request, so edits to the page show on reload
+        return (static / "index.html").read_text(encoding="utf-8")
 
     @app.get("/api/accent")
     def get_accent() -> dict[str, Any]:
