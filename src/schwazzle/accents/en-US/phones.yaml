@@ -1,0 +1,49 @@
+# Phone labels of the aligner's acoustic model (ARPAbet) and how to show them.
+# Vowel labels end in a stress digit (1 stressed, 2 secondary, 0 unstressed): "IY1" is
+# the stressed vowel of "see". A label is looked up as written, then without the digit.
+
+stress_marks: "012"
+
+phones:
+  AA: {ipa: ɑ, example: father, vowel: true}
+  AE: {ipa: æ, example: cat, vowel: true}
+  AH: {ipa: ʌ, example: cup, vowel: true}
+  AO: {ipa: ɔ, example: thought, vowel: true}
+  AW: {ipa: aʊ, example: mouth, vowel: true}
+  AY: {ipa: aɪ, example: price, vowel: true}
+  EH: {ipa: ɛ, example: dress, vowel: true}
+  ER: {ipa: ɝ, example: nurse, vowel: true}
+  EY: {ipa: eɪ, example: face, vowel: true}
+  IH: {ipa: ɪ, example: kit, vowel: true}
+  IY: {ipa: i, example: fleece, vowel: true}
+  OW: {ipa: oʊ, example: goat, vowel: true}
+  OY: {ipa: ɔɪ, example: choice, vowel: true}
+  UH: {ipa: ʊ, example: foot, vowel: true}
+  UW: {ipa: u, example: goose, vowel: true}
+  B: {ipa: b, example: bed}
+  CH: {ipa: tʃ, example: church}
+  D: {ipa: d, example: dog}
+  DH: {ipa: ð, example: this}
+  F: {ipa: f, example: fish}
+  G: {ipa: ɡ, example: go}
+  HH: {ipa: h, example: hat}
+  JH: {ipa: dʒ, example: judge}
+  K: {ipa: k, example: cat}
+  L: {ipa: l, example: leg}
+  M: {ipa: m, example: man}
+  N: {ipa: n, example: no}
+  NG: {ipa: ŋ, example: sing}
+  P: {ipa: p, example: pen}
+  R: {ipa: ɹ, example: red}
+  S: {ipa: s, example: sun}
+  SH: {ipa: ʃ, example: ship}
+  T: {ipa: t, example: top}
+  TH: {ipa: θ, example: think}
+  V: {ipa: v, example: van}
+  W: {ipa: w, example: wet}
+  Y: {ipa: j, example: yes}
+  Z: {ipa: z, example: zoo}
+  ZH: {ipa: ʒ, example: measure}
+  # unstressed variants with their own symbol
+  AH0: {ipa: ə, example: about, vowel: true}
+  ER0: {ipa: ɚ, example: letter, vowel: true}

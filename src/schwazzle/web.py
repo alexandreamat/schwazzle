@@ -1,0 +1,108 @@
+"""Web app: a thin layer over `schwazzle.api.Practice` plus one static page.
+
+Run with `uv run schwazzle` and open http://localhost:8000. Settings by environment:
+SCHWAZZLE_DATA (data folder, default ./data), SCHWAZZLE_ACCENT (default en-US),
+HOST and PORT.
+"""
+
+import os
+import tempfile
+from collections.abc import Callable
+from importlib import resources
+from pathlib import Path
+from typing import Annotated, Any
+
+import parselmouth
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import BaseModel
+
+from schwazzle import accent
+from schwazzle.align import AlignmentError
+from schwazzle.api import Practice
+from schwazzle.audio import AudioError
+
+MAX_UPLOAD = 20 * 1024 * 1024  # bytes; minutes of compressed audio
+
+# What the user did wrong (400) versus what broke on our side (500).
+_USER_ERRORS = (ValueError, AudioError)
+_SERVER_ERRORS = (AlignmentError, parselmouth.PraatError, OSError)
+
+
+class ReferenceRequest(BaseModel):
+    text: str
+    voice: str | None = None
+
+
+def create_app(practice: Practice) -> FastAPI:
+    app = FastAPI(title="schwazzle")
+    page = (resources.files("schwazzle") / "static" / "index.html").read_text(encoding="utf-8")
+
+    def media_url(relative: str) -> str:
+        return f"/media/{relative}"
+
+    def with_urls(data: dict[str, Any], *keys: str) -> dict[str, Any]:
+        for k in keys:
+            data[k]["audio_url"] = media_url(data[k]["audio"])
+        return data
+
+    @app.get("/", response_class=HTMLResponse)
+    def index() -> str:
+        return page
+
+    @app.get("/api/accent")
+    def get_accent() -> dict[str, Any]:
+        return practice.accent.to_dict()
+
+    @app.post("/api/reference")
+    def reference(req: ReferenceRequest) -> dict[str, Any]:
+        rec = _guard(lambda: practice.reference(req.text, req.voice))
+        return with_urls({"reference": rec.to_dict()}, "reference")
+
+    @app.post("/api/attempt")
+    def attempt(
+        audio: Annotated[UploadFile, File()],
+        text: Annotated[str, Form()],
+        voice: Annotated[str | None, Form()] = None,
+    ) -> dict[str, Any]:
+        suffix = Path(audio.filename or "").suffix.lower() or ".webm"
+        with tempfile.TemporaryDirectory() as tmp:
+            upload = Path(tmp, f"upload{suffix[:6]}")
+            data = audio.file.read(MAX_UPLOAD + 1)
+            if len(data) > MAX_UPLOAD:
+                raise HTTPException(413, "recording too large")
+            upload.write_bytes(data)
+            result = _guard(lambda: practice.attempt(text, upload, voice))
+        return with_urls(result.to_dict(), "reference", "you")
+
+    @app.get("/media/{relative:path}")
+    def media(relative: str) -> FileResponse:
+        try:
+            return FileResponse(practice.file(relative))
+        except FileNotFoundError:
+            raise HTTPException(404, "not found") from None
+
+    return app
+
+
+def _guard[T](work: Callable[[], T]) -> T:
+    try:
+        return work()
+    except _USER_ERRORS as e:
+        raise HTTPException(400, str(e)) from e
+    except _SERVER_ERRORS as e:
+        raise HTTPException(500, str(e)) from e
+
+
+def default_app() -> FastAPI:
+    data = Path(os.environ.get("SCHWAZZLE_DATA", "data"))
+    return create_app(
+        Practice(data, accent.load(os.environ.get("SCHWAZZLE_ACCENT", accent.DEFAULT)))
+    )
+
+
+def main() -> None:
+    import uvicorn
+
+    host, port = os.environ.get("HOST", "0.0.0.0"), int(os.environ.get("PORT", "8000"))
+    uvicorn.run(default_app(), host=host, port=port)

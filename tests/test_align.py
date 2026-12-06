@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from conftest import SAMPLE_TEXT, SAMPLE_TEXTGRID, SAMPLE_WAV, write_textgrid
 
+from schwazzle.accent import load
 from schwazzle.align import MFA_ENV, AlignmentError, align_mfa, read_textgrid
 
 
@@ -40,7 +41,7 @@ def test_read_textgrid_reports_unknown_words(tmp_path: Path) -> None:
 def test_missing_mfa_explains_install(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(MFA_ENV, "no-such-mfa-command")
     with pytest.raises(AlignmentError, match="conda create"):
-        align_mfa(SAMPLE_WAV, SAMPLE_TEXT)
+        align_mfa(SAMPLE_WAV, SAMPLE_TEXT, acoustic_model="x", dictionary="x")
 
 
 @pytest.mark.slow
@@ -50,7 +51,14 @@ def test_missing_mfa_explains_install(monkeypatch: pytest.MonkeyPatch) -> None:
 )
 def test_mfa_reproduces_saved_alignment(tmp_path: Path) -> None:
     saved = tmp_path / "out.TextGrid"
-    a = align_mfa(SAMPLE_WAV, SAMPLE_TEXT, save_to=saved)
+    models = load().aligner
+    a = align_mfa(
+        SAMPLE_WAV,
+        SAMPLE_TEXT,
+        acoustic_model=models.acoustic_model,
+        dictionary=models.dictionary,
+        save_to=saved,
+    )
     ref = read_textgrid(SAMPLE_TEXTGRID)
     assert [p.label for p in a.phones] == [p.label for p in ref.phones]
     assert max(abs(p.start - q.start) for p, q in zip(a.phones, ref.phones, strict=True)) < 0.02

@@ -10,29 +10,38 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
 import parselmouth
 from parselmouth.praat import call
 
-# Labels that mark no speech. MFA writes "" for pauses and "spn" for a word it could not
-# pronounce; other aligners use "sil" and "sp".
+# Labels that mark no speech. MFA writes "", "sil" or "<eps>" for pauses and "spn" for a word
+# it could not pronounce; other aligners use "sp".
 SILENCE = frozenset({"", "sil", "sp", "spn", "<eps>"})
 
 MFA_ENV = "SCHWAZZLE_MFA"
 MFA_INSTALL_HINT = (
-    "Install Montreal Forced Aligner and its English models:\n"
-    "  conda create -n mfa -c conda-forge montreal-forced-aligner\n"
-    "  conda run -n mfa mfa model download acoustic english_us_arpa\n"
-    "  conda run -n mfa mfa model download dictionary english_us_arpa\n"
-    "  conda run -n mfa mfa model download g2p english_us_arpa\n"
-    f"then put `mfa` on PATH or set {MFA_ENV}, e.g. {MFA_ENV}='conda run -n mfa mfa'."
+    "Install Montreal Forced Aligner (conda create -n mfa -c conda-forge "
+    "montreal-forced-aligner) and the models named in the accent's accent.yaml (mfa model "
+    f"download ...), then put `mfa` on PATH or set {MFA_ENV}, e.g. "
+    f"{MFA_ENV}='conda run -n mfa mfa'. See README."
 )
 
 
 class AlignmentError(RuntimeError):
     pass
+
+
+class UnknownWordsError(AlignmentError):
+    def __init__(self, path: Path, words: list[str]) -> None:
+        super().__init__(f"{path}: no pronunciation for {', '.join(words)}")
+        self.words = words
+
+
+# MFA keeps shared state under its root directory; one run at a time.
+_MFA_LOCK = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -53,11 +62,16 @@ class Alignment:
     words: tuple[Interval, ...]
     phones: tuple[Interval, ...]
 
-    def word_at(self, t: float) -> str:
-        for w in self.words:
+    def word_index_at(self, t: float) -> int:
+        """Index into `words` of the word spoken at time `t`, or -1 in a pause."""
+        for i, w in enumerate(self.words):
             if w.start <= t < w.end:
-                return w.label
-        return ""
+                return i
+        return -1
+
+    def word_at(self, t: float) -> str:
+        i = self.word_index_at(t)
+        return self.words[i].label if i >= 0 else ""
 
 
 def read_textgrid(path: Path) -> Alignment:
@@ -79,7 +93,7 @@ def read_textgrid(path: Path) -> Alignment:
     words, phones = _tier(tiers, "words", path), _tier(tiers, "phones", path)
     unknown = [w.label for w in words if _covers_unknown(w, phones)]
     if unknown:
-        raise AlignmentError(f"{path}: no pronunciation for {', '.join(unknown)}")
+        raise UnknownWordsError(path, unknown)
     return Alignment(_speech(words), _speech(phones))
 
 
@@ -87,34 +101,51 @@ def align_mfa(
     audio: Path,
     text: str,
     *,
-    acoustic_model: str = "english_us_arpa",
-    dictionary: str = "english_us_arpa",
-    g2p_model: str | None = "english_us_arpa",
+    acoustic_model: str,
+    dictionary: str,
+    g2p_model: str | None = None,
     save_to: Path | None = None,
 ) -> Alignment:
-    """Align `audio` to `text` with MFA. `g2p_model` guesses pronunciations of words missing
-    from the dictionary; without it such words cannot be aligned. `save_to` keeps the
-    TextGrid."""
+    """Align `audio` to `text` with MFA; `save_to` keeps the TextGrid.
+
+    Tries `mfa align_one` first (about 20 s). It cannot pronounce words missing from the
+    dictionary, and its G2P option crashes in MFA 3.4, so if any word is unknown it falls
+    back to `mfa align` (about 50 s), whose `g2p_model` guesses pronunciations from spelling.
+    """
     command = shlex.split(os.environ.get(MFA_ENV, "mfa"))
     if not command or shutil.which(command[0]) is None:
         raise AlignmentError(f"Montreal Forced Aligner not found.\n{MFA_INSTALL_HINT}")
-    with tempfile.TemporaryDirectory(prefix="schwazzle-mfa-") as tmp:
-        corpus, out = Path(tmp, "corpus"), Path(tmp, "out")
+    with _MFA_LOCK, tempfile.TemporaryDirectory(prefix="schwazzle-mfa-") as tmp:
+        corpus = Path(tmp, Path(tmp).name)  # MFA names its work folder after the corpus
         corpus.mkdir()
-        shutil.copyfile(audio, corpus / f"utt{audio.suffix.lower()}")
-        (corpus / "utt.lab").write_text(text.strip() + "\n", encoding="utf-8")
-        args = [*command, "align", "--clean", "--single_speaker", "-j", "1"]
-        if g2p_model:
-            args += ["--g2p_model_path", g2p_model]
-        args += [str(corpus), dictionary, acoustic_model, str(out)]
-        result = subprocess.run(args, capture_output=True, text=True, check=False)
-        textgrid = out / "utt.TextGrid"
-        if result.returncode != 0 or not textgrid.exists():
-            log = (result.stdout + result.stderr).strip().splitlines()[-15:]
-            raise AlignmentError("MFA failed:\n" + "\n".join(log))
+        wav, lab = corpus / f"utt{audio.suffix.lower()}", corpus / "utt.lab"
+        shutil.copyfile(audio, wav)
+        lab.write_text(text.strip() + "\n", encoding="utf-8")
+
+        textgrid = Path(tmp, "one.TextGrid")
+        _run([*command, "align_one", "-q", str(wav), str(lab), dictionary, acoustic_model,
+              str(textgrid)], textgrid)  # fmt: skip
+        try:
+            alignment = read_textgrid(textgrid)
+        except UnknownWordsError:
+            if not g2p_model:
+                raise
+            out = Path(tmp, "out")
+            args = [*command, "align", "-q", "--clean", "--single_speaker", "-j", "1"]
+            args += ["--g2p_model_path", g2p_model, str(corpus), dictionary, acoustic_model]
+            textgrid = out / "utt.TextGrid"
+            _run([*args, str(out)], textgrid)
+            alignment = read_textgrid(textgrid)
         if save_to is not None:
             shutil.copyfile(textgrid, save_to)
-        return read_textgrid(textgrid)
+        return alignment
+
+
+def _run(args: list[str], output: Path) -> None:
+    result = subprocess.run(args, capture_output=True, text=True, check=False)
+    if result.returncode != 0 or not output.exists():
+        log = (result.stdout + result.stderr).strip().splitlines()[-15:]
+        raise AlignmentError("MFA failed:\n" + "\n".join(log))
 
 
 def _tier(tiers: dict[str, list[Interval]], kind: str, path: Path) -> list[Interval]:

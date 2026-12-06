@@ -1,0 +1,349 @@
+# Practice material for American English (General American).
+# Each item: id (stable, used in URLs and history), title, text (what to say),
+# focus (what it trains, in plain words). Every word must be in the aligner's
+# dictionary or the slower spelling-based fallback runs; see tests/test_accents.py.
+
+groups:
+  - name: Vowels (lexical sets)
+    about: "Wells' lexical sets: each keyword names a group of words that share a vowel. The standard way to describe how English accents differ."
+    items:
+      - id: vowel-kit
+        title: KIT
+        text: kit, ship, sick, bridge, milk, myth, busy
+        focus: short, relaxed i; not the long ee
+      - id: vowel-dress
+        title: DRESS
+        text: dress, step, neck, edge, shelf, friend, ready
+        focus: short e
+      - id: vowel-trap
+        title: TRAP
+        text: trap, cat, black, cab, bad, hand, man
+        focus: open front a; before n and m it glides, as in man
+      - id: vowel-lot
+        title: LOT
+        text: lot, stop, rob, sock, job, watch, quality
+        focus: open a far back in the mouth, lips not rounded; same vowel as father
+      - id: vowel-strut
+        title: STRUT
+        text: strut, cup, rub, judge, love, blood, money
+        focus: short, central uh
+      - id: vowel-foot
+        title: FOOT
+        text: foot, good, put, full, wolf, could, woman
+        focus: short, relaxed oo; not the long oo of food
+      - id: vowel-bath
+        title: BATH
+        text: bath, staff, laugh, glass, ask, dance, half
+        focus: in American English the same vowel as TRAP (British English uses the vowel of father)
+      - id: vowel-cloth
+        title: CLOTH
+        text: cloth, cough, off, soft, long, cross, wash
+        focus: aw; many Americans use the vowel of LOT instead
+      - id: vowel-nurse
+        title: NURSE
+        text: nurse, hurt, word, first, learn, turn, church
+        focus: a vowel colored by r all the way through
+      - id: vowel-fleece
+        title: FLEECE
+        text: fleece, sea, need, key, people, machine, believe
+        focus: long ee, lips spread
+      - id: vowel-face
+        title: FACE
+        text: face, day, weight, rain, steak, break, they
+        focus: glides from e to ee
+      - id: vowel-palm
+        title: PALM
+        text: palm, father, calm, spa, drama, bra
+        focus: open a far back in the mouth
+      - id: vowel-thought
+        title: THOUGHT
+        text: thought, taught, law, saw, fall, caught, talk
+        focus: aw with rounded lips; many Americans merge it with LOT
+      - id: vowel-goat
+        title: GOAT
+        text: goat, soap, joke, home, know, road, so
+        focus: glides from o to oo, lips rounding
+      - id: vowel-goose
+        title: GOOSE
+        text: goose, two, blue, food, true, soup, through
+        focus: long oo
+      - id: vowel-price
+        title: PRICE
+        text: price, ripe, write, arrive, high, try, buy
+        focus: glides from a to ee
+      - id: vowel-choice
+        title: CHOICE
+        text: choice, boy, toy, noise, join, voice
+        focus: glides from aw to ee
+      - id: vowel-mouth
+        title: MOUTH
+        text: mouth, out, house, loud, count, now, down
+        focus: glides from a to oo
+      - id: vowel-near
+        title: NEAR
+        text: near, beer, here, fear, clear, year
+        focus: ee followed by r
+      - id: vowel-square
+        title: SQUARE
+        text: square, care, fair, pear, where, their
+        focus: e followed by r
+      - id: vowel-start
+        title: START
+        text: start, far, sharp, park, heart, car, arm
+        focus: the vowel of father followed by r
+      - id: vowel-north
+        title: NORTH
+        text: north, for, war, short, horse, morning
+        focus: o followed by r; in American English the same as FORCE
+      - id: vowel-force
+        title: FORCE
+        text: force, four, wore, sport, pork, story, court
+        focus: o followed by r
+      - id: vowel-cure
+        title: CURE
+        text: cure, poor, tour, pure, sure, mature
+        focus: oo followed by r; often said like the vowel of FORCE
+      - id: vowel-happy
+        title: happY
+        text: happy, city, money, coffee, valley, movie
+        focus: the final ee of unstressed syllables, short and tense
+      - id: vowel-letter
+        title: lettER
+        text: letter, better, mother, doctor, color, water
+        focus: a weak, unstressed vowel colored by r
+      - id: vowel-comma
+        title: commA
+        text: comma, sofa, china, data, idea, panda
+        focus: the weak, unstressed uh (schwa)
+
+  - name: Vowel contrasts
+    about: Pairs of words that differ in a single vowel (minimal pairs).
+    items:
+      - id: contrast-ship---sheep
+        title: ship / sheep
+        text: ship, sheep, bit, beat, fill, feel, live, leave, sit, seat
+        focus: the short i of KIT against the long ee of FLEECE
+      - id: contrast-full---fool
+        title: full / fool
+        text: full, fool, pull, pool, look, Luke, would, wooed
+        focus: the short oo of FOOT against the long oo of GOOSE
+      - id: contrast-cat---cut---cot
+        title: cat / cut / cot
+        text: cat, cut, cot, bag, bug, bog, hat, hut, hot, cap, cup, cop
+        focus: "three open vowels: front, central and back"
+      - id: contrast-bed---bad
+        title: bed / bad
+        text: bed, bad, men, man, pen, pan, said, sad, then, than
+        focus: "how far the jaw drops: e against a"
+      - id: contrast-caught---coat
+        title: caught / coat
+        text: caught, coat, law, low, bought, boat, saw, sew
+        focus: a steady aw against the gliding o of GOAT
+
+  - name: Consonants
+    about: The consonants learners find hardest.
+    items:
+      - id: consonant-th--voiceless
+        title: th (voiceless)
+        text: think, thank, three, both, month, health. I think three months is enough.
+        focus: tongue tip between the teeth, air but no voice; not t, s or f
+      - id: consonant-th--voiced
+        title: th (voiced)
+        text: this, that, mother, other, breathe, smooth. My mother and father live there together.
+        focus: tongue tip between the teeth, with voice; not d or z
+      - id: consonant-american-r
+        title: American r
+        text: red, right, very, sorry, car, more, girl, world. Rory's rare red car raced around the road.
+        focus: tongue bunched or curled back, never touching the roof of the mouth; no tap or trill; kept after vowels
+      - id: consonant-l
+        title: l
+        text: light, late, feel, fall, milk, people, little. Lily will fill the little bottle.
+        focus: "at the end of a word or before a consonant, l is dark: the back of the tongue rises"
+      - id: consonant-v--w-and-b
+        title: v, w and b
+        text: vine, wine, very, berry, vest, west, best. We visited the village very well.
+        focus: v uses teeth on the lip, w only rounded lips, b closes the lips
+      - id: consonant-sh--zh--ch-and-j
+        title: sh, zh, ch and j
+        text: ship, chip, jump, measure, vision, beige, usual. She usually chose the cheap beige jacket.
+        focus: four related sounds behind the teeth, with and without voice
+      - id: consonant-s-and-z
+        title: s and z
+        text: sue, zoo, ice, eyes, place, plays, rice, rise. The roses he chose were his.
+        focus: the z sound, often written s, keeps its voice
+      - id: consonant-ng
+        title: ng
+        text: sing, singer, finger, long, longer, thinking. The singer kept singing a long song.
+        focus: one nasal sound at the back; no g after it in sing and singer, but there is one in finger
+      - id: consonant-h
+        title: h
+        text: hat, hello, house, behind, who, hope. He hurried home to have his hot ham.
+        focus: a soft breath; not the harsh sound of Spanish j
+      - id: consonant-y-and-j
+        title: y and j
+        text: yes, jet, year, jeer, yolk, joke, use, juice. The young judge ate yellow jam yesterday.
+        focus: y glides without contact; j starts with a closure
+      - id: consonant-s-at-the-start-of-clusters
+        title: s at the start of clusters
+        text: Spain, school, star, street, small, snow, sleep. Steve's small school is on Spring Street.
+        focus: "no vowel before the s: Spain, not eSpain"
+
+  - name: Patterns
+    about: "What happens beyond single sounds: puffs of air, flaps, length, stress, reduction, linking, rhythm and intonation."
+    items:
+      - id: pattern-puff-of-air--aspiration
+        title: Puff of air (aspiration)
+        text: pin, spin, top, stop, kit, skit, pay, spray. Peter put two cups of tea on the table.
+        focus: p, t and k at the start of a stressed syllable come with a puff of air, but not after s
+      - id: pattern-flap-t
+        title: Flap t
+        text: water, better, city, butter, little, party, got it. Betty bought a bit of better butter.
+        focus: between vowels, t and d become a quick tap, like a soft d
+      - id: pattern-length-before-voiced-sounds
+        title: Length before voiced sounds
+        text: beat, bead, cap, cab, rice, rise, write, ride, safe, save
+        focus: "a vowel is longer before a voiced consonant: bead is longer than beat"
+      - id: pattern-voiced-final-consonants
+        title: Voiced final consonants
+        text: dog, dock, bag, back, eyes, ice, prove, proof, his, hiss
+        focus: final b, d, g, v, z keep their voice; dog must not sound like dock
+      - id: pattern-consonant-clusters
+        title: Consonant clusters
+        text: strengths, texts, asked, sixths, months, crisps, world. She asked for the sixth text last month.
+        focus: several consonants in a row, with no vowel slipped in between
+      - id: pattern-word-stress
+        title: Word stress
+        text: photograph, photography, photographic, economy, economic, politics, political
+        focus: the stressed syllable moves as the word grows, and the other vowels weaken
+      - id: pattern-reduced-vowels
+        title: Reduced vowels
+        text: banana, about, problem, chocolate, comfortable, vegetable, police. I bought a banana and some chocolate today.
+        focus: unstressed syllables shrink to a short uh (schwa) or vanish
+      - id: pattern-weak-forms
+        title: Weak forms
+        text: I can do it. What do you want? Tea or coffee? Give them a lot of bread and butter.
+        focus: small words like can, to, of, and, them are said weakly, with schwa
+      - id: pattern-linking
+        title: Linking
+        text: an apple, pick it up, turn it off, far away, go out. Pick it up and put it on.
+        focus: "words run together: a final consonant joins the next vowel"
+      - id: pattern-rhythm
+        title: Rhythm
+        text: Cats chase mice. The cats chase the mice. The cats will chase the mice. The cats will have chased the mice.
+        focus: English keeps stressed syllables at a steady beat; the extra words squeeze in between
+      - id: pattern-intonation
+        title: Intonation
+        text: You're coming. You're coming? Are you ready? Where are you going? I'm going home.
+        focus: pitch falls at the end of statements and wh-questions, and rises for yes-no questions
+
+  - name: Passages
+    about: Standard texts for accent study.
+    items:
+      - id: passage-stella
+        title: Please Call Stella
+        text: "Please call Stella. Ask her to bring these things with her from the store: six spoons of fresh snow peas, five thick slabs of blue cheese, and maybe a snack for her brother Bob. We also need a small plastic snake and a big toy frog for the kids. She can scoop these things into three red bags, and we will go meet her Wednesday at the train station."
+        focus: the Speech Accent Archive's paragraph, read by thousands of speakers worldwide; nearly every English sound and many hard clusters
+      - id: passage-north-wind-1
+        title: The North Wind and the Sun (1/5)
+        text: The North Wind and the Sun were disputing which was the stronger, when a traveler came along wrapped in a warm cloak.
+        focus: the standard sample text of phonetics (Aesop's fable)
+      - id: passage-north-wind-2
+        title: The North Wind and the Sun (2/5)
+        text: They agreed that the one who first succeeded in making the traveler take his cloak off should be considered stronger than the other.
+        focus: the standard sample text of phonetics (Aesop's fable)
+      - id: passage-north-wind-3
+        title: The North Wind and the Sun (3/5)
+        text: Then the North Wind blew as hard as he could, but the more he blew the more closely did the traveler fold his cloak around him; and at last the North Wind gave up the attempt.
+        focus: the standard sample text of phonetics (Aesop's fable)
+      - id: passage-north-wind-4
+        title: The North Wind and the Sun (4/5)
+        text: Then the Sun shined out warmly, and immediately the traveler took off his cloak.
+        focus: the standard sample text of phonetics (Aesop's fable)
+      - id: passage-north-wind-5
+        title: The North Wind and the Sun (5/5)
+        text: And so the North Wind was obliged to confess that the Sun was the stronger of the two.
+        focus: the standard sample text of phonetics (Aesop's fable)
+
+  - name: Harvard sentences
+    about: Short sentences designed to cover English sounds in natural proportions (IEEE 1969, public domain). Lists 1 and 2.
+    items:
+      - id: harvard-1-1
+        title: List 1, sentence 1
+        text: The birch canoe slid on the smooth planks.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-1-2
+        title: List 1, sentence 2
+        text: Glue the sheet to the dark blue background.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-1-3
+        title: List 1, sentence 3
+        text: It's easy to tell the depth of a well.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-1-4
+        title: List 1, sentence 4
+        text: These days a chicken leg is a rare dish.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-1-5
+        title: List 1, sentence 5
+        text: Rice is often served in round bowls.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-1-6
+        title: List 1, sentence 6
+        text: The juice of lemons makes fine punch.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-1-7
+        title: List 1, sentence 7
+        text: The box was thrown beside the parked truck.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-1-8
+        title: List 1, sentence 8
+        text: The hogs were fed chopped corn and garbage.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-1-9
+        title: List 1, sentence 9
+        text: Four hours of steady work faced us.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-1-10
+        title: List 1, sentence 10
+        text: A large size in stockings is hard to sell.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-2-1
+        title: List 2, sentence 1
+        text: The boy was there when the sun rose.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-2-2
+        title: List 2, sentence 2
+        text: A rod is used to catch pink salmon.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-2-3
+        title: List 2, sentence 3
+        text: The source of the huge river is the clear spring.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-2-4
+        title: List 2, sentence 4
+        text: Kick the ball straight and follow through.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-2-5
+        title: List 2, sentence 5
+        text: Help the woman get back to her feet.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-2-6
+        title: List 2, sentence 6
+        text: A pot of tea helps to pass the evening.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-2-7
+        title: List 2, sentence 7
+        text: Smoky fires lack flame and heat.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-2-8
+        title: List 2, sentence 8
+        text: The soft cushion broke the man's fall.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-2-9
+        title: List 2, sentence 9
+        text: The salt breeze came across from the sea.
+        focus: everyday sentence with a natural mix of English sounds
+      - id: harvard-2-10
+        title: List 2, sentence 10
+        text: The girl at the booth sold fifty bonds.
+        focus: everyday sentence with a natural mix of English sounds

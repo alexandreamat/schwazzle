@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>schwazzle</title>
+<style>
+  :root { --fg: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7; --accent: #0b63ce; --bad: #b42318; }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.45 system-ui, sans-serif; color: var(--fg); margin: 0 auto; max-width: 860px; padding: 16px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  section { border-top: 1px solid var(--line); padding: 16px 0; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  select, textarea, button { font: inherit; width: 100%; }
+  select, textarea { padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  textarea { min-height: 70px; resize: vertical; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row > * { flex: 1 1 160px; }
+  button { padding: 14px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; }
+  button.secondary { background: #e8e8ed; color: var(--fg); }
+  button.recording { background: var(--bad); }
+  button:disabled { opacity: .45; }
+  .say { font-size: 1.25rem; margin: 12px 0 4px; }
+  .focus, .status { color: var(--muted); }
+  .status.error { color: var(--bad); }
+  audio { width: 100%; margin: 8px 0; }
+  .note { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .note b { font-size: 1.05rem; }
+  .ipa { font-family: "Charis SIL", "Doulos SIL", serif; }
+  table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+  th, td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:nth-child(-n+2), td:nth-child(-n+2), td:last-child { text-align: left; }
+  td:last-child { white-space: normal; }
+  .scroll { overflow-x: auto; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>schwazzle</h1>
+<p class="sub" id="accent-name">Compare your pronunciation with a native reference.</p>
+
+<section>
+  <label for="item">What to practice</label>
+  <select id="item"></select>
+  <textarea id="own" placeholder="Type a word or phrase in English" hidden></textarea>
+  <p class="say" id="say"></p>
+  <p class="focus" id="focus"></p>
+  <div class="row">
+    <select id="voice" aria-label="Reference voice"></select>
+    <button class="secondary" id="load-ref">Hear the reference</button>
+  </div>
+  <audio id="ref-audio" controls hidden></audio>
+  <p class="status" id="ref-status"></p>
+</section>
+
+<section>
+  <label>Your turn</label>
+  <div class="row">
+    <button id="record">● Record</button>
+    <button class="secondary" id="pick">Upload a recording</button>
+  </div>
+  <input type="file" id="file" accept="audio/*" capture hidden>
+  <audio id="you-audio" controls hidden></audio>
+  <p class="status" id="status"></p>
+</section>
+
+<section id="results" hidden>
+  <label>Biggest differences</label>
+  <div id="top"></div>
+  <details>
+    <summary>Every sound</summary>
+    <div class="scroll"><table id="table"></table></div>
+    <p class="focus">Durations are relative to each speaker's tempo; pitch is in semitones
+      (one piano key) relative to each speaker's usual pitch; F1/F2 shift is in the
+      speaker's own spread of vowels (F1: how open the mouth is, F2: how far forward the
+      tongue is).</p>
+  </details>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let accent = null, items = {}, recorder = null, chunks = [];
+
+function currentText() {
+  return $("item").value === "own" ? $("own").value.trim() : items[$("item").value].text;
+}
+
+function setStatus(el, text, error = false) {
+  el.textContent = text;
+  el.classList.toggle("error", error);
+}
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || `${res.status} ${res.statusText}`);
+  return body;
+}
+
+async function init() {
+  accent = await api("/api/accent");
+  $("accent-name").textContent = `Compare your pronunciation with a native ${accent.name} reference.`;
+  const select = $("item");
+  for (const g of accent.groups) {
+    const og = document.createElement("optgroup");
+    og.label = g.name;
+    for (const it of g.items) {
+      items[it.id] = it;
+      og.append(new Option(`${it.title}`, it.id));
+    }
+    select.append(og);
+  }
+  select.append(new Option("Your own words…", "own"));
+  for (const [id, desc] of Object.entries(accent.voices)) $("voice").append(new Option(desc, id));
+  select.addEventListener("change", showItem);
+  $("own").addEventListener("input", () => { $("say").textContent = ""; resetRef(); });
+  $("voice").addEventListener("change", resetRef);
+  showItem();
+}
+
+function showItem() {
+  const own = $("item").value === "own";
+  $("own").hidden = !own;
+  const it = items[$("item").value];
+  $("say").textContent = own ? "" : it.text;
+  $("focus").textContent = own ? "" : it.focus;
+  resetRef();
+  $("results").hidden = true;
+}
+
+function resetRef() {
+  $("ref-audio").hidden = true;
+  setStatus($("ref-status"), "");
+}
+
+$("load-ref").addEventListener("click", async () => {
+  const text = currentText();
+  if (!text) return setStatus($("ref-status"), "Type something first.", true);
+  $("load-ref").disabled = true;
+  setStatus($("ref-status"), "Preparing the reference (up to half a minute the first time)…");
+  try {
+    const r = await api("/api/reference", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, voice: $("voice").value }),
+    });
+    $("ref-audio").src = r.reference.audio_url;
+    $("ref-audio").hidden = false;
+    $("ref-audio").play().catch(() => {});
+    setStatus($("ref-status"), "");
+  } catch (e) {
+    setStatus($("ref-status"), e.message, true);
+  } finally {
+    $("load-ref").disabled = false;
+  }
+});
+
+$("record").addEventListener("click", async () => {
+  if (recorder && recorder.state === "recording") return recorder.stop();
+  if (!navigator.mediaDevices?.getUserMedia) {
+    return setStatus($("status"), "This browser can't record here (it needs https). Use Upload instead.", true);
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recorder = new MediaRecorder(stream);
+    chunks = [];
+    recorder.ondataavailable = (e) => chunks.push(e.data);
+    recorder.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      $("record").textContent = "● Record";
+      $("record").classList.remove("recording");
+      const type = recorder.mimeType || "audio/webm";
+      const ext = type.includes("mp4") ? ".m4a" : type.includes("ogg") ? ".ogg" : ".webm";
+      submit(new Blob(chunks, { type }), "recording" + ext);
+    };
+    recorder.start(250);  // small slices: some Safari versions lose an unsliced recording
+    $("record").textContent = "■ Stop";
+    $("record").classList.add("recording");
+    setStatus($("status"), "Recording… say the text, then press Stop.");
+  } catch (e) {
+    setStatus($("status"), "No microphone: " + e.message, true);
+  }
+});
+
+$("pick").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", () => {
+  const f = $("file").files[0];
+  if (f) submit(f, f.name);
+  $("file").value = "";
+});
+
+async function submit(blob, name) {
+  if (blob.size < 2000) return setStatus($("status"), "The recording is empty. Try again, a little longer.", true);
+  const text = currentText();
+  if (!text) return setStatus($("status"), "Choose or type what you said first.", true);
+  $("you-audio").src = URL.createObjectURL(blob);
+  $("you-audio").hidden = false;
+  $("record").disabled = $("pick").disabled = true;
+  $("results").hidden = true;
+  setStatus($("status"), "Analysing (about half a minute)…");
+  const form = new FormData();
+  form.append("audio", blob, name);
+  form.append("text", text);
+  form.append("voice", $("voice").value);
+  try {
+    const r = await api("/api/attempt", { method: "POST", body: form });
+    if ($("ref-audio").hidden) {
+      $("ref-audio").src = r.reference.audio_url;
+      $("ref-audio").hidden = false;
+    }
+    showResults(r.comparison);
+    setStatus($("status"), "");
+  } catch (e) {
+    setStatus($("status"), e.message, true);
+  } finally {
+    $("record").disabled = $("pick").disabled = false;
+  }
+}
+
+function esc(x) {
+  return String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+function sound(p) {
+  return `<span class="ipa">/${esc(p.ipa)}/</span>${p.example ? ` as in <i>${esc(p.example)}</i>` : ""}`;
+}
+
+function fmt(x, digits = 1) { return x === null || x === undefined ? "–" : Number(x).toFixed(digits); }
+
+function showResults(c) {
+  const top = $("top");
+  top.innerHTML = "";
+  if (!c.top.length) top.innerHTML = '<p class="focus">Nothing stands out. Well done!</p>';
+  for (const i of c.top) {
+    const p = c.pairs[i];
+    const div = document.createElement("div");
+    div.className = "note";
+    div.innerHTML = `<b>${esc(p.word)}</b>: ${sound(p)}<br>${esc(p.notes.join("; "))}`;
+    top.append(div);
+  }
+  const rows = c.pairs.map((p) => `<tr><td>${esc(p.word)}</td><td>${sound(p)}</td>
+    <td>${p.ref_ms ?? "–"}</td><td>${p.you_ms ?? "–"}</td><td>${fmt(p.duration_ratio, 2)}</td>
+    <td>${fmt(p.pitch_st)}</td><td>${fmt(p.f1_shift, 2)}</td><td>${fmt(p.f2_shift, 2)}</td>
+    <td>${esc(p.notes.join("; "))}</td></tr>`);
+  $("table").innerHTML = `<tr><th>word</th><th>sound</th><th>ref ms</th><th>you ms</th>
+    <th>length ×</th><th>pitch st</th><th>F1 shift</th><th>F2 shift</th><th>notes</th></tr>` + rows.join("");
+  $("results").hidden = false;
+}
+
+init().catch((e) => setStatus($("ref-status"), "Could not load: " + e.message, true));
+</script>
+</body>
+</html>

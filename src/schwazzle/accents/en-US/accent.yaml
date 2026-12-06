@@ -1,0 +1,15 @@
+# American English (General American).
+name: American English
+
+# Montreal Forced Aligner models (names of downloaded models, or paths).
+aligner:
+  acoustic_model: english_us_arpa
+  dictionary: english_us_arpa
+  g2p_model: english_us_arpa  # guesses pronunciations of words missing from the dictionary
+
+# Reference voice: Kokoro text-to-speech.
+tts:
+  lang: en-us
+  voices:  # the first is the default
+    af_heart: American, female
+    am_michael: American, male

@@ -6,11 +6,17 @@ sound and feature, resynthesise the fix. Plan and pipeline: README.md.
 ## Architecture
 
 - End goal: a website usable from a phone (maybe an app later), with a Python backend.
-  The CLI is only the first front end.
-- All logic lives in the library. Front ends call `schwazzle.api` and only parse input and
-  format output. Results are dataclasses with a JSON-ready `to_dict()`.
+  No CLI: the owner does not want one.
+- All logic lives in the library; `schwazzle.api.Practice` is the service. `web.py`
+  (FastAPI) and `static/index.html` (one page, plain JS) only pass input and show output.
+  Results are dataclasses with a JSON-ready `to_dict()`.
+- Nothing language-specific in Python. Accents are folders of YAML in
+  `src/schwazzle/accents/<code>/` (accent.yaml, phones.yaml, repertoire.yaml), loaded by
+  `accent.py`. Must eventually support any accent or language.
 - Montreal Forced Aligner is an external command (own conda env), never a Python import.
   Command from `$SCHWAZZLE_MFA`, default `mfa`.
+- Reference voice: Kokoro via kokoro-onnx; model files from GitHub releases into
+  `$SCHWAZZLE_MODELS`.
 
 ## Checks
 
@@ -38,6 +44,10 @@ curl -sL -o $D/dictionary/english_us_arpa.dict $M/dictionary-english_us_arpa-v3.
 curl -sL -o $D/g2p/english_us_arpa.zip $M/g2p-english_us_arpa-v2.0.0/english_us_arpa.zip
 export MAMBA_ROOT_PREFIX=~/micromamba SCHWAZZLE_MFA="micromamba run -n mfa mfa"
 ```
+
+Kokoro files: `curl -sL -o $SCHWAZZLE_MODELS/<file>
+https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/<file>` for
+kokoro-v1.0.onnx and voices-v1.0.bin (or let tts.py download them).
 
 Also blocked: Hugging Face (Piper voices, SpeechBrain models), BAS WebMAUS, most speech
 corpora. PyPI and conda-forge work.

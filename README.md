@@ -22,15 +22,15 @@ you.wav ──► resynth (one feature corrected) ──► score again ──�
 
 ## Plan
 
-1. **Measure** (`schwazzle analyze`): a WAV plus its transcript. Montreal Forced Aligner gives each
+1. **Measure**: a WAV plus its transcript. Montreal Forced Aligner gives each
    phone's start and end; Parselmouth (Praat's algorithms) gives F1–F3, pitch, intensity and duration
    per phone. Lobanov normalisation removes vocal-tract-length differences between speakers.
-2. **Compare** (`schwazzle compare`): run the same pipeline on a reference (local TTS such as Piper, or
+2. **Compare**: run the same pipeline on a reference (local TTS such as Piper, or
    a native recording). Per-phone deviation table ("/i/ F2 +200 Hz, 30 ms long, pitch peak late") and
    plots: vowel chart with arrows you → target, pitch contour overlay, duration bars.
-3. **Score** (`schwazzle score`): a pretrained accent classifier (e.g. SpeechBrain CommonAccent)
+3. **Score**: a pretrained accent classifier (e.g. SpeechBrain CommonAccent)
    gives the headline number.
-4. **Resynthesise** (`schwazzle resynth`): pitch and duration with PSOLA (clean); formants by warping
+4. **Resynthesise**: pitch and duration with PSOLA (clean); formants by warping
    the LPC filter's poles to the target formants and refiltering the original excitation (expect
    artifacts; the visual target stays the main guide).
 5. **Explain**: correct one feature at a time with step 4, re-score, and report the drop as that
@@ -40,11 +40,22 @@ you.wav ──► resynth (one feature corrected) ──► score again ──�
 ## Where it is going
 
 The end product is a website usable from a phone (perhaps an app later): record in the browser,
-get the score, the reasons and the corrected audio back. A Python backend runs the pipeline; the
-front end only records and displays. The CLI comes first because it is the quickest way to
-develop and test the pipeline, but it is just one front end: all the work sits in the library
-(`schwazzle.api`), and every result has a JSON-ready `to_dict()`, so the backend wraps the same
-calls.
+get the score, the reasons and the corrected audio back. A Python backend (FastAPI) runs the
+pipeline; the page only records and displays. All the work sits in the library
+(`schwazzle.api.Practice`), and every result has a JSON-ready `to_dict()`.
+
+Nothing about a language is in the code. Each target accent is a folder of YAML files in
+`src/schwazzle/accents/<code>/`:
+
+- `accent.yaml`: aligner models and reference voices;
+- `phones.yaml`: the aligner's sound labels, with IPA symbol and example word;
+- `repertoire.yaml`: the practice items.
+
+Only `en-US` exists so far. Its repertoire: Wells' lexical sets (the vowel keywords KIT,
+DRESS, ...), vowel contrasts, hard consonants, patterns beyond single sounds (aspiration, flap
+t, vowel length, stress, reduction, linking, rhythm, intonation), Please Call Stella, The
+North Wind and the Sun, and Harvard sentences. Together they contain every sound of American
+English (checked by a test).
 
 ## Risks
 
@@ -52,18 +63,26 @@ calls.
 - Step 5 is only as good as the resynthesis: pitch and duration attributions should hold, formant
   ones will be rough.
 - Montreal Forced Aligner installs through conda, the one awkward dependency.
+- The aligner is told which sounds to expect, so it cannot hear an added or dropped sound
+  ("eSpain" for "Spain"). That needs phone recognition, later.
 
-## Usage
+## Running it
 
 ```
-schwazzle analyze me.wav "And you always want to see it in the superlative degree."
-schwazzle analyze me.wav --alignment me.TextGrid --format csv   # skip the aligner
+uv sync
+uv run schwazzle          # http://localhost:8000
 ```
 
-One row per phone: duration, voicing (share of the phone with the voice on), pitch, intensity,
-and for vowels F1–F3 in Hz plus their Lobanov z-scores. `--format json` gives the same as the
-backend will. `--save-alignment me.TextGrid` keeps the aligner's timings to reuse, or to correct
-in Praat and pass back with `--alignment`.
+Pick an item (or type your own words), hear the reference, record yourself, read the
+differences. Settings by environment: `SCHWAZZLE_DATA` (where references and attempts are
+kept, default `./data`), `SCHWAZZLE_ACCENT` (default `en-US`), `SCHWAZZLE_MODELS` (reference
+voice files, default `~/.cache/schwazzle`; about 350 MB, downloaded on first use), `HOST`,
+`PORT`.
+
+A phone browser only allows the microphone over https (or on localhost). Over plain http on a
+local network, use "Upload a recording", which opens the phone's recorder.
+
+The reference voice is Kokoro (open model, Apache 2.0) through `kokoro-onnx`.
 
 ### Montreal Forced Aligner
 
@@ -77,13 +96,13 @@ conda run -n mfa mfa model download g2p english_us_arpa
 export SCHWAZZLE_MFA="conda run -n mfa mfa"   # or put mfa on PATH
 ```
 
-The g2p model guesses pronunciations of words missing from the dictionary. One alignment takes
-about a minute, mostly start-up.
+Model names come from the accent's `accent.yaml`. One alignment takes a few seconds once the
+aligner is warm. A word missing from the dictionary switches to a slower mode (about a minute)
+in which the g2p model guesses its pronunciation from the spelling.
 
 ## Development
 
 ```
-uv sync
 uv run ruff check --fix && uv run ruff format && uv run mypy && uv run pytest -q
 uv run pytest -m slow   # also runs the real aligner (needs it installed)
 ```

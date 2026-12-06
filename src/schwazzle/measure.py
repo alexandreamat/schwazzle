@@ -23,20 +23,13 @@ from typing import Any
 import numpy as np
 import parselmouth
 
+from schwazzle.accent import Accent, load
 from schwazzle.align import Alignment
 
 # A phone voiced for less than this share of its frames gets no pitch.
 MIN_VOICING = 0.5
 
-# ARPAbet vowels (MFA's English phone set); the label carries a stress digit, e.g. "IY1".
-VOWELS = frozenset(
-    {"AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY", "IH", "IY", "OW", "OY", "UH", "UW"}
-)
 N_FORMANTS = 3
-
-
-def is_vowel(phone: str) -> bool:
-    return phone.rstrip("012") in VOWELS
 
 
 @dataclass(frozen=True)
@@ -57,6 +50,7 @@ class Phone:
     intensity: float | None  # dB, energy mean
     formants: tuple[float, ...] | None  # F1..F3 in Hz, vowels only
     formants_z: tuple[float, ...] | None  # Lobanov z-scores of the same
+    word_index: int = -1  # position of `word` in the alignment's words
 
     @property
     def duration(self) -> float:
@@ -74,6 +68,7 @@ class Analysis:
         for p in self.phones:
             row: dict[str, Any] = {
                 "word": p.word,
+                "word_index": p.word_index,
                 "phone": p.phone,
                 "start": round(p.start, 3),
                 "end": round(p.end, 3),
@@ -97,8 +92,11 @@ def analyze(
     audio: Path | parselmouth.Sound,
     alignment: Alignment,
     *,
+    accent: Accent | None = None,
     formant_ceiling: float | None = None,
 ) -> Analysis:
+    """Measure every phone of `alignment` in `audio`; `accent` says which phones are vowels."""
+    is_vowel = (accent or load()).is_vowel
     sound = audio if isinstance(audio, parselmouth.Sound) else parselmouth.Sound(str(audio))
     if sound.n_channels > 1:
         sound = sound.convert_to_mono()
@@ -122,6 +120,7 @@ def analyze(
         raw.append(
             Phone(
                 word=alignment.word_at((iv.start + iv.end) / 2),
+                word_index=alignment.word_index_at((iv.start + iv.end) / 2),
                 phone=iv.label,
                 start=iv.start,
                 end=iv.end,

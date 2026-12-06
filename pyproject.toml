@@ -14,16 +14,23 @@ dependencies = [
     "uvicorn[standard]>=0.55.0",
     "python-multipart>=0.0.34",
     "imageio-ffmpeg>=0.8.2",
+    "pyyaml>=6.0.4",
 ]
 
 [project.optional-dependencies]
 score = ["speechbrain>=1.0", "torchaudio>=2.4"]
 
 [project.scripts]
-schwazzle = "schwazzle.cli:main"
+schwazzle = "schwazzle.web:main"
 
 [dependency-groups]
-dev = ["ruff>=0.6", "mypy>=1.11", "pytest>=8"]
+dev = [
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "pytest>=8",
+    "types-pyyaml>=6.0.12.20261122",
+    "httpx>=0.29.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -45,5 +52,5 @@ strict = true
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["parselmouth.*", "scipy.*", "matplotlib.*"]
+module = ["parselmouth.*", "scipy.*", "matplotlib.*", "kokoro_onnx.*", "imageio_ffmpeg.*"]
 ignore_missing_imports = true

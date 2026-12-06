@@ -2,15 +2,11 @@ import numpy as np
 import pytest
 from conftest import SAMPLE_TEXTGRID, SAMPLE_WAV
 
+from schwazzle.accent import load
 from schwazzle.align import read_textgrid
-from schwazzle.measure import (
-    Analysis,
-    Phone,
-    analyze,
-    default_formant_ceiling,
-    is_vowel,
-    lobanov,
-)
+from schwazzle.measure import Analysis, Phone, analyze, default_formant_ceiling, lobanov
+
+is_vowel = load().is_vowel
 
 
 @pytest.fixture(scope="module")

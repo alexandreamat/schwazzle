@@ -1,30 +1,163 @@
-"""Entry points for every front end: the CLI today, a web backend later.
+"""The practice service: everything a front end needs, with no web code in it.
 
-Front ends only parse input and format output; the work happens here. Results are plain
-dataclasses with a `to_dict()` that is JSON-ready.
+A front end (the web app today) asks for a reference recording of a phrase, then sends
+an attempt and gets the comparison back. Results are dataclasses with JSON-ready
+`to_dict()`. Files live under one data folder:
+
+    refs/<key>/ref.wav, ref.TextGrid          reference voice, cached per accent+voice+text
+    attempts/<key>/<id>/upload.*, you.wav, you.TextGrid, result.json
 """
 
+import hashlib
+import json
+import secrets
+import shutil
+import tempfile
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-from schwazzle.align import align_mfa, read_textgrid
+from schwazzle import audio, tts
+from schwazzle.accent import Accent
+from schwazzle.align import Alignment, align_mfa, read_textgrid
+from schwazzle.compare import Comparison, compare
 from schwazzle.measure import Analysis, analyze
 
+MAX_TEXT = 600  # characters; about a minute of speech
 
-def analyze_recording(
-    audio: Path,
-    text: str | None = None,
-    *,
-    alignment: Path | None = None,
-    save_alignment: Path | None = None,
-    formant_ceiling: float | None = None,
-) -> Analysis:
-    """Step 1: measure every phone of `audio`. Give the transcript `text` to align with
-    MFA, or an existing TextGrid `alignment` (faster; also how a hand-corrected one goes in).
-    """
-    if alignment is not None:
-        aligned = read_textgrid(alignment)
-    elif text is not None and text.strip():
-        aligned = align_mfa(audio, text, save_to=save_alignment)
-    else:
-        raise ValueError("need the transcript or an alignment")
-    return analyze(audio, aligned, formant_ceiling=formant_ceiling)
+# (text, wav to write, voice, language)
+Synthesize = Callable[[str, Path, str, str], None]
+# (wav, text, TextGrid to write, accent)
+Align = Callable[[Path, str, Path, Accent], Alignment]
+
+
+def _synthesize(text: str, dst: Path, voice: str, lang: str) -> None:
+    tts.synthesize(text, dst, voice=voice, lang=lang)
+
+
+def _align(wav: Path, text: str, save_to: Path, accent: Accent) -> Alignment:
+    a = accent.aligner
+    return align_mfa(
+        wav,
+        text,
+        acoustic_model=a.acoustic_model,
+        dictionary=a.dictionary,
+        g2p_model=a.g2p_model,
+        save_to=save_to,
+    )
+
+
+@dataclass(frozen=True)
+class Recording:
+    audio: str  # path of the WAV, relative to the data folder
+    analysis: Analysis
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"audio": self.audio, "analysis": self.analysis.to_dict()}
+
+
+@dataclass(frozen=True)
+class Attempt:
+    id: str
+    text: str
+    voice: str
+    reference: Recording
+    you: Recording
+    comparison: Comparison
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "text": self.text,
+            "voice": self.voice,
+            "reference": self.reference.to_dict(),
+            "you": self.you.to_dict(),
+            "comparison": self.comparison.to_dict(),
+        }
+
+
+class Practice:
+    def __init__(
+        self,
+        data_dir: Path,
+        accent: Accent,
+        *,
+        synthesize: Synthesize = _synthesize,
+        align: Align = _align,
+    ) -> None:
+        self.data_dir = data_dir.resolve()
+        self.accent = accent
+        self._synthesize = synthesize
+        self._align = align
+        self._locks: dict[str, threading.Lock] = {}
+        self._locks_lock = threading.Lock()
+
+    def reference(self, text: str, voice: str | None = None) -> Recording:
+        """The native reference for `text`: synthesised, aligned and measured once, then
+        read from the cache."""
+        text, voice = self._check(text, voice)
+        key = self._key(text, voice)
+        folder = self.data_dir / "refs" / key
+        wav, textgrid = folder / "ref.wav", folder / "ref.TextGrid"
+        with self._lock(key):
+            if not textgrid.exists():
+                folder.mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryDirectory() as tmp:
+                    raw = Path(tmp, "tts.wav")
+                    self._synthesize(text, raw, voice, self.accent.tts_lang)
+                    audio.to_wav(raw, wav)
+                self._align(wav, text, textgrid, self.accent)
+        return self._recording(wav, read_textgrid(textgrid))
+
+    def attempt(self, text: str, upload: Path, voice: str | None = None) -> Attempt:
+        """Measure a recording of `text` (any audio format) and compare it with the
+        reference."""
+        text, voice = self._check(text, voice)
+        ref = self.reference(text, voice)
+        key = self._key(text, voice)
+        attempt_id = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
+        folder = self.data_dir / "attempts" / key / attempt_id
+        folder.mkdir(parents=True)
+        kept = folder / f"upload{upload.suffix.lower()}"
+        shutil.copyfile(upload, kept)
+        wav = folder / "you.wav"
+        audio.to_wav(kept, wav)
+        you = self._recording(wav, self._align(wav, text, folder / "you.TextGrid", self.accent))
+        result = Attempt(
+            attempt_id, text, voice, ref, you, compare(ref.analysis, you.analysis, self.accent)
+        )
+        (folder / "result.json").write_text(json.dumps(result.to_dict()), encoding="utf-8")
+        return result
+
+    def file(self, relative: str) -> Path:
+        """A file under the data folder, for serving; refuses anything outside it."""
+        path = (self.data_dir / relative).resolve()
+        if not path.is_relative_to(self.data_dir) or not path.is_file():
+            raise FileNotFoundError(relative)
+        return path
+
+    def _recording(self, wav: Path, alignment: Alignment) -> Recording:
+        analysis = analyze(wav, alignment, accent=self.accent)
+        return Recording(str(wav.relative_to(self.data_dir)), analysis)
+
+    def _check(self, text: str, voice: str | None) -> tuple[str, str]:
+        text = " ".join(text.split())
+        if not text:
+            raise ValueError("say something: the text is empty")
+        if len(text) > MAX_TEXT:
+            raise ValueError(f"text too long ({len(text)} characters; at most {MAX_TEXT})")
+        voice = voice or self.accent.default_voice
+        if voice not in self.accent.voices:
+            raise ValueError(f"unknown voice {voice!r}")
+        return text, voice
+
+    def _key(self, text: str, voice: str) -> str:
+        raw = f"{self.accent.code}\n{voice}\n{text}".encode()
+        return hashlib.sha256(raw).hexdigest()[:16]
+
+    def _lock(self, key: str) -> threading.Lock:
+        with self._locks_lock:
+            return self._locks.setdefault(key, threading.Lock())
