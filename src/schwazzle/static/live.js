@@ -58,13 +58,7 @@ let live = null;  // { stream, ws, node, recorder, chunks }
 // onFrames with each batch of measured frames. With record, also keeps a recording.
 async function startLive({ onFrames, record = false, profile = null }) {
   stopLive();
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't use the microphone here (it needs https or localhost).");
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
-  } catch (e) {
-    throw new Error(e.name === "NotAllowedError" ? micBlockedHelp() : "The microphone isn't available here.");
-  }
+  const stream = await openMic({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   if (navigator.audioSession) navigator.audioSession.type = "play-and-record";
   audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
   await audioCtx.resume();

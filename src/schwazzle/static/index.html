@@ -500,11 +500,8 @@ async function loadReference() {
 
 $("record").addEventListener("click", async () => {
   if (recorder && recorder.state === "recording") return recorder.stop();
-  if (!navigator.mediaDevices?.getUserMedia) {
-    return showError($("status"), "This browser can't record here (it needs https). Use Upload instead.");
-  }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await openMic({ audio: true });
     recorder = new MediaRecorder(stream);
     chunks = [];
     recorder.ondataavailable = (e) => chunks.push(e.data);
@@ -523,14 +520,36 @@ $("record").addEventListener("click", async () => {
     $("record").classList.add("recording");
     setStatus($("status"), "Recording… say the whole text, then press Stop.");
   } catch (e) {
-    showError($("status"), e.name === "NotAllowedError" ? micBlockedHelp()
-      : e.name === "NotFoundError" ? "No microphone found. Connect one, or use Upload instead."
-      : "The microphone isn't available here. Use Upload instead.");
+    showError($("status"), `${e.message} Or use Upload instead.`);
   }
 });
 
 // A page can't make the browser ask again once the microphone was refused; only the user can
 // reset it, and the steps depend on the browser.
+// The microphone, or an error that says why not. Some browsers refuse particular settings
+// (e.g. echo cancellation off), so a refusal other than a permission one is retried with
+// plain settings before giving up.
+async function openMic(constraints) {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    throw new Error(`The browser only allows the microphone on secure pages: open this site over https, or as localhost on this computer (now: ${location.protocol}//${location.host}).`);
+  }
+  try {
+    return await navigator.mediaDevices.getUserMedia(constraints);
+  } catch (e) {
+    if (e.name !== "NotAllowedError" && e.name !== "SecurityError" && constraints.audio !== true) {
+      try { return await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { /* report the first error */ }
+    }
+    throw new Error(micError(e));
+  }
+}
+
+function micError(e) {
+  if (e.name === "NotAllowedError" || e.name === "SecurityError") return micBlockedHelp();
+  if (e.name === "NotFoundError") return "No microphone found. Connect one and try again.";
+  if (e.name === "NotReadableError" || e.name === "AbortError") return `The microphone couldn't be started: another app or tab may be using it. Close it and try again. (${e.name})`;
+  return `The microphone couldn't be opened: ${e.name}${e.message ? `, ${e.message}` : ""}.`;
+}
+
 function micBlockedHelp() {
   const ua = navigator.userAgent, host = location.hostname;
   const safari = /safari/i.test(ua) && !/chrome|chromium|crios|android/i.test(ua);
