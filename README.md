@@ -51,8 +51,26 @@ Nothing about a language is in the code. Each target accent is a folder of YAML 
 `src/schwazzle/accents/<code>/`:
 
 - `accent.yaml`: aligner models and reference voices;
-- `phones.yaml`: the aligner's sound labels, with IPA symbol and example word;
+- `phones.yaml`: the aligner's sound labels, with IPA symbol, example word, the phone
+  recogniser's symbol, and for a diphthong its offglide;
 - `repertoire.yaml`: the practice items.
+
+### Transcription
+
+Symbols follow a modern, IPA-compliant transcription of General American rather than the
+dictionary tradition. Diphthongs are written as a vowel plus the glide they end in (j or w):
+FLEECE /ij/, FACE /ej/, PRICE /aj/, CHOICE /oj/, GOOSE /ʉw/, GOAT /ow/, MOUTH /aw/, as in
+Lindsey's *English After RP* and the American vowel+glide analysis (Trager & Smith, Labov)
+that ARPAbet's IY, UW, EY, OW come from. No length marks. STRUT is /ɐ/ (central), schwa /ə/,
+NURSE /ɝ/, lettER /ɚ/, happY /i/, affricates /t͡ʃ d͡ʒ/. Every label gets its own symbol.
+
+Diphthongs are compared by their onset, their offset and how far they move, not by one point
+in the middle.
+
+Mergers that many native speakers make are settings (⚙︎ Settings, "Treat as the same sound"),
+off by default and defined per accent in `accent.yaml`. So far: the cot–caught merger. When on,
+the merged sounds show one symbol, the phone recogniser's symbols for them count as the same,
+and your vowel may match the reference's token of either sound.
 
 Only `en-US` exists so far. Its repertoire: Wells' lexical sets (the vowel keywords KIT,
 DRESS, ...), vowel contrasts, hard consonants, patterns beyond single sounds (aspiration, flap
@@ -81,9 +99,9 @@ The home page has four levels, in the order an accent is usually worked on, then
 1. **Vowels**, live: pick one (e.g. /ɪ/ as in "kit"); the vowel chart (F1 down, F2 left) shows a
    green circle where the native speaker's vowel sits, and while you speak a dot follows your
    vowel. A try that ends says how much of it was on target.
-2. **Diphthongs**, live: the five of American English (/aɪ/ price, /aʊ/ mouth, /eɪ/ face,
-   /oʊ/ goat, /ɔɪ/ choice) as arrows, the native speaker's glide; your voice draws its path, and
-   a try says whether it started and ended on target.
+2. **Diphthongs**, live: the seven of American English (/ij/ fleece, /ej/ face, /aj/ price,
+   /oj/ choice, /ʉw/ goose, /ow/ goat, /aw/ mouth) as arrows, the native speaker's movement; your
+   voice draws its path, and a try says whether it started and ended on target.
 3. **Words**: one word from any item (or your own); while you record your F0 contour is drawn
    live over the native speaker's; when you stop, the take is analysed at once and you get its
    intonation, phone recognition and duration & rhythm. Record again and the graphs redraw, the

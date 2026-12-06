@@ -167,10 +167,11 @@
 <header class="top">
   <a href="#/" class="brand"><h1>schwazzle</h1></a>
   <details class="settings">
-    <summary aria-label="Settings">⚙︎ Voice</summary>
+    <summary aria-label="Settings">⚙︎ Settings</summary>
     <div class="settings-box">
       <label class="muted small" for="voice">Native reference voice</label>
       <select id="voice"></select>
+      <div id="mergers"></div>
       <p class="muted small" style="margin:8px 0 0">Remembered in this browser.</p>
       <button class="link" id="recalibrate" type="button">Measure my vowel space again</button>
     </div>
@@ -180,10 +181,10 @@
 
 <!-- Home: four levels, then the full check -->
 <section id="home" hidden>
-  <p class="lead">Start with the vowels, then glide between them, then words, then whole phrases.</p>
+  <p class="lead">Start with the vowels, then the diphthongs, then words, then whole phrases.</p>
   <div class="levels">
     <a class="level" href="#/vowels"><b>1</b><div><h3>Vowels</h3><p>Hold one vowel and steer it into the native speaker's target, live on the vowel chart.</p></div></a>
-    <a class="level" href="#/diphthongs"><b>2</b><div><h3>Diphthongs</h3><p>Glide from one vowel to another along the native speaker's path, live.</p></div></a>
+    <a class="level" href="#/diphthongs"><b>2</b><div><h3>Diphthongs</h3><p>Move from one vowel to another along the native speaker's path, live.</p></div></a>
     <a class="level" href="#/words"><b>3</b><div><h3>Words</h3><p>Say one word: your pitch shows as you speak, then its sounds, stress and intonation against the native speaker's.</p></div></a>
     <a class="level" href="#/phrases"><b>4</b><div><h3>Phrases</h3><p>Rhythm and intonation of whole sentences.</p></div></a>
   </div>
@@ -356,6 +357,31 @@ const aspectsOf = (t) => [t.aspect, ...(t.also || [])];
 // ---------- basics ----------
 
 function esc(x) { return String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); }
+
+// Mergers: sounds the accent keeps apart that many native speakers say alike (accent.yaml).
+// Off by default; each is a switch in Settings, remembered in this browser, and sent with
+// every attempt.
+function mergersKey() { return "schwazzle.mergers." + accent.code; }
+
+function mergersSetting() {
+  const known = new Set((accent?.mergers || []).map((m) => m.id));
+  return (JSON.parse(localStorage.getItem(mergersKey()) || "[]")).filter((id) => known.has(id));
+}
+
+function showMergers() {
+  const box = $("mergers"), on = new Set(mergersSetting());
+  if (!accent.mergers?.length) return;
+  box.innerHTML = `<p class="muted small" style="margin:12px 0 4px">Treat as the same sound</p>` +
+    accent.mergers.map((m) => {
+      const symbols = m.phones.map((p) => "/" + esc(accent.phones[p]?.ipa || p) + "/").join(" = ");
+      return `<label class="small" style="display:block;margin:4px 0"><input type="checkbox" data-merger="${esc(m.id)}" ${on.has(m.id) ? "checked" : ""}>
+        ${esc(m.name)} <span class="ipa">${symbols}</span><br><span class="muted">${esc(m.about)}</span></label>`;
+    }).join("");
+  box.addEventListener("change", () => {
+    const ids = [...box.querySelectorAll("input[data-merger]:checked")].map((i) => i.dataset.merger);
+    localStorage.setItem(mergersKey(), JSON.stringify(ids));
+  });
+}
 function setStatus(el, text) { el.className = el.className.replace(/\balert\b/, "").trim() || "status"; el.innerHTML = esc(text); }
 function showError(el, message) { el.className = "alert"; el.innerHTML = `<div><b>That didn't work</b>${esc(message)}</div>`; }
 
@@ -408,6 +434,7 @@ async function init() {
   }
   select.append(new Option("Your own words…", "own"));
   for (const [id, desc] of Object.entries(accent.voices)) $("voice").append(new Option(desc, id));
+  showMergers();
   const saved = localStorage.getItem("schwazzle.voice." + accent.code);
   if (saved && saved in accent.voices) $("voice").value = saved;
   select.addEventListener("change", textChanged);
@@ -542,6 +569,7 @@ async function submit(blob, name) {
   form.append("audio", blob, name);
   form.append("text", currentText());
   form.append("voice", $("voice").value);
+  form.append("mergers", mergersSetting().join(","));
   try {
     const r = await api("/api/attempt", { method: "POST", body: form });
     await showResults(r);
@@ -1130,7 +1158,7 @@ function vowelSpace(panel, vs) {
     return pts;
   };
   // Per speaker: each vowel's trajectory (arrow at its end), then a dashed arrow from the end
-  // of one vowel to the start of the next, the glide through the word. Both labelled with the
+  // of one vowel to the start of the next, the movement through the word. Both labelled with the
   // vowel's IPA symbol, in the speaker's colour.
   for (const who of ["ref", "you"]) {
     const col = who === "ref" ? C.ref : C.you;

@@ -18,7 +18,6 @@ import numpy as np
 import parselmouth
 
 from schwazzle.accent import Accent
-from schwazzle.mdd import IPA_VOWELS
 from schwazzle.measure import Analysis, default_formant_ceiling
 
 STEP = 0.02  # s between frames
@@ -212,11 +211,6 @@ class Target:
         }
 
 
-def is_diphthong(ipa: str) -> bool:
-    """A vowel written with two vowel letters glides from one to the other."""
-    return sum(c in IPA_VOWELS for c in ipa) >= 2
-
-
 def targets(analysis: Analysis, accent: Accent, profile: Profile) -> tuple[Target, ...]:
     """Each vowel of `accent`, as the reference says it in its example word (a recording of
     the example words, `examples_text`), in the reference's z-scores."""
@@ -227,7 +221,7 @@ def targets(analysis: Analysis, accent: Accent, profile: Profile) -> tuple[Targe
                 continue
             if p.formants is None:
                 continue
-            diphthong = is_diphthong(info.ipa)
+            diphthong = info.diphthong
             track = p.track if diphthong and p.track else (p.formants[:2],)
             word = [q for q in analysis.phones if q.word_index == p.word_index]
             out.append(

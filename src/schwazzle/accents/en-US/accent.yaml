@@ -30,7 +30,17 @@ scorer:
 # writes what was said, not what English words should sound like. Apache-2.0.
 recognizer:
   model: mrrubino/wav2vec2-large-xlsr-53-l2-arctic-phoneme
-  equivalent:
+  equivalent:  # in the recogniser's symbols (phones.yaml, heard)
     - [ə, ʌ]  # the model has no [ə]
     - [ɝ, ɚ]  # the model has no [ɝ]
-    - [ɑ, ɔ]  # merged by many American speakers (cot-caught)
+
+# Mergers: sounds with different labels that many native speakers say alike. Each one is a
+# setting on the page, off by default (the sounds are kept apart). When on, the merged
+# labels are shown with the first one's symbol, the recogniser's symbols for them count as
+# the same, and your vowel is compared with the reference's tokens of any of them.
+mergers:
+  - id: cot-caught
+    name: cot–caught merger
+    about: LOT and THOUGHT said alike, so that cot sounds like caught. About half of
+      Americans (most of the West, much of the Midwest, Canada) have it.
+    phones: [AA, AO]

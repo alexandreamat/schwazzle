@@ -19,7 +19,7 @@ import shutil
 import tempfile
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -174,10 +174,13 @@ class Practice:
                 self._align(wav, text, textgrid, self.accent)
         return self._recording(wav, read_textgrid(textgrid))
 
-    def attempt(self, text: str, upload: Path, voice: str | None = None) -> Attempt:
+    def attempt(
+        self, text: str, upload: Path, voice: str | None = None, mergers: Iterable[str] = ()
+    ) -> Attempt:
         """Measure a recording of `text` (any audio format) and compare it with the
-        reference."""
+        reference. `mergers`: ids of the accent's mergers to treat as one sound."""
         text, voice = self._check(text, voice)
+        accent = self.accent.with_mergers(mergers)
         ref = self.reference(text, voice)
         key = self._key(text, voice)
         attempt_id = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
@@ -208,7 +211,7 @@ class Practice:
         )
         you_heard = self._heard(wav, folder / "you.heard.npz") if ref_heard is not None else None
         heard = (ref_heard, you_heard) if ref_heard is not None and you_heard is not None else None
-        comparison = compare(ref.analysis, you.analysis, self.accent, heard)
+        comparison = compare(ref.analysis, you.analysis, accent, heard)
         result = Attempt(attempt_id, text, voice, ref, you, comparison)
         (folder / "result.json").write_text(json.dumps(result.to_dict()), encoding="utf-8")
         return result

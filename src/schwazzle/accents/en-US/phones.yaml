@@ -1,33 +1,55 @@
 # Phone labels of the aligner's acoustic model (ARPAbet) and how to show them.
 # Vowel labels end in a stress digit (1 stressed, 2 secondary, 0 unstressed): "IY1" is
 # the stressed vowel of "see". A label is looked up as written, then without the digit.
+#
+# Fields:
+#   ipa       the symbol shown. Modern, IPA-compliant transcription of General American:
+#             diphthongs are written as a vowel plus the glide they end in (j or w), as in
+#             Lindsey's "English After RP" and the American vowel+glide tradition (Trager &
+#             Smith, Labov) that the ARPAbet names IY, UW, EY, OW... come from; no length
+#             marks; each symbol stands for the actual quality (STRUT is central: ɐ; GOOSE
+#             is fronted in most of the US: ʉw). Every label has its own symbol; accents
+#             where two sounds merge are settings (mergers in accent.yaml).
+#   heard     the symbol the phone recogniser writes for it, if different (accent.yaml,
+#             recognizer). It writes the traditional symbols.
+#   example   a word with the sound.
+#   vowel     true for vowels and diphthongs.
+#   offglide  for a diphthong: the glide it ends in (j or w). Its onset and offset are
+#             compared, not one point in the middle.
 
 stress_marks: "012"
 
 phones:
-  AA: {ipa: ɑ, example: father, vowel: true}
-  AE: {ipa: æ, example: cat, vowel: true}
-  AH: {ipa: ʌ, example: cup, vowel: true}
-  AO: {ipa: ɔ, example: thought, vowel: true}
-  AW: {ipa: aʊ, example: mouth, vowel: true}
-  AY: {ipa: aɪ, example: price, vowel: true}
-  EH: {ipa: ɛ, example: dress, vowel: true}
-  ER: {ipa: ɝ, example: nurse, vowel: true}
-  EY: {ipa: eɪ, example: face, vowel: true}
+  # monophthongs
   IH: {ipa: ɪ, example: kit, vowel: true}
-  IY: {ipa: i, example: fleece, vowel: true}
-  OW: {ipa: oʊ, example: goat, vowel: true}
-  OY: {ipa: ɔɪ, example: choice, vowel: true}
+  EH: {ipa: ɛ, example: dress, vowel: true}
+  AE: {ipa: æ, example: cat, vowel: true}
+  AA: {ipa: ɑ, example: father, vowel: true}
+  AO: {ipa: ɔ, example: thought, vowel: true}
   UH: {ipa: ʊ, example: foot, vowel: true}
-  UW: {ipa: u, example: goose, vowel: true}
+  AH: {ipa: ɐ, heard: ʌ, example: cup, vowel: true}
+  ER: {ipa: ɝ, example: nurse, vowel: true}
+  # unstressed variants with their own symbol
+  AH0: {ipa: ə, example: about, vowel: true}
+  ER0: {ipa: ɚ, example: letter, vowel: true}
+  IY0: {ipa: i, example: happy, vowel: true}
+  # diphthongs
+  IY: {ipa: ij, heard: i, example: fleece, vowel: true, offglide: j}
+  EY: {ipa: ej, heard: eɪ, example: face, vowel: true, offglide: j}
+  AY: {ipa: aj, heard: aɪ, example: price, vowel: true, offglide: j}
+  OY: {ipa: oj, heard: ɔɪ, example: choice, vowel: true, offglide: j}
+  UW: {ipa: ʉw, heard: u, example: goose, vowel: true, offglide: w}
+  OW: {ipa: ow, heard: oʊ, example: goat, vowel: true, offglide: w}
+  AW: {ipa: aw, heard: aʊ, example: mouth, vowel: true, offglide: w}
+  # consonants
   B: {ipa: b, example: bed}
-  CH: {ipa: tʃ, example: church}
+  CH: {ipa: t͡ʃ, heard: tʃ, example: church}
   D: {ipa: d, example: dog}
   DH: {ipa: ð, example: this}
   F: {ipa: f, example: fish}
   G: {ipa: ɡ, example: go}
   HH: {ipa: h, example: hat}
-  JH: {ipa: dʒ, example: judge}
+  JH: {ipa: d͡ʒ, heard: dʒ, example: judge}
   K: {ipa: k, example: cat}
   L: {ipa: l, example: leg}
   M: {ipa: m, example: man}
@@ -44,6 +66,3 @@ phones:
   Y: {ipa: j, example: yes}
   Z: {ipa: z, example: zoo}
   ZH: {ipa: ʒ, example: measure}
-  # unstressed variants with their own symbol
-  AH0: {ipa: ə, example: about, vowel: true}
-  ER0: {ipa: ɚ, example: letter, vowel: true}

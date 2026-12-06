@@ -1,8 +1,9 @@
 """Everything specific to one target accent, loaded from accents/<code>/*.yaml:
 
 - accent.yaml: display name, aligner models, reference voices, phone recogniser, accent
-  classifier, the calibration words for live practice;
-- phones.yaml: the aligner's phone labels, with IPA symbol, example word, vowel or not;
+  classifier, the calibration words for live practice, mergers (settings);
+- phones.yaml: the aligner's phone labels, with the IPA symbol shown, the recogniser's
+  symbol, example word, vowel or not, and a diphthong's offglide;
 - repertoire.yaml: practice items in groups.
 
 The code stays language-neutral; a new accent is a new folder.
@@ -10,7 +11,8 @@ The code stays language-neutral; a new accent is a new folder.
 
 import functools
 import re
-from dataclasses import asdict, dataclass
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass, replace
 from importlib import resources
 from typing import Any
 
@@ -21,9 +23,41 @@ DEFAULT = "en-US"
 
 @dataclass(frozen=True)
 class PhoneInfo:
-    ipa: str
+    ipa: str  # the symbol shown
     example: str
     vowel: bool
+    heard: str = ""  # the phone recogniser's symbol for it, if not `ipa`
+    offglide: str | None = None  # a diphthong's final glide (j, w); None: not a diphthong
+
+    @property
+    def recognised(self) -> str:
+        """The symbol the phone recogniser writes for this sound."""
+        return self.heard or self.ipa
+
+    @property
+    def diphthong(self) -> bool:
+        return self.offglide is not None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ipa": self.ipa,
+            "example": self.example,
+            "vowel": self.vowel,
+            "offglide": self.offglide,
+        }
+
+
+@dataclass(frozen=True)
+class Merger:
+    """Sounds with different labels that many native speakers say alike (a setting)."""
+
+    id: str
+    name: str
+    about: str
+    phones: tuple[str, ...]  # labels without stress marks; shown with the first's symbol
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 
 @dataclass(frozen=True)
@@ -86,6 +120,37 @@ class Accent:
     recognizer: Recognizer | None = None
     calibration: str = ""  # words to say, one per monophthong (live.py)
     scorer: Scorer | None = None
+    mergers: tuple[Merger, ...] = ()  # available as settings
+    merged: tuple[Merger, ...] = ()  # switched on (see `with_mergers`)
+
+    def with_mergers(self, ids: Iterable[str]) -> "Accent":
+        """This accent with mergers `ids` switched on: their labels share one symbol, the
+        recogniser's symbols for them count as the same, and `same_sound` says so."""
+        wanted = set(ids) - {""}
+        known = {m.id: m for m in self.mergers}
+        if unknown := wanted - set(known):
+            raise ValueError(f"unknown merger: {', '.join(sorted(unknown))}")
+        merged = tuple(m for m in self.mergers if m.id in wanted)
+        if not merged:
+            return self
+        phones = dict(self.phones)
+        equivalent = list(self.recognizer.equivalent) if self.recognizer else []
+        for m in merged:
+            shown = self.phones[m.phones[0]].ipa
+            for label, info in self.phones.items():
+                if self.base(label) in m.phones:
+                    phones[label] = replace(info, ipa=shown)
+            equivalent.append(frozenset(self.phones[p].recognised for p in m.phones))
+        recognizer = self.recognizer
+        if recognizer:
+            recognizer = replace(recognizer, equivalent=tuple(equivalent))
+        return replace(self, phones=phones, recognizer=recognizer, merged=merged)
+
+    def merged_with(self, label: str) -> frozenset[str]:
+        """Labels (without stress marks) said alike with `label` under the switched-on
+        mergers, `label`'s own base included."""
+        b = self.base(label)
+        return frozenset({b}).union(*(m.phones for m in self.merged if b in m.phones))
 
     def base(self, label: str) -> str:
         """Phone label without its stress mark: "IY1" -> "IY"."""
@@ -100,8 +165,8 @@ class Accent:
 
     @property
     def symbols(self) -> frozenset[str]:
-        """Every IPA symbol of the accent's phones."""
-        return frozenset(p.ipa for p in self.phones.values())
+        """Every symbol the phone recogniser writes for the accent's phones."""
+        return frozenset(p.recognised for p in self.phones.values())
 
     @property
     def items(self) -> tuple[Item, ...]:
@@ -122,6 +187,9 @@ class Accent:
             "code": self.code,
             "name": self.name,
             "voices": self.voices,
+            "phones": {k: v.to_dict() for k, v in self.phones.items()},
+            "mergers": [m.to_dict() for m in self.mergers],
+            "merged": [m.id for m in self.merged],
             "groups": [
                 {"name": g.name, "about": g.about, "items": [i.to_dict() for i in g.items]}
                 for g in self.groups
@@ -171,7 +239,13 @@ def load(code: str = DEFAULT) -> Accent:
         tts_lang=meta["tts"]["lang"],
         voices=dict(meta["tts"]["voices"]),
         phones={
-            str(k): PhoneInfo(str(v["ipa"]), str(v.get("example", "")), bool(v.get("vowel")))
+            str(k): PhoneInfo(
+                str(v["ipa"]),
+                str(v.get("example", "")),
+                bool(v.get("vowel")),
+                str(v.get("heard", "")),
+                str(v["offglide"]) if v.get("offglide") else None,
+            )
             for k, v in phones["phones"].items()
         },
         stress_marks=str(phones.get("stress_marks", "")),
@@ -186,6 +260,15 @@ def load(code: str = DEFAULT) -> Accent:
         scorer=Scorer(str(meta["scorer"]["model"]), str(meta["scorer"]["target"]))
         if "scorer" in meta
         else None,
+        mergers=tuple(
+            Merger(
+                str(m["id"]),
+                str(m["name"]),
+                " ".join(str(m.get("about", "")).split()),
+                tuple(map(str, m["phones"])),
+            )
+            for m in meta.get("mergers", [])
+        ),
     )
 
 

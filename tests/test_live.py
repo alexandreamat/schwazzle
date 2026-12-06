@@ -51,8 +51,8 @@ def test_profile_round_trip_and_check() -> None:
 
 def test_diphthongs() -> None:
     accent = load()
-    found = {p.ipa for p in accent.phones.values() if p.vowel and live.is_diphthong(p.ipa)}
-    assert found == {"aɪ", "aʊ", "eɪ", "oʊ", "ɔɪ"}
+    found = {p.ipa for p in accent.phones.values() if p.diphthong}
+    assert found == {"ij", "ej", "aj", "oj", "ʉw", "ow", "aw"}
     assert "father" in live.examples_text(accent)
 
 

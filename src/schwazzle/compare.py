@@ -6,7 +6,14 @@ Every feature is made relative to its own speaker first, so that a deeper voice,
 vocal tract or a slower tempo do not count as accent:
 - duration: share of the phrase's speaking time;
 - F0 (pitch): semitones (st) above or below the speaker's median F0;
-- vowel quality: Lobanov z-scores of F1 and F2 (see measure.py).
+- vowel quality: Lobanov z-scores of F1 and F2 (see measure.py). A monophthong is compared
+  at its middle; a diphthong (phones.yaml, offglide) at its onset and offset, and by how
+  far it moves between them.
+
+Mergers switched on in the accent (Accent.with_mergers) let your vowel match the
+reference's tokens of any merged sound: with the cot-caught merger, your "caught" may sound
+like the reference's "cot". A sound that merges into another (THOUGHT into LOT) is not
+judged where the reference has no token of that other sound.
 
 With phone recognition (recognize.py, mdd.py), a sound is also checked against what a
 recogniser heard: [s] for /θ/ is a substitution. Only where the recogniser heard the
@@ -28,6 +35,9 @@ from schwazzle.recognize import Heard, Recognition
 
 # Thresholds for a note. Vowel shifts are in standard deviations of the speaker's own vowels.
 VOWEL_SHIFT = 0.75
+# A diphthong whose onset-to-offset distance is less than this share of the reference's
+# moves too little; the reference's must move at least MIN_MOVEMENT SD for this to count.
+LITTLE_MOVEMENT, MIN_MOVEMENT = 0.5, 0.5
 LONG, SHORT = 1.6, 0.6
 PITCH_ST = 3.0
 
@@ -79,6 +89,7 @@ class Pair:
             "ipa": i.ipa,
             "example": i.example,
             "vowel": i.vowel,
+            "diphthong": i.diphthong,
             "you_phone": y.phone if y else None,
             "you_ipa": accent.phone(y.phone).ipa if y else None,
             "ref_time": [round(r.start, 3), round(r.end, 3)] if r else None,
@@ -161,10 +172,10 @@ def compare(
         shift = None
         if r.formants_z and y.formants_z:
             shift = (y.formants_z[0] - r.formants_z[0], y.formants_z[1] - r.formants_z[1])
-            if note := _vowel_note(*shift):
-                notes.append(note)
-                severity += math.hypot(*shift)
-                aspects.append("vowels")
+            vowel_notes, weight = _vowel_quality(r, y, ref, accent)
+            notes += vowel_notes
+            aspects += ["vowels"] * len(vowel_notes)
+            severity += weight
 
         pitch = None
         if is_vowel(r.phone) and r.f0 and y.f0 and ref_median and you_median:
@@ -216,7 +227,7 @@ def _verdicts(
     same = accent.recognizer.same
     out: dict[int, mdd.Verdict] = {}
     for analysis, h in zip((ref, you), heard, strict=True):
-        expected = [accent.phone(p.phone).ipa for p in analysis.phones]
+        expected = [accent.phone(p.phone).recognised for p in analysis.phones]
         for p, v in zip(analysis.phones, mdd.match(expected, h.heard, same), strict=True):
             out[id(p)] = v
     return out
@@ -230,7 +241,8 @@ def _recognition(
     rec = accent.recognizer
     same = rec.same
     rv, yv = verdicts[id(r)], verdicts[id(y)]
-    expected_ref, expected = accent.phone(r.phone).ipa, accent.phone(y.phone).ipa
+    expected_ref, expected = accent.phone(r.phone).recognised, accent.phone(y.phone).recognised
+    shown = accent.phone(y.phone).ipa
     checked = rv.heard is not None and same(rv.heard.ipa, expected_ref)
     heard = yv.heard.ipa if yv.heard else ""
     chance = max(
@@ -248,9 +260,9 @@ def _recognition(
     found: list[tuple[str, float]] = []
     weight = PHONE_SEVERITY * (1 - chance)
     if checked and not heard and chance < MAX_CHANCE_DELETED:
-        found.append((f"/{expected}/ not recognised", weight))
+        found.append((f"/{shown}/ not recognised", weight))
     elif checked and heard and not same(heard, expected) and chance < MAX_CHANCE_SUBSTITUTED:
-        found.append((f"recognised as [{heard}] instead of /{expected}/", weight))
+        found.append((f"recognised as [{heard}] instead of /{shown}/", weight))
     # An insertion counts only if the reference has none there.
     for where, mine, theirs in (("before", yv.before, rv.before), ("after", yv.after, rv.after)):
         if mine and not theirs:
@@ -262,12 +274,59 @@ def _ipa(heard: Sequence[Heard]) -> str:
     return "".join(h.ipa for h in heard)
 
 
-def _vowel_note(d1: float, d2: float) -> str | None:
-    """A note if F1 or F2 differs by VOWEL_SHIFT standard deviations of the speaker's own
-    vowels or more. The amount is shown on the vowel chart, not in words."""
-    if abs(d1) < VOWEL_SHIFT and abs(d2) < VOWEL_SHIFT:
-        return None
-    return "vowel quality differs from the reference's (see the vowel chart)"
+def _vowel_quality(r: Phone, y: Phone, ref: Analysis, accent: Accent) -> tuple[list[str], float]:
+    """Notes (and their severity) on the quality of vowel `y` against the reference's `r`,
+    or against the reference's token of a sound merged with it that matches best."""
+    own = accent.base(r.phone)
+    others = accent.merged_with(r.phone) - {own}
+    partners = [q for q in ref.phones if accent.base(q.phone) in others and q.formants_z]
+    # A merged sound is said like the first of its merger (the one whose symbol is shown):
+    # THOUGHT like LOT. Without a reference token of that one, it can't be judged.
+    into = {m.phones[0] for m in accent.merged if own in m.phones}
+    if into and own not in into and not partners:
+        return [], 0.0
+    targets = [r, *partners]
+    diphthong = accent.phone(r.phone).diphthong
+    judged = [
+        _diphthong_notes(t, y) if diphthong and t.track_z and y.track_z
+        else _monophthong_notes(t, y)
+        for t in targets
+    ]  # fmt: skip
+    return min(judged, key=lambda j: j[1])
+
+
+def _monophthong_notes(r: Phone, y: Phone) -> tuple[list[str], float]:
+    """A note if F1 or F2 at the middle differs by VOWEL_SHIFT standard deviations of the
+    speaker's own vowels or more. The amount is shown on the vowel chart, not in words."""
+    assert r.formants_z and y.formants_z
+    d = (y.formants_z[0] - r.formants_z[0], y.formants_z[1] - r.formants_z[1])
+    if abs(d[0]) < VOWEL_SHIFT and abs(d[1]) < VOWEL_SHIFT:
+        return [], 0.0
+    return ["vowel quality differs from the reference's (see the vowel chart)"], math.hypot(*d)
+
+
+def _diphthong_notes(r: Phone, y: Phone) -> tuple[list[str], float]:
+    """Notes on a diphthong: its onset and offset positions, each judged like a monophthong,
+    and how far it moves from one to the other."""
+    assert r.track_z and y.track_z
+    r_on, r_off, y_on, y_off = r.track_z[0], r.track_z[-1], y.track_z[0], y.track_z[-1]
+    notes, severity, parts = [], 0.0, []
+    for name, a, b in (("onset", r_on, y_on), ("offset", r_off, y_off)):
+        d = (b[0] - a[0], b[1] - a[1])
+        if abs(d[0]) >= VOWEL_SHIFT or abs(d[1]) >= VOWEL_SHIFT:
+            parts.append(name)
+            severity = max(severity, math.hypot(*d))
+    if parts:
+        verb = "differs" if len(parts) == 1 else "differ"
+        where = " and ".join(parts)
+        notes.append(f"diphthong {where} {verb} from the reference's (see the vowel chart)")
+    ref_move = math.dist(r_on, r_off)
+    if ref_move >= MIN_MOVEMENT:
+        moved = math.dist(y_on, y_off) / ref_move
+        if moved < LITTLE_MOVEMENT:
+            notes.append(f"diphthong moves {moved:.0%} as far as the reference's")
+            severity += 1 - moved
+    return notes, severity
 
 
 def _pair_phones(

@@ -95,12 +95,14 @@ def create_app(practice: Practice) -> FastAPI:
         audio: Annotated[UploadFile, File()],
         text: Annotated[str, Form()],
         voice: Annotated[str | None, Form()] = None,
+        mergers: Annotated[str, Form()] = "",  # merger ids, comma-separated
     ) -> dict[str, Any]:
         suffix = Path(audio.filename or "").suffix.lower() or ".webm"
+        merged = [m.strip() for m in mergers.split(",") if m.strip()]
         with tempfile.TemporaryDirectory() as tmp:
             upload = Path(tmp, f"upload{suffix[:6]}")
             upload.write_bytes(_read_upload(audio))
-            result = _guard(lambda: practice.attempt(text, upload, voice))
+            result = _guard(lambda: practice.attempt(text, upload, voice, merged))
         return with_urls(result.to_dict(), "reference", "you")
 
     @app.post("/api/attempts/{attempt_id}/corrected")

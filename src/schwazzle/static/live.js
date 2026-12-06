@@ -171,7 +171,7 @@ async function openGym(kind) {
   const diph = kind === "diphthongs";
   $("gym-title").textContent = diph ? "Diphthongs" : "Vowels";
   $("gym-about").textContent = diph
-    ? "A diphthong glides from one vowel quality to another within one syllable. The arrow is the native speaker's glide on the vowel chart; say the word, or the vowel alone, and your voice draws its own path."
+    ? "A diphthong moves from one vowel quality to another within one syllable, ending in a glide (j or w). The arrow is the native speaker's movement on the vowel chart; say the word, or the vowel alone, and your voice draws its own path."
     : "The vowel chart: F1 (how open the vowel is) downward, F2 (how front) to the left, both fitted to each speaker's vowel space. The green circle is where the native speaker's vowel sits. Say the word, or hold the vowel, and steer the dot into it.";
   setStatus($("gym-error"), "");
   const profile = JSON.parse(localStorage.getItem(profileKey()) || "null");
@@ -469,6 +469,7 @@ async function drillSubmit(take) {
   form.append("audio", take.blob, take.name);
   form.append("text", drill.text);
   form.append("voice", $("voice").value);
+  form.append("mergers", mergersSetting().join(","));
   try {
     const r = await api("/api/attempt", { method: "POST", body: form });
     await Promise.all([decode(r.reference.audio_url), decode(r.you.audio_url)]);
