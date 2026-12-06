@@ -34,7 +34,7 @@ from schwazzle.align import (
     align_mfa,
     read_textgrid,
 )
-from schwazzle.compare import VOWEL_SHIFT, Comparison, compare
+from schwazzle.compare import Comparison, compare
 from schwazzle.measure import Analysis, analyze, speech_time
 from schwazzle.recognize import Recognition
 
@@ -257,7 +257,7 @@ class Practice:
                 profile,
                 live.targets(examples.analysis, self.accent, profile),
                 examples.audio,
-                VOWEL_SHIFT,
+                live.ON_TARGET,
             )
         return self._live[voice]
 

@@ -137,13 +137,103 @@
   .spectrum { margin-top: 6px; }
   .take { margin-top: 12px; }
   .notes { margin: 12px 0 0; padding: 0; list-style: none; }
+
+  /* Header, home, levels */
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .brand { color: inherit; text-decoration: none; }
+  .settings { position: relative; }
+  .settings summary { list-style: none; cursor: pointer; color: var(--muted); font-size: .9rem; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .settings summary::-webkit-details-marker { display: none; }
+  .settings-box { position: absolute; right: 0; top: 40px; z-index: 5; width: 260px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.15); }
+  .lead { font-size: 1.05rem; margin: 0 0 12px; }
+  .levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  .level { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 12px; background: var(--soft); color: inherit; text-decoration: none; border: 1px solid transparent; }
+  .level:hover { border-color: var(--accent); }
+  .level > b { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+  .level.full > b { background: var(--fg); color: var(--bg); }
+  .level h3 { margin: 2px 0 2px; }
+  .level p { margin: 0; color: var(--muted); font-size: .92rem; }
+  .drill-part { margin-top: 22px; }
+  #drill-words { margin-top: 10px; }
+  .back { display: inline-block; margin-bottom: 8px; color: var(--accent); text-decoration: none; }
+  .ontarget { color: #1a7f37; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .ontarget { color: #4ac26b; } }
   .notes li { border-top: 1px solid var(--line); padding: 8px 2px 0; }
 </style>
 </head>
 <body>
-<h1>schwazzle</h1>
-<p class="muted" id="accent-name" style="margin:0">Compare your pronunciation with a native reference.</p>
+<header class="top">
+  <a href="#/" class="brand"><h1>schwazzle</h1></a>
+  <details class="settings">
+    <summary aria-label="Settings">⚙︎ Voice</summary>
+    <div class="settings-box">
+      <label class="muted small" for="voice">Native reference voice</label>
+      <select id="voice"></select>
+      <p class="muted small" style="margin:8px 0 0">Remembered in this browser.</p>
+      <button class="link" id="recalibrate" type="button">Measure my vowel space again</button>
+    </div>
+  </details>
+</header>
+<p class="muted" id="accent-name" style="margin:0 0 14px">Compare your pronunciation with a native reference.</p>
 
+<!-- Home: four levels, then the full check -->
+<section id="home" hidden>
+  <p class="lead">Start with the vowels, then glide between them, then words, then whole phrases.</p>
+  <div class="levels">
+    <a class="level" href="#/vowels"><b>1</b><div><h3>Vowels</h3><p>Hold one vowel and steer it into the native speaker's target, live on the vowel chart.</p></div></a>
+    <a class="level" href="#/diphthongs"><b>2</b><div><h3>Diphthongs</h3><p>Glide from one vowel to another along the native speaker's path, live.</p></div></a>
+    <a class="level" href="#/words"><b>3</b><div><h3>Words</h3><p>Say one word: your pitch shows as you speak, then its sounds, stress and intonation against the native speaker's.</p></div></a>
+    <a class="level" href="#/phrases"><b>4</b><div><h3>Phrases</h3><p>Rhythm and intonation of whole sentences.</p></div></a>
+  </div>
+  <a class="level full" href="#/check"><b>✱</b><div><h3>Full check</h3><p>Any text, every aspect of speech at once.</p></div></a>
+</section>
+
+<!-- Live vowel practice: vowels or diphthongs -->
+<section id="gym" hidden>
+  <a href="#/" class="back">← All levels</a>
+  <h2 id="gym-title">Vowels</h2>
+  <p class="muted small" id="gym-about"></p>
+  <div id="calib" class="card" hidden>
+    <h3>First, measure your vowel space</h3>
+    <p class="small">Every voice is different, so the chart is fitted to yours once. Say these words, one after another, then press Stop:</p>
+    <p class="say" id="calib-words"></p>
+    <button id="calib-rec" style="width:100%">● Record</button>
+    <div id="calib-status" class="status small"></div>
+  </div>
+  <div id="gym-main" hidden>
+    <div class="chips" id="gym-targets"></div>
+    <div class="row">
+      <button class="secondary" id="gym-hear">▶ Hear it</button>
+      <button class="grow" id="gym-live">● Start the microphone</button>
+    </div>
+    <p id="gym-status" class="small" style="min-height:1.4em;margin:8px 0 0"></p>
+    <div id="gym-chart"></div>
+  </div>
+  <div id="gym-error" class="status"></div>
+</section>
+
+<!-- Words and phrases: one text, one record button, the graphs for it -->
+<section id="drill" hidden>
+  <a href="#/" class="back">← All levels</a> <button class="link" id="drill-back-check" hidden>↩ Back to the full check</button>
+  <h2 id="drill-title">Words</h2>
+  <div class="row">
+    <select id="drill-item" class="grow" aria-label="Practice item"></select>
+  </div>
+  <textarea id="drill-own" placeholder="Type a word or phrase" hidden></textarea>
+  <div class="chips" id="drill-words"></div>
+  <p class="say" id="drill-say"></p>
+  <div class="row">
+    <button class="secondary" id="drill-hear">▶ Native speaker</button>
+    <button class="grow" id="drill-rec">● Record</button>
+  </div>
+  <div id="drill-status" class="status small"></div>
+  <div id="drill-live"></div>
+  <p id="drill-progress" class="small" hidden></p>
+  <div id="drill-panel"></div>
+  <p id="drill-more" hidden><button class="link" id="drill-full">See every aspect of this take →</button></p>
+</section>
+
+<div id="check" hidden>
 <ol class="stepper">
   <li><button data-go="1">Choose a text</button></li>
   <li><button data-go="2">Listen and record</button></li>
@@ -166,10 +256,6 @@
   <p class="say" id="say2"></p>
   <div class="card">
     <h3>Listen to a native speaker</h3>
-    <div class="row" style="margin-bottom:8px">
-      <label class="muted small" for="voice">Voice</label>
-      <select id="voice" style="width:auto"></select>
-    </div>
     <audio id="ref-audio" controls preload="auto"></audio>
     <div id="ref-status" class="status small"></div>
   </div>
@@ -188,14 +274,13 @@
     </div>
     <div id="status" class="status"></div>
   </div>
-  <div class="nav"><button class="link" data-go="1">← Choose another text</button><button class="link back-full" hidden>↩ Back to the whole text</button></div>
+  <div class="nav"><button class="link" data-go="1">← Choose another text</button></div>
 </section>
 
 <!-- Step 3 -->
 <section id="step3" hidden>
   <div class="nav" style="margin:0 0 12px">
     <button class="secondary" data-go="2">↺ Record again</button>
-    <button class="link back-full" hidden>↩ Back to the whole text</button>
     <button class="link" data-go="1">Choose another text</button>
   </div>
 
@@ -237,6 +322,7 @@
     <button data-go="2">↺ Try again</button>
   </div>
 </section>
+</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -296,13 +382,11 @@ function go(n) {
     b.disabled = k === 3 && !result;
   }
   setStatus($("status1"), "");
-  for (const b of document.querySelectorAll(".back-full")) b.hidden = !practiceFrom;
   if (n === 2) enterRecord();
   if (n === 3) { renderTop(); renderPanel(); }
   window.scrollTo(0, 0);
 }
 for (const b of document.querySelectorAll("[data-go]")) b.addEventListener("click", () => go(Number(b.dataset.go)));
-for (const b of document.querySelectorAll(".back-full")) b.addEventListener("click", backToFullText);
 $("next1").addEventListener("click", () => go(2));
 
 async function init() {
@@ -319,35 +403,23 @@ async function init() {
   for (const [id, desc] of Object.entries(accent.voices)) $("voice").append(new Option(desc, id));
   const saved = localStorage.getItem("schwazzle.voice." + accent.code);
   if (saved && saved in accent.voices) $("voice").value = saved;
-  select.addEventListener("change", () => { practiceFrom = null; textChanged(); });
-  $("own").addEventListener("input", () => { practiceFrom = null; textChanged(); });
+  select.addEventListener("change", textChanged);
+  $("own").addEventListener("input", textChanged);
   $("voice").addEventListener("change", () => {
     localStorage.setItem("schwazzle.voice." + accent.code, $("voice").value);  // remembered in this browser
     result = null;
-    loadReference();
+    refFor = null;
+    if (step === 2 && !$("check").hidden) loadReference();
+    voiceChanged();  // live.js
   });
   textChanged();
   go(1);
+  initLive();  // live.js: the other screens, and the first one to show
 }
 
-// Practising one word of a longer text: the text to come back to.
-let practiceFrom = null;
-
+// From the full check: practise one of its words in the Words drill (live.js).
 function practiseWord(word) {
-  practiceFrom ||= { item: $("item").value, own: $("own").value };
-  $("item").value = "own";
-  $("own").value = word;
-  textChanged();
-  go(2);
-}
-
-function backToFullText() {
-  if (!practiceFrom) return;
-  $("item").value = practiceFrom.item;
-  $("own").value = practiceFrom.own;
-  practiceFrom = null;
-  textChanged();
-  go(2);
+  openWordDrill(word);
 }
 
 function textChanged() {
@@ -490,7 +562,7 @@ function stopSpan() {
   stopPlayhead();
 }
 
-function playSpan(url, t0, t1, mark) {
+function playSpan(url, t0, t1, mark, who) {
   stopSpan();
   for (const a of document.querySelectorAll("audio")) a.pause();
   const buf = buffers[url];
@@ -513,7 +585,7 @@ function playSpan(url, t0, t1, mark) {
     mark?.classList.add("playing");
     current = { src, mark };
     src.onended = () => { if (current?.src === src) { mark?.classList.remove("playing"); current = null; stopPlayhead(); } };
-    const who = result && url === result.reference.audio_url ? "ref" : "you";
+    who ||= result && url === result.reference.audio_url ? "ref" : "you";
     startPlayhead(who, () => Math.min(a + d, a + Math.max(0, audioCtx.currentTime - now)));
     setStatus($("play-status"), "");
   } catch (e) {
@@ -598,9 +670,10 @@ async function decode(url) {
   return buffers[url];
 }
 
+let checkResult = null;  // the full check's latest result (other screens show theirs in `result`)
 async function showResults(r) {
   await Promise.all([decode(r.reference.audio_url), decode(r.you.audio_url)]);
-  result = r;
+  result = checkResult = r;
   const key = r.voice + "\n" + r.text, n = r.comparison.pairs.filter((p) => p.notes.length).length;
   const before = (tries[key] ||= []).at(-1);
   tries[key].push(n);
@@ -692,7 +765,8 @@ function bindPlays(root) {
     el.addEventListener("click", (e) => { e.stopPropagation(); playWord(Number(el.dataset.word), el.dataset.who, el); });
   }
   for (const el of root.querySelectorAll("[data-word]:not([data-who])")) {
-    el.addEventListener("click", () => selectWord(Number(el.dataset.word)));
+    // in the full check a word opens it; elsewhere there is nothing to open, so it plays
+    el.addEventListener("click", () => ($("check").hidden ? playWord(Number(el.dataset.word), "ref", el) : selectWord(Number(el.dataset.word))));
   }
 }
 
@@ -791,6 +865,7 @@ function renderTabs() {
   }
 }
 
+let ghost = null;  // a previous result of the same text, drawn faintly (practice screens)
 let C = {};  // theme colours for SVG attributes, read from the CSS variables (light or dark)
 function palette() {
   const css = getComputedStyle(document.documentElement);
@@ -826,10 +901,10 @@ function notesList(panel, aspect, { plays = true } = {}) {
 function width(el) { return Math.max(300, el.clientWidth || 860); }
 
 // Your time <-> the reference's time, piecewise linear between matching sound boundaries.
-function timeMaps() {
-  const R = buffers[result.reference.audio_url].duration, Y = buffers[result.you.audio_url].duration;
+function timeMaps(r = result) {
+  const R = buffers[r.reference.audio_url].duration, Y = buffers[r.you.audio_url].duration;
   const pts = [[0, 0]];
-  for (const p of result.comparison.pairs) {
+  for (const p of r.comparison.pairs) {
     if (p.ref_time && p.you_time) pts.push([p.you_time[0], p.ref_time[0]], [p.you_time[1], p.ref_time[1]]);
   }
   pts.push([Y, R]);
@@ -850,7 +925,7 @@ function timeMaps() {
 }
 
 // The stretches to draw, in reference time: the chosen word, or the whole text cut into short
-// phrases where the native speaker pauses (at most 5 words each), since an F0 contour or a waveform
+// phrases where the native speaker pauses (at most 7 words each), since an F0 contour or a waveform
 // across a whole paragraph can't be read.
 function windows() {
   const ws = words(result.reference.analysis.phones), R = buffers[result.reference.audio_url].duration;
@@ -862,12 +937,12 @@ function windows() {
   return phrases().map((p) => pad({ words: p, r0: p[0].start, r1: p[p.length - 1].end }));
 }
 
-// The whole text's words in phrases: cut where the native speaker pauses, at most 5 words each.
+// The whole text's words in phrases: cut where the native speaker pauses, at most 7 words each.
 function phrases() {
   const out = [];
   let cur = null;
   for (const w of words(result.reference.analysis.phones)) {
-    if (!cur || w.start - cur.at(-1).end > 0.12 || cur.length >= 5) out.push(cur = []);
+    if (!cur || w.start - cur.at(-1).end > 0.12 || cur.length >= 7) out.push(cur = []);
     cur.push(w);
   }
   return out;
@@ -1172,7 +1247,7 @@ function voicing(panel) {
 function intonation(panel) {
   header(panel, "Intonation",
     "The F0 contour (fundamental frequency, heard as pitch) of each phrase, in semitones (st) relative to each speaker's median F0, so speakers with different voice ranges can be compared. Tap a contour to hear that word: the blue one in the reference, the orange one in your recording. Phrase by phrase; choose a word above to zoom in.");
-  panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span><span><i style="background:var(--you)"></i>you, time-aligned to the reference</span></div>`);
+  panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span><span><i style="background:var(--you)"></i>you, time-aligned to the reference</span>${ghost ? '<span><i style="background:var(--you);opacity:.45"></i>dashed: your previous take</span>' : ""}</div>`);
   const W = width(panel), H = 200, top = 10, plotH = H - 60, m = timeMaps(), L = 9;
   const ra = result.reference.analysis, ya = result.you.analysis, wins = windows();
   for (const win of wins) {
@@ -1206,6 +1281,8 @@ function intonation(panel) {
       s += `<g class="hit" data-word="${w.index}"><rect x="${x0 + 1}" y="${top + plotH + 24}" width="${Math.max(1, x1 - x0 - 2)}" height="20" rx="4" fill="${C.chip}"/>
         ${label(x0, x1, top + plotH + 38, w.word, "", 13)}</g>`;
     }
+    // Your previous take of the same text, faint, to see what changed (practice screens).
+    if (ghost) s += `<path d="${line(ghost.you.analysis.pitch, ghost.you.analysis.median_f0, timeMaps(ghost).youToRef)}" fill="none" stroke="${C.you}" stroke-width="2" stroke-dasharray="5 4" opacity=".45" pointer-events="none"/>`;
     // Each contour is drawn twice: visibly, and as a wide invisible stroke that takes the taps.
     for (const [who, d, col] of [["ref", line(ra.pitch, ra.median_f0, (t) => t), C.ref], ["you", line(ya.pitch, ya.median_f0, m.youToRef), C.you]]) {
       s += `<path d="${d}" fill="none" stroke="${col}" stroke-width="3" stroke-linejoin="round" pointer-events="none"/>
@@ -1248,11 +1325,15 @@ function ipaOf(label) {
   return ipaCache[label];
 }
 
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (step === 3) { renderTop(); renderPanel(); } });
+function redraw() {
+  if (!$("check").hidden && step === 3) { renderTop(); renderPanel(); }
+  redrawLive();  // live.js
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
 let resizeTimer = null;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => { if (step === 3) { renderTop(); renderPanel(); } }, 150);
+  resizeTimer = setTimeout(redraw, 150);
 });
 
 // Only one recording plays at a time: starting any player pauses the others.
@@ -1267,5 +1348,6 @@ for (const [id, who] of [["p-ref", "ref"], ["p-you", "you"]]) {
 
 init().catch((e) => showError($("status1"), "Could not load the practice list: " + e.message));
 </script>
+<script src="/static/live.js?v=__V__"></script>
 </body>
 </html>

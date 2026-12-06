@@ -66,7 +66,7 @@ English (checked by a test).
   ones will be rough.
 - Montreal Forced Aligner installs through conda, the one awkward dependency.
 - The aligner is told which sounds to expect, so it cannot hear an added or dropped sound
-  ("eSpain" for "Spain"). That needs phone recognition, later.
+  ("eSpain" for "Spain"); phone recognition covers that, with a recogniser's own error rate.
 
 ## Running it
 
@@ -75,7 +75,26 @@ uv sync
 uv run schwazzle          # http://localhost:8000
 ```
 
-The page is a three-step wizard: choose a text, listen to the native speaker and record
+The home page has four levels, in the order an accent is usually worked on, then a full check:
+
+1. **Vowels**, live: pick one (e.g. /ɪ/ as in "kit"); the vowel chart (F1 down, F2 left) shows a
+   green circle where the native speaker's vowel sits, and while you speak a dot follows your
+   vowel. A try that ends says how much of it was on target.
+2. **Diphthongs**, live: the five of American English (/aɪ/ price, /aʊ/ mouth, /eɪ/ face,
+   /oʊ/ goat, /ɔɪ/ choice) as arrows, the native speaker's glide; your voice draws its path, and
+   a try says whether it started and ended on target.
+3. **Words**: one word from any item (or your own); while you record your F0 contour is drawn
+   live over the native speaker's; when you stop, the take is analysed at once and you get its
+   intonation, phone recognition and duration & rhythm. Record again and the graphs redraw, the
+   previous take's contour dashed, with the count of differing sounds before and after.
+4. **Phrases**: the same loop for one sentence at a time (an item's sentences are offered
+   separately), showing duration & rhythm and intonation.
+
+The first time, the live levels ask you to say a short list of words (accent.yaml,
+`calibration`): it measures your vowel space, so the chart fits your voice, and is kept in the
+browser (Voice menu: measure again).
+
+**Full check** is a three-step wizard: choose a text, listen to the native speaker and record
 yourself, then the results:
 
 - **where you differ** from the reference: the text's words in reading order, each over a
@@ -83,14 +102,16 @@ yourself, then the results:
   difference in that word; tap a cell to open that word in that aspect's tab;
 - **listen and compare** in the browser's own players: reference, you, and you corrected;
 - **look closer**, for the whole text or one chosen word, one tab per aspect of speech in the
-  usual phonetic terms: **alignment** (both recordings segmented into phones), segmental
-  **phone recognition** (substitutions, deletions and insertions, see below), **vowel quality** (one word at a time: an arrow from each vowel's onset to its offset in the
-  Lobanov-normalised F1/F2 plane, a dot for vowels under 100 ms; per vowel both speakers'
-  LPC spectral envelopes superimposed, frequency scaled to each speaker's formant ceiling,
-  peaks marked F1–F3)
-  and **consonant voicing** (voiced share of each consonant), prosody **duration & rhythm**
-  (duration ratios, normalised for speech rate) and **intonation** (F0 contour in semitones
-  from each speaker's median F0). Long texts are drawn phrase by phrase, cut where the native
+  usual phonetic terms: segmental **phone recognition** (substitutions, deletions and
+  insertions, see below), **vowel quality** (needs a word chosen: an arrow from each vowel's
+  onset to its offset in the Lobanov-normalised F1/F2 plane, a dot for vowels under 100 ms; per
+  vowel both speakers' LPC spectral envelopes superimposed, frequency scaled to each speaker's
+  formant ceiling, peaks marked F1–F3) and **consonant voicing** (voiced share of each
+  consonant), prosody **duration & rhythm** (both recordings left to right, cut into phones by
+  the aligner, yours scaled to the reference's speech rate; lines join matching phone starts, so
+  a rhythm difference shows as slanting lines; phones far longer or shorter in red) and
+  **intonation** (F0 contour in semitones from each speaker's median F0; tap a contour to hear
+  that word in that recording). Long texts are drawn phrase by phrase, cut where the native
   speaker pauses.
 
 Notes say what was measured ("recognised as [s] instead of /θ/", "duration ×1.8 the
@@ -98,14 +119,22 @@ reference's"), never articulation advice; vowel differences are shown on the cha
 numbers.
 
 In step 2 you can listen back to your recording and redo it before analysing; the chosen
-reference voice is remembered in the browser. Tapping a
-sound or a word plays exactly that stretch of one recording (the reference's or yours), from
-the audio already decoded for the waveforms (Web Audio), not by seeking the native players;
-one thing plays at a time. With a word selected, **Practise just “word”** starts a round on
-that word alone, and **Back to the whole text** returns. After the results, **Try again** records the same text and says how the count of differing sounds
-changed. The page follows the system's light or dark mode. Recordings with far too little
-speech for the text, and aligner failures, come back as plain advice; technical details go to
-the server log.
+reference voice is remembered in the browser. Tapping a sound or a word plays exactly that
+stretch of one recording (the reference's or yours), from the audio already decoded for the
+waveforms (Web Audio), not by seeking the native players; one thing plays at a time, and while
+anything plays a line moves across the graphs at the point being heard. With a word selected,
+**Practise just “word”** opens it in the Words level. After the results, **Try again** records
+the same text and says how the count of differing sounds changed. The page follows the system's
+light or dark mode. Recordings with far too little speech for the text, and aligner failures,
+come back as plain advice; technical details go to the server log.
+
+**Live analysis** (live.py). The page streams the microphone to the server over a WebSocket
+(16-bit samples, about 16 kHz); the server measures each new 50 ms with the same Praat
+algorithms as the full analysis and sends back a frame every 20 ms: loudness, F0, and F1/F2 as
+z-scores against your calibration (a trimmed mean over the last five frames, so one frame where
+the tracker confuses two formants doesn't jump the dot). Both you and the reference voice are
+normalised over the same calibration words, so a female and a male voice saying the same vowel
+land in the same place. On target means within 0.5 standard deviations.
 
 **Phone recognition** (mispronunciation detection). Forced alignment is told the text, so it
 only ever finds the expected phones: say "sink" for "think" and it still reports /θ/. A phone
@@ -129,7 +158,8 @@ first. Vowel quality and voicing need the vocal-tract filter changed and are not
 The same corrected versions are how a future accent score will be broken down: re-score each
 one, and the drop is that aspect's share of the accent (step 5).
 
-A phone browser only allows the microphone over https (or on localhost). Over plain http on a
+A phone browser only allows the microphone over https (or on localhost), and the live levels
+need it. Over plain http on a
 local network, use "Upload a recording", which opens the phone's recorder.
 
 The reference voice is Kokoro (open model, Apache 2.0) through `kokoro-onnx`.
@@ -159,6 +189,13 @@ in which the g2p model guesses its pronunciation from the spelling.
 ```
 uv run ruff check --fix && uv run ruff format && uv run mypy && uv run pytest -q
 uv run pytest -m slow   # also runs the real aligner (needs it installed)
+```
+
+While working on the page, run the server with reloading (the page and its scripts are read
+fresh on each request; Python changes restart it):
+
+```
+uv run uvicorn schwazzle.web:default_app --factory --reload --reload-dir src
 ```
 
 Test audio: `tests/data/arctic_a0007.wav` from CMU ARCTIC (licence in

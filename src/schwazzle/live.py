@@ -25,7 +25,10 @@ STEP = 0.02  # s between frames
 CONTEXT = 0.1  # s of earlier sound analysed with each new chunk (pitch needs a few periods)
 LEVEL_WINDOW = 0.03  # s, for the loudness of a frame
 MAX_BUFFER = 2.0  # s of sound kept
-SMOOTH = 5  # frames: F1 and F2 are the median of the last few voiced frames
+SMOOTH = 5  # frames: F1 and F2 are a trimmed mean of the last few voiced frames
+# How close to a target (z-score distance) counts as on it, live: stricter than the 0.75 SD at
+# which the full comparison notes a vowel difference, since here you are aiming for it.
+ON_TARGET = 0.5
 # A frame is speech if it is within this of the loudest so far, and above an absolute floor
 # (the loudest so far is meaningless while there has only been room noise).
 MIN_LEVEL_BELOW_PEAK, MIN_LEVEL = 30.0, -55.0  # dB; dB re full scale
@@ -163,7 +166,10 @@ class Tracker:
                 if np.isfinite(f1) and np.isfinite(f2):
                     self._recent = [*self._recent[-(SMOOTH - 1) :], (float(f1), float(f2))]
                     if self.profile:
-                        m = np.median(np.array(self._recent), axis=0)
+                        # the middle values only: robust to a frame where the tracker took
+                        # one formant for another, without the steps a median makes
+                        r = np.sort(np.array(self._recent), axis=0)
+                        m = r[1:-1].mean(axis=0) if len(r) >= 3 else r.mean(axis=0)
                         z = self.profile.z(float(m[0]), float(m[1]))
             else:
                 self._recent = []  # a pause: the next vowel starts afresh

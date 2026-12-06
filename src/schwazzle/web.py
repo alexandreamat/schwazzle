@@ -19,6 +19,7 @@ import parselmouth
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from schwazzle import accent, live, recognize
@@ -71,10 +72,14 @@ def create_app(practice: Practice) -> FastAPI:
             data[k]["audio_url"] = media_url(data[k]["audio"])
         return data
 
+    app.mount("/static", StaticFiles(packages=[("schwazzle", "static")]), name="static")
+
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
-        # read on each request, so edits to the page show on reload
-        return (static / "index.html").read_text(encoding="utf-8")
+        # Read on each request, so edits show on reload; the scripts' URLs carry a version
+        # (their newest change), so a browser never runs an old script with a new page.
+        version = max(int(Path(str(f)).stat().st_mtime) for f in static.iterdir() if f.is_file())
+        return (static / "index.html").read_text(encoding="utf-8").replace("__V__", str(version))
 
     @app.get("/api/accent")
     def get_accent() -> dict[str, Any]:

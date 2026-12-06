@@ -8,7 +8,10 @@ sound and feature, resynthesise the fix. Plan and pipeline: README.md.
 - End goal: a website usable from a phone (maybe an app later), with a Python backend.
   No CLI: the owner does not want one.
 - All logic lives in the library; `schwazzle.api.Practice` is the service. `web.py`
-  (FastAPI) and `static/index.html` (one page, plain JS) only pass input and show output.
+  (FastAPI) and the one page (`static/index.html` with the full check, `static/live.js` with
+  home, live vowels and the word/phrase drills; plain JS, shared globals) only pass input and
+  show output. Live analysis is server-side too: the page streams the microphone over a
+  WebSocket and live.py measures it.
   Results are dataclasses with a JSON-ready `to_dict()`.
 - Nothing language-specific in Python. Accents are folders of YAML in
   `src/schwazzle/accents/<code>/` (accent.yaml, phones.yaml, repertoire.yaml), loaded by

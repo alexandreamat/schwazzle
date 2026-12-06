@@ -61,7 +61,10 @@ def test_file_stays_inside_data_folder(practice: Practice) -> None:
 
 
 def test_page_and_accent(client: TestClient) -> None:
-    assert "schwazzle" in client.get("/").text
+    page = client.get("/").text
+    assert "schwazzle" in page and "__V__" not in page
+    script = page.split('<script src="')[1].split('"')[0]
+    assert "startLive" in client.get(script).text
     accent = client.get("/api/accent").json()
     assert accent["voices"] and accent["groups"][0]["items"][0]["text"]
 
