@@ -1,4 +1,13 @@
+import shutil
 from pathlib import Path
+
+import numpy as np
+import pytest
+
+from schwazzle.accent import Accent, load
+from schwazzle.align import Alignment, read_textgrid
+from schwazzle.api import Practice
+from schwazzle.recognize import Heard, Recognition
 
 DATA = Path(__file__).parent / "data"
 # CMU ARCTIC arctic_a0007 (licence: data/COPYING.cmu_arctic), aligned by MFA 3.4.5 with the
@@ -26,3 +35,51 @@ def write_textgrid(path: Path, tiers: dict[str, list[tuple[float, float, str]]])
             lines.append(f'intervals [{k}]:\nxmin = {a}\nxmax = {b}\ntext = "{label}"')
     path.write_text("\n".join(lines) + "\n")
     return path
+
+
+class Fakes:
+    def __init__(self) -> None:
+        self.synthesized = 0
+        self.mishear: dict[int, str] = {}  # phone index -> what is heard in your recording
+
+    def recognize(self, wav: Path, accent: Accent) -> Recognition:
+        """Hears the sample's phones exactly; in your recording, `mishear` swaps some (and
+        gives the expected sound no chance)."""
+        phones = read_textgrid(SAMPLE_TEXTGRID).phones
+        yours = "attempts" in wav.parts
+        heard = tuple(
+            Heard(
+                self.mishear.get(i, accent.phone(p.label).ipa)
+                if yours
+                else accent.phone(p.label).ipa,
+                p.start,
+                p.end,
+                0,
+            )  # fmt: skip
+            for i, p in enumerate(phones)
+        )
+        return Recognition(heard, ("a",), np.zeros((1000, 1), np.float16))
+
+    def synthesize(self, text: str, dst: Path, voice: str, lang: str) -> None:
+        self.synthesized += 1
+        shutil.copyfile(SAMPLE_WAV, dst)
+
+    def align(self, wav: Path, text: str, save_to: Path, accent: Accent) -> Alignment:
+        shutil.copyfile(SAMPLE_TEXTGRID, save_to)
+        return read_textgrid(save_to)
+
+
+@pytest.fixture
+def fakes() -> Fakes:
+    return Fakes()
+
+
+@pytest.fixture
+def practice(tmp_path: Path, fakes: Fakes) -> Practice:
+    return Practice(
+        tmp_path,
+        load(),
+        synthesize=fakes.synthesize,
+        align=fakes.align,
+        recognize=fakes.recognize,
+    )

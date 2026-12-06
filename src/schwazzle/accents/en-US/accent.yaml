@@ -14,6 +14,10 @@ tts:
     af_heart: American, female
     am_michael: American, male
 
+# Live practice (live.py): one word per monophthong, said once to measure a speaker's vowel
+# space (by the reference voice and by you), so live vowel positions can be compared.
+calibration: beet, bit, bet, bat, bot, bought, book, boot, but
+
 # Phone recogniser for mispronunciation detection (recognize.py): wav2vec 2.0 XLSR-53
 # fine-tuned on the hand-transcribed part of L2-ARCTIC (non-native English speakers), so it
 # writes what was said, not what English words should sound like. Apache-2.0.

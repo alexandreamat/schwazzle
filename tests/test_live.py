@@ -1,0 +1,74 @@
+"""Live analysis: the tracker on streamed sound, voice profiles and vowel targets."""
+
+import numpy as np
+import parselmouth
+import pytest
+from conftest import SAMPLE_TEXTGRID, SAMPLE_WAV
+from fastapi.testclient import TestClient
+
+from schwazzle import live
+from schwazzle.accent import load
+from schwazzle.align import read_textgrid
+from schwazzle.api import Practice
+from schwazzle.measure import analyze
+from schwazzle.web import create_app
+
+
+def stream(tracker: live.Tracker, x: np.ndarray, rate: float) -> list[live.Frame]:
+    n, frames = int(0.05 * rate), []
+    for i in range(0, x.size, n):
+        frames += tracker.feed(x[i : i + n])
+    return frames
+
+
+def test_tracker_matches_the_full_analysis() -> None:
+    sound = parselmouth.Sound(str(SAMPLE_WAV))
+    x, rate = sound.values[0], sound.sampling_frequency
+    analysis = analyze(SAMPLE_WAV, read_textgrid(SAMPLE_TEXTGRID))
+    profile = live.Profile.of(analysis)
+    frames = stream(live.Tracker(rate, profile), x, rate)
+    assert abs(frames[-1].t - sound.duration) < 0.1  # every stretch analysed, in order
+    voiced = [f for f in frames if f.f0 is not None]
+    assert len(voiced) > 0.3 * len(frames)
+    # pitch in the same range as the full analysis
+    assert abs(np.median([f.f0 for f in voiced]) - profile.median_f0) < 0.1 * profile.median_f0
+    # vowel positions spread around the speaker's mean, as z-scores should
+    zs = np.array([f.z for f in frames if f.z is not None])
+    assert len(zs) > 20 and np.all(np.abs(np.median(zs, axis=0)) < 1.0)
+
+
+def test_silence_has_no_pitch() -> None:
+    frames = stream(live.Tracker(16000), np.random.default_rng(0).normal(0, 1e-4, 16000), 16000)
+    assert frames and all(f.f0 is None and f.z is None for f in frames)
+
+
+def test_profile_round_trip_and_check() -> None:
+    p = live.Profile((500.0, 1500.0), (150.0, 400.0), 120.0, 5000.0)
+    assert live.Profile.from_dict(p.to_dict()) == p
+    with pytest.raises(ValueError):
+        live.Profile.from_dict(p.to_dict() | {"median_f0": 5})
+
+
+def test_diphthongs() -> None:
+    accent = load()
+    found = {p.ipa for p in accent.phones.values() if p.vowel and live.is_diphthong(p.ipa)}
+    assert found == {"aɪ", "aʊ", "eɪ", "oʊ", "ɔɪ"}
+    assert "father" in live.examples_text(accent)
+
+
+def test_live_websocket(practice: Practice) -> None:
+    sound = parselmouth.Sound(str(SAMPLE_WAV))
+    pcm = (np.clip(sound.values[0], -1, 1) * 32767).astype("<i2")
+    rate = int(sound.sampling_frequency)
+    client = TestClient(create_app(practice))
+    with client.websocket_connect("/api/live") as ws:
+        ws.send_json({"rate": rate, "profile": None})
+        ws.send_bytes(pcm[: rate // 2].tobytes())
+        frames = ws.receive_json()["frames"]
+    assert frames and {"t", "level", "f0", "st", "z"} <= frames[0].keys()
+
+
+def test_live_setup(practice: Practice) -> None:
+    setup = practice.live_setup()
+    assert setup.calibration and setup.reference.sd[0] > 0
+    assert setup.tolerance > 0

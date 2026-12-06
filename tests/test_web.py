@@ -1,67 +1,18 @@
 """The web app and the practice service, with stand-ins for the voice and the aligner:
 the "reference" is the ARCTIC sample and alignment reads its saved TextGrid."""
 
-import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
-from conftest import SAMPLE_TEXT, SAMPLE_TEXTGRID, SAMPLE_WAV
+from conftest import SAMPLE_TEXT, SAMPLE_TEXTGRID, SAMPLE_WAV, Fakes
 from fastapi.testclient import TestClient
 
 from schwazzle.accent import Accent, load
 from schwazzle.align import Alignment, AlignmentError, read_textgrid
 from schwazzle.api import AttemptError, Practice
-from schwazzle.recognize import Heard, Recognition
+from schwazzle.recognize import Recognition
 from schwazzle.web import create_app
-
-
-class Fakes:
-    def __init__(self) -> None:
-        self.synthesized = 0
-        self.mishear: dict[int, str] = {}  # phone index -> what is heard in your recording
-
-    def recognize(self, wav: Path, accent: Accent) -> Recognition:
-        """Hears the sample's phones exactly; in your recording, `mishear` swaps some (and
-        gives the expected sound no chance)."""
-        phones = read_textgrid(SAMPLE_TEXTGRID).phones
-        yours = "attempts" in wav.parts
-        heard = tuple(
-            Heard(
-                self.mishear.get(i, accent.phone(p.label).ipa)
-                if yours
-                else accent.phone(p.label).ipa,
-                p.start,
-                p.end,
-                0,
-            )  # fmt: skip
-            for i, p in enumerate(phones)
-        )
-        return Recognition(heard, ("a",), np.zeros((1000, 1), np.float16))
-
-    def synthesize(self, text: str, dst: Path, voice: str, lang: str) -> None:
-        self.synthesized += 1
-        shutil.copyfile(SAMPLE_WAV, dst)
-
-    def align(self, wav: Path, text: str, save_to: Path, accent: Accent) -> Alignment:
-        shutil.copyfile(SAMPLE_TEXTGRID, save_to)
-        return read_textgrid(save_to)
-
-
-@pytest.fixture
-def fakes() -> Fakes:
-    return Fakes()
-
-
-@pytest.fixture
-def practice(tmp_path: Path, fakes: Fakes) -> Practice:
-    return Practice(
-        tmp_path,
-        load(),
-        synthesize=fakes.synthesize,
-        align=fakes.align,
-        recognize=fakes.recognize,
-    )
 
 
 @pytest.fixture
@@ -154,7 +105,6 @@ def test_media_outside_data_is_404(client: TestClient) -> None:
 
 
 def test_too_little_speech_is_explained(practice: Practice, tmp_path: Path) -> None:
-    import numpy as np
     from scipy.io import wavfile
 
     rng = np.random.default_rng(0)

@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from schwazzle import audio, recognize, resynth, spectrum, tts
+from schwazzle import audio, live, recognize, resynth, spectrum, tts
 from schwazzle.accent import Accent
 from schwazzle.align import (
     AlignerMissing,
@@ -34,7 +34,7 @@ from schwazzle.align import (
     align_mfa,
     read_textgrid,
 )
-from schwazzle.compare import Comparison, compare
+from schwazzle.compare import VOWEL_SHIFT, Comparison, compare
 from schwazzle.measure import Analysis, analyze, speech_time
 from schwazzle.recognize import Recognition
 
@@ -114,6 +114,26 @@ class Attempt:
         }
 
 
+@dataclass(frozen=True)
+class LiveSetup:
+    """What the live vowel chart needs for one reference voice."""
+
+    calibration: str  # the words to say once, so your vowel space can be measured
+    reference: live.Profile  # the reference voice's vowel space
+    targets: tuple[live.Target, ...]
+    audio: str  # the reference saying the targets' example words
+    tolerance: float  # z-score radius around a target that counts as on it
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "calibration": self.calibration,
+            "reference": self.reference.to_dict(),
+            "targets": [t.to_dict() for t in self.targets],
+            "audio": self.audio,
+            "tolerance": self.tolerance,
+        }
+
+
 class Practice:
     def __init__(
         self,
@@ -130,6 +150,7 @@ class Practice:
         self._align = align
         self._recognize = recognize if accent.recognizer else None
         self._locks: dict[str, threading.Lock] = {}
+        self._live: dict[str, LiveSetup] = {}
         self._locks_lock = threading.Lock()
 
     def reference(self, text: str, voice: str | None = None) -> Recording:
@@ -220,6 +241,32 @@ class Practice:
         side = saved["reference" if who == "ref" else "you"]
         ceiling = float(side["analysis"]["settings"]["formant_ceiling"])
         return spectrum.spectral_slice(self.file(side["audio"]), start, end, ceiling=ceiling)
+
+    def live_setup(self, voice: str | None = None) -> LiveSetup:
+        """The reference voice's vowel space and vowel targets, for live practice. Made from
+        two reference recordings (the calibration words, the vowels' example words), which
+        are cached like any other."""
+        if not self.accent.calibration:
+            raise ValueError("live practice isn't set up for this accent")
+        _, voice = self._check(self.accent.calibration, voice)
+        if voice not in self._live:
+            profile = live.Profile.of(self.reference(self.accent.calibration, voice).analysis)
+            examples = self.reference(live.examples_text(self.accent), voice)
+            self._live[voice] = LiveSetup(
+                self.accent.calibration,
+                profile,
+                live.targets(examples.analysis, self.accent, profile),
+                examples.audio,
+                VOWEL_SHIFT,
+            )
+        return self._live[voice]
+
+    def calibrate(self, upload: Path, voice: str | None = None) -> live.Profile:
+        """Your vowel space and voice, from a recording of the calibration words."""
+        if not self.accent.calibration:
+            raise ValueError("live practice isn't set up for this accent")
+        attempt = self.attempt(self.accent.calibration, upload, voice)
+        return live.Profile.of(attempt.you.analysis)
 
     def _attempt_folder(self, attempt_id: str) -> Path:
         found = (

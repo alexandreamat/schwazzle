@@ -14,12 +14,14 @@ from importlib import resources
 from pathlib import Path
 from typing import Annotated, Any
 
+import numpy as np
 import parselmouth
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from schwazzle import accent, recognize
+from schwazzle import accent, live, recognize
 from schwazzle.align import AlignerMissing, AlignmentError
 from schwazzle.api import Practice, UnknownAttempt
 from schwazzle.audio import AudioError
@@ -92,10 +94,7 @@ def create_app(practice: Practice) -> FastAPI:
         suffix = Path(audio.filename or "").suffix.lower() or ".webm"
         with tempfile.TemporaryDirectory() as tmp:
             upload = Path(tmp, f"upload{suffix[:6]}")
-            data = audio.file.read(MAX_UPLOAD + 1)
-            if len(data) > MAX_UPLOAD:
-                raise HTTPException(413, "recording too large")
-            upload.write_bytes(data)
+            upload.write_bytes(_read_upload(audio))
             result = _guard(lambda: practice.attempt(text, upload, voice))
         return with_urls(result.to_dict(), "reference", "you")
 
@@ -115,6 +114,46 @@ def create_app(practice: Practice) -> FastAPI:
             raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
         return s.to_dict()
 
+    @app.get("/api/live/setup")
+    def live_setup(voice: str | None = None) -> dict[str, Any]:
+        setup = _guard(lambda: practice.live_setup(voice))
+        data = setup.to_dict()
+        data["audio_url"] = media_url(data.pop("audio"))
+        return data
+
+    @app.post("/api/live/calibrate")
+    def calibrate(
+        audio: Annotated[UploadFile, File()], voice: Annotated[str | None, Form()] = None
+    ) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as tmp:
+            upload = Path(
+                tmp, f"upload{(Path(audio.filename or '').suffix.lower() or '.webm')[:6]}"
+            )
+            upload.write_bytes(_read_upload(audio))
+            return _guard(lambda: practice.calibrate(upload, voice)).to_dict()
+
+    @app.websocket("/api/live")
+    async def live_stream(ws: WebSocket) -> None:
+        """First message: JSON {"rate": Hz, "profile": {...} or null}. Then binary messages of
+        16-bit little-endian mono samples; each is answered with {"frames": [...]}."""
+        await ws.accept()
+        try:
+            hello = await ws.receive_json()
+            profile = live.Profile.from_dict(hello["profile"]) if hello.get("profile") else None
+            tracker = live.Tracker(float(hello["rate"]), profile)
+        except (ValueError, KeyError, TypeError) as e:
+            await ws.close(code=1003, reason=str(e)[:120])
+            return
+        try:
+            while True:
+                data = await ws.receive_bytes()
+                x = np.frombuffer(data, dtype="<i2").astype(np.float64) / 32768.0
+                frames = await run_in_threadpool(tracker.feed, x)
+                if frames:
+                    await ws.send_json({"frames": [f.to_dict() for f in frames]})
+        except WebSocketDisconnect:
+            pass
+
     @app.get("/media/{relative:path}")
     def media(relative: str) -> FileResponse:
         try:
@@ -123,6 +162,13 @@ def create_app(practice: Practice) -> FastAPI:
             raise HTTPException(404, "not found") from None
 
     return app
+
+
+def _read_upload(audio: UploadFile) -> bytes:
+    data = audio.file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "recording too large")
+    return data
 
 
 def _guard[T](work: Callable[[], T]) -> T:

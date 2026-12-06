@@ -1,6 +1,7 @@
 """Everything specific to one target accent, loaded from accents/<code>/*.yaml:
 
-- accent.yaml: display name, aligner models, reference voices;
+- accent.yaml: display name, aligner models, reference voices, phone recogniser, the
+  calibration words for live practice;
 - phones.yaml: the aligner's phone labels, with IPA symbol, example word, vowel or not;
 - repertoire.yaml: practice items in groups.
 
@@ -77,6 +78,7 @@ class Accent:
     stress_marks: str
     groups: tuple[Group, ...]
     recognizer: Recognizer | None = None
+    calibration: str = ""  # words to say, one per monophthong (live.py)
 
     def base(self, label: str) -> str:
         """Phone label without its stress mark: "IY1" -> "IY"."""
@@ -173,6 +175,7 @@ def load(code: str = DEFAULT) -> Accent:
         )
         if "recognizer" in meta
         else None,
+        calibration=str(meta.get("calibration", "")),
     )
 
 
