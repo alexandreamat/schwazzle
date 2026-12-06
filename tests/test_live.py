@@ -6,7 +6,7 @@ import pytest
 from conftest import SAMPLE_TEXTGRID, SAMPLE_WAV
 from fastapi.testclient import TestClient
 
-from schwazzle import live
+from schwazzle import live, score
 from schwazzle.accent import load
 from schwazzle.align import read_textgrid
 from schwazzle.api import Practice
@@ -72,3 +72,21 @@ def test_live_setup(practice: Practice) -> None:
     setup = practice.live_setup()
     assert setup.calibration and setup.reference.sd[0] > 0
     assert setup.tolerance > 0
+
+
+@pytest.mark.slow
+def test_real_accent_classifier() -> None:
+    """The real classifier gives a probability, and hears the ARCTIC speaker (a native
+    speaker of English) as American less than as Scottish: the sample's speaker is most
+    likely awb, ARCTIC's Scottish voice, which the classifier names with 88%. Skips where
+    Hugging Face can't be reached."""
+    accent = load()
+    assert accent.scorer is not None
+    american = score.classifier(accent.scorer.model, accent.scorer.target)
+    scottish = score.classifier(accent.scorer.model, "Scottish")
+    try:
+        x = score.samples(SAMPLE_WAV)
+        a, s = american(x), scottish(x)
+    except OSError as e:
+        pytest.skip(f"accent classifier unavailable: {e}")
+    assert 0 <= a < s <= 1 and s > 0.5
