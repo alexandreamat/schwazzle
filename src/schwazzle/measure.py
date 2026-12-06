@@ -8,6 +8,9 @@ Terms:
 - formant ceiling: the highest frequency Burg's method looks for 5 formants under. Too low
   and two formants merge, too high and noise counts as one. It scales with vocal-tract
   length, so it depends on the speaker.
+- voicing: share of the phone during which the vocal folds vibrate (Praat finds a pitch).
+  Pitch is only reported for a phone voiced at least half the time, so a voiceless /s/
+  does not inherit the pitch of the vowel next to it.
 - Lobanov normalisation: each formant as a z-score over the speaker's own vowels, so that a
   longer or shorter vocal tract does not read as accent. Over one phrase the mean depends on
   which vowels it has; that is fine for comparing two speakers saying the same phrase.
@@ -21,6 +24,9 @@ import numpy as np
 import parselmouth
 
 from schwazzle.align import Alignment
+
+# A phone voiced for less than this share of its frames gets no pitch.
+MIN_VOICING = 0.5
 
 # ARPAbet vowels (MFA's English phone set); the label carries a stress digit, e.g. "IY1".
 VOWELS = frozenset(
@@ -46,7 +52,8 @@ class Phone:
     phone: str
     start: float
     end: float
-    f0: float | None  # Hz, median over voiced frames; None if unvoiced
+    voicing: float  # 0..1, share of pitch frames that are voiced
+    f0: float | None  # Hz, median over voiced frames; None if voicing < MIN_VOICING
     intensity: float | None  # dB, energy mean
     formants: tuple[float, ...] | None  # F1..F3 in Hz, vowels only
     formants_z: tuple[float, ...] | None  # Lobanov z-scores of the same
@@ -71,6 +78,7 @@ class Analysis:
                 "start": round(p.start, 3),
                 "end": round(p.end, 3),
                 "dur_ms": round(p.duration * 1000),
+                "voicing": round(p.voicing, 2),
                 "f0_hz": _round(p.f0, 1),
                 "int_db": _round(p.intensity, 1),
             }
@@ -107,8 +115,9 @@ def analyze(
 
     raw = []
     for iv in alignment.phones:
-        voiced_f0 = f0[_frames(f0_t, iv.start, iv.end)]
-        voiced_f0 = voiced_f0[voiced_f0 > 0]
+        frames = f0[_frames(f0_t, iv.start, iv.end)]
+        voiced_f0 = frames[frames > 0]
+        voicing = voiced_f0.size / frames.size if frames.size else 0.0
         energy = 10 ** (db[_frames(db_t, iv.start, iv.end)] / 10)
         raw.append(
             Phone(
@@ -116,7 +125,8 @@ def analyze(
                 phone=iv.label,
                 start=iv.start,
                 end=iv.end,
-                f0=float(np.median(voiced_f0)) if voiced_f0.size else None,
+                voicing=voicing,
+                f0=float(np.median(voiced_f0)) if voicing >= MIN_VOICING else None,
                 intensity=float(10 * np.log10(energy.mean())) if energy.size else None,
                 formants=_vowel_formants(formant, iv.start, iv.end) if is_vowel(iv.label) else None,
                 formants_z=None,

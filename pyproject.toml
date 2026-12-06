@@ -30,6 +30,11 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+[tool.pytest.ini_options]
+# Slow tests run the real aligner (about a minute): uv run pytest -m slow
+addopts = "-m 'not slow'"
+markers = ["slow: runs Montreal Forced Aligner"]
+
 [tool.mypy]
 strict = true
 files = ["src", "tests"]

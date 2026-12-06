@@ -35,8 +35,16 @@ you.wav ──► resynth (one feature corrected) ──► score again ──�
    artifacts; the visual target stays the main guide).
 5. **Explain**: correct one feature at a time with step 4, re-score, and report the drop as that
    feature's share of the accent ("fixing vowel durations: 93% → 71%").
-6. **Practice loop**: keep every attempt per phrase, chart the score over time. CLI first; a web UI
-   later if it earns its place.
+6. **Practice loop**: keep every attempt per phrase, chart the score over time.
+
+## Where it is going
+
+The end product is a website usable from a phone (perhaps an app later): record in the browser,
+get the score, the reasons and the corrected audio back. A Python backend runs the pipeline; the
+front end only records and displays. The CLI comes first because it is the quickest way to
+develop and test the pipeline, but it is just one front end: all the work sits in the library
+(`schwazzle.api`), and every result has a JSON-ready `to_dict()`, so the backend wraps the same
+calls.
 
 ## Risks
 
@@ -45,9 +53,40 @@ you.wav ──► resynth (one feature corrected) ──► score again ──�
   ones will be rough.
 - Montreal Forced Aligner installs through conda, the one awkward dependency.
 
+## Usage
+
+```
+schwazzle analyze me.wav "And you always want to see it in the superlative degree."
+schwazzle analyze me.wav --alignment me.TextGrid --format csv   # skip the aligner
+```
+
+One row per phone: duration, voicing (share of the phone with the voice on), pitch, intensity,
+and for vowels F1–F3 in Hz plus their Lobanov z-scores. `--format json` gives the same as the
+backend will. `--save-alignment me.TextGrid` keeps the aligner's timings to reuse, or to correct
+in Praat and pass back with `--alignment`.
+
+### Montreal Forced Aligner
+
+It lives in its own conda environment and is called as a command:
+
+```
+conda create -n mfa -c conda-forge montreal-forced-aligner
+conda run -n mfa mfa model download acoustic english_us_arpa
+conda run -n mfa mfa model download dictionary english_us_arpa
+conda run -n mfa mfa model download g2p english_us_arpa
+export SCHWAZZLE_MFA="conda run -n mfa mfa"   # or put mfa on PATH
+```
+
+The g2p model guesses pronunciations of words missing from the dictionary. One alignment takes
+about a minute, mostly start-up.
+
 ## Development
 
 ```
 uv sync
 uv run ruff check --fix && uv run ruff format && uv run mypy && uv run pytest -q
+uv run pytest -m slow   # also runs the real aligner (needs it installed)
 ```
+
+Test audio: `tests/data/arctic_a0007.wav` from CMU ARCTIC (licence in
+`tests/data/COPYING.cmu_arctic`).
