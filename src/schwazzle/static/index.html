@@ -533,6 +533,8 @@ async function openMic(constraints) {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     throw new Error(`The browser only allows the microphone on secure pages: open this site over https, or as localhost on this computer (now: ${location.protocol}//${location.host}).`);
   }
+  // Safari (audioSession) won't capture while the page's audio is set to playback only
+  if (navigator.audioSession) navigator.audioSession.type = "play-and-record";
   try {
     return await navigator.mediaDevices.getUserMedia(constraints);
   } catch (e) {
@@ -542,6 +544,8 @@ async function openMic(constraints) {
     throw new Error(micError(e));
   }
 }
+
+const capturing = () => recorder?.state === "recording" || (typeof live !== "undefined" && live !== null);
 
 function micError(e) {
   if (e.name === "NotAllowedError" || e.name === "SecurityError") return micBlockedHelp();
@@ -622,7 +626,8 @@ function playSpan(url, t0, t1, mark, who) {
   const buf = buffers[url];
   if (!buf) return;
   try {
-    if (navigator.audioSession) navigator.audioSession.type = "playback";  // iPhone: play even in silent mode
+    // iPhone: play even in silent mode; not while recording (Safari then refuses capture)
+    if (navigator.audioSession && !capturing()) navigator.audioSession.type = "playback";
     audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state !== "running") audioCtx.resume();
     const a = Math.max(0, t0), d = Math.min(buf.duration, t1) - a;

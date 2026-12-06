@@ -59,7 +59,6 @@ let live = null;  // { stream, ws, node, recorder, chunks }
 async function startLive({ onFrames, record = false, profile = null }) {
   stopLive();
   const stream = await openMic({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-  if (navigator.audioSession) navigator.audioSession.type = "play-and-record";
   audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
   await audioCtx.resume();
   const factor = Math.max(1, Math.floor(audioCtx.sampleRate / 16000)), rate = audioCtx.sampleRate / factor;
