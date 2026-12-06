@@ -154,6 +154,8 @@
   .level h3 { margin: 2px 0 2px; }
   .level p { margin: 0; color: var(--muted); font-size: .92rem; }
   .drill-part { margin-top: 22px; }
+  .score h4 { font-size: 1rem; }
+  #drill-score { margin-top: 14px; }
   #drill-words { margin-top: 10px; }
   .back { display: inline-block; margin-bottom: 8px; color: var(--accent); text-decoration: none; }
   .ontarget { color: #1a7f37; font-weight: 600; }
@@ -186,6 +188,7 @@
     <a class="level" href="#/phrases"><b>4</b><div><h3>Phrases</h3><p>Rhythm and intonation of whole sentences.</p></div></a>
   </div>
   <a class="level full" href="#/check"><b>✱</b><div><h3>Full check</h3><p>Any text, every aspect of speech at once.</p></div></a>
+  <div id="home-history" style="margin-top:14px"></div>
 </section>
 
 <!-- Live vowel practice: vowels or diphthongs -->
@@ -229,7 +232,9 @@
   <div id="drill-status" class="status small"></div>
   <div id="drill-live"></div>
   <p id="drill-progress" class="small" hidden></p>
+  <div id="drill-score"></div>
   <div id="drill-panel"></div>
+  <div id="drill-history"></div>
   <p id="drill-more" hidden><button class="link" id="drill-full">See every aspect of this take →</button></p>
 </section>
 
@@ -284,6 +289,7 @@
     <button class="link" data-go="1">Choose another text</button>
   </div>
 
+  <div id="score-card"></div>
   <div class="card">
     <h3>Where you differ from the reference</h3>
     <p id="progress" class="small" style="margin:0 0 6px" hidden></p>
@@ -329,6 +335,7 @@ const $ = (id) => document.getElementById(id);
 let accent = null, items = {}, recorder = null, chunks = [];
 let result = null, refFor = null, step = 1;
 const tries = {};  // voice + text -> differing-sound counts of this visit's tries, oldest first
+const lastOf = {};  // voice + text -> the latest result
 const view = { tab: "duration", word: null };
 const buffers = {}, peaks = {};  // url -> AudioBuffer (for drawing waveforms only), its peak
 
@@ -677,6 +684,8 @@ async function showResults(r) {
   const key = r.voice + "\n" + r.text, n = r.comparison.pairs.filter((p) => p.notes.length).length;
   const before = (tries[key] ||= []).at(-1);
   tries[key].push(n);
+  scoreCard($("score-card"), r, lastOf[key] || null);  // score.js; fills in when measured
+  lastOf[key] = r;
   $("progress").hidden = before === undefined;
   if (before !== undefined) {
     $("progress").innerHTML = `Try ${tries[key].length}: <b>${n}</b> sound${n === 1 ? "" : "s"} differ, ` +
@@ -1349,5 +1358,6 @@ for (const [id, who] of [["p-ref", "ref"], ["p-you", "you"]]) {
 init().catch((e) => showError($("status1"), "Could not load the practice list: " + e.message));
 </script>
 <script src="/static/live.js?v=__V__"></script>
+<script src="/static/score.js?v=__V__"></script>
 </body>
 </html>

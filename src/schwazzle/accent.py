@@ -1,7 +1,7 @@
 """Everything specific to one target accent, loaded from accents/<code>/*.yaml:
 
-- accent.yaml: display name, aligner models, reference voices, phone recogniser, the
-  calibration words for live practice;
+- accent.yaml: display name, aligner models, reference voices, phone recogniser, accent
+  classifier, the calibration words for live practice;
 - phones.yaml: the aligner's phone labels, with IPA symbol, example word, vowel or not;
 - repertoire.yaml: practice items in groups.
 
@@ -68,6 +68,12 @@ class Recognizer:
 
 
 @dataclass(frozen=True)
+class Scorer:
+    model: str  # Hugging Face id of an accent classifier
+    target: str  # its label for this accent
+
+
+@dataclass(frozen=True)
 class Accent:
     code: str
     name: str
@@ -79,6 +85,7 @@ class Accent:
     groups: tuple[Group, ...]
     recognizer: Recognizer | None = None
     calibration: str = ""  # words to say, one per monophthong (live.py)
+    scorer: Scorer | None = None
 
     def base(self, label: str) -> str:
         """Phone label without its stress mark: "IY1" -> "IY"."""
@@ -176,6 +183,9 @@ def load(code: str = DEFAULT) -> Accent:
         if "recognizer" in meta
         else None,
         calibration=str(meta.get("calibration", "")),
+        scorer=Scorer(str(meta["scorer"]["model"]), str(meta["scorer"]["target"]))
+        if "scorer" in meta
+        else None,
     )
 
 

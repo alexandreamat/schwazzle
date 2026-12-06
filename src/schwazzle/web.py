@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from schwazzle import accent, live, recognize
+from schwazzle import accent, live, recognize, score
 from schwazzle.align import AlignerMissing, AlignmentError
 from schwazzle.api import Practice, UnknownAttempt
 from schwazzle.audio import AudioError
@@ -119,6 +119,17 @@ def create_app(practice: Practice) -> FastAPI:
             raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
         return s.to_dict()
 
+    @app.post("/api/attempts/{attempt_id}/score")
+    def accent_score(attempt_id: str) -> dict[str, Any]:
+        try:
+            return _guard(lambda: practice.accent_score(attempt_id)).to_dict()
+        except UnknownAttempt:
+            raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
+
+    @app.get("/api/history")
+    def history() -> list[dict[str, Any]]:
+        return practice.history()
+
     @app.get("/api/live/setup")
     def live_setup(voice: str | None = None) -> dict[str, Any]:
         setup = _guard(lambda: practice.live_setup(voice))
@@ -192,9 +203,14 @@ def _guard[T](work: Callable[[], T]) -> T:
 def default_app() -> FastAPI:
     data = Path(os.environ.get("SCHWAZZLE_DATA", "data"))
     chosen = accent.load(os.environ.get("SCHWAZZLE_ACCENT", accent.DEFAULT))
-    if chosen.recognizer:  # load the phone recogniser now, not on the first attempt
+    # load the models now, not on the first attempt
+    if chosen.recognizer:
         threading.Thread(
             target=recognize.warm_up, args=(chosen.recognizer.model,), daemon=True
+        ).start()
+    if chosen.scorer:
+        threading.Thread(
+            target=score.warm_up, args=(chosen.scorer.model, chosen.scorer.target), daemon=True
         ).start()
     return create_app(Practice(data, chosen))
 

@@ -21,7 +21,10 @@ function route() {
     showScreen("check");
     result = checkResult;
     go(step === 3 && !checkResult ? 1 : step);
-  } else showScreen("home");
+  } else {
+    showScreen("home");
+    historyChart($("home-history"));  // score.js
+  }
 }
 window.addEventListener("hashchange", route);
 
@@ -402,7 +405,7 @@ async function drillText(text, force = false) {
   drill.text = text;
   drill.ref = drill.result = drill.prev = null;
   $("drill-say").textContent = text;
-  $("drill-panel").innerHTML = $("drill-live").innerHTML = "";
+  $("drill-panel").innerHTML = $("drill-live").innerHTML = $("drill-score").innerHTML = $("drill-history").innerHTML = "";
   $("drill-progress").hidden = $("drill-more").hidden = true;
   if (!text) return;
   setStatus($("drill-status"), "Preparing the native recording…");
@@ -481,6 +484,8 @@ async function drillSubmit(take) {
     $("drill-live").innerHTML = "";
     setStatus($("drill-status"), "");
     renderDrill();
+    await scoreCard($("drill-score"), r, drill.prev);  // score.js
+    historyChart($("drill-history"), { text: r.text });
   } catch (e) { showError($("drill-status"), e.message); }
 }
 

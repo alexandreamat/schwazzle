@@ -30,14 +30,15 @@ you.wav ──► resynth (one feature corrected) ──► score again ──�
 2. **Compare**: run the same pipeline on a reference (local TTS such as Piper, or
    a native recording). Per-phone deviation table ("/i/ F2 +200 Hz, 30 ms long, pitch peak late") and
    plots: vowel chart with arrows you → target, pitch contour overlay, duration bars.
-3. **Score**: a pretrained accent classifier (e.g. SpeechBrain CommonAccent)
-   gives the headline number.
-4. **Resynthesise**: pitch and duration with PSOLA (clean); formants by warping
-   the LPC filter's poles to the target formants and refiltering the original excitation (expect
+3. **Score** (done): a pretrained accent classifier gives the headline number, the probability
+   of the target accent.
+4. **Resynthesise**: pitch and duration with PSOLA (done); formants by warping the LPC filter's
+   poles to the target formants and refiltering the original excitation (not yet: expect
    artifacts; the visual target stays the main guide).
-5. **Explain**: correct one feature at a time with step 4, re-score, and report the drop as that
-   feature's share of the accent ("fixing vowel durations: 93% → 71%").
-6. **Practice loop**: keep every attempt per phrase, chart the score over time.
+5. **Explain** (done for duration and intonation, plus word muting): correct one feature at a
+   time with step 4, re-score, and report the change as that feature's share of the accent.
+6. **Practice loop** (done): levels from vowels to phrases, live feedback, every take scored and
+   charted over time.
 
 ## Where it is going
 
@@ -151,12 +152,31 @@ correct sentence) and "eSpain … estreet" (both inserted vowels found). The mod
 downloaded from Hugging Face on first use, and loaded when the server starts. If it can't be
 loaded the rest of the analysis goes on without it, and the tab is hidden.
 
+**Accent score** (score.py). After each take (full check, words, phrases) a card says how much
+an accent classifier hears American English in it, next to the native voice saying the same
+text: wav2vec 2.0 fine-tuned to tell 28 accents of English apart (`ylacombe/accent-classifier`,
+CC BY-NC 4.0, set per accent in `accent.yaml` with the label to aim for). Its probability for
+"American" is the score. On the owner's takes it gave 15–45%, Kokoro's voices 63–78%. Then:
+
+- **what moves it**: your recording resynthesised with its durations, its F0 contour, or both
+  set to the native speaker's, scored again, each against the plain resynthesis (resynthesis
+  alone costs a few points). The bars are the change in points; on "Glue the sheet to the dark
+  blue background" intonation gave +14 and rhythm +1. Each version can be heard;
+- **which words**: each word muted in turn; a word whose removal raises the score more than
+  your typical word sounded foreign to the classifier (red), less (green);
+- **over time**: every scored take on the home page (and per text in the drills), with the
+  average of the last five, since one take's score moves a few points by chance.
+
+Vowel quality and consonants can't be resynthesised, so their share isn't measured directly;
+the word shading is where they show. Tried and rejected: a Spanish/English/Arabic/... L1
+classifier (`dima806/multiple_accent_classification`) that answered 98–99% one way or the other
+and flipped between takes of the same text, too coarse to follow progress.
+
 **You, corrected**: your own recording with its duration & rhythm and/or intonation
 changed to match the reference (Praat's PSOLA: the voice stays yours, only durations and F0
 change). Listen for which correction makes the biggest difference: that is the one to practise
 first. Vowel quality and voicing need the vocal-tract filter changed and are not offered yet.
-The same corrected versions are how a future accent score will be broken down: re-score each
-one, and the drop is that aspect's share of the accent (step 5).
+The same corrected versions break the accent score down (above).
 
 A phone browser only allows the microphone over https (or on localhost), and the live levels
 need it. Over plain http on a

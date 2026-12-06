@@ -18,6 +18,13 @@ tts:
 # space (by the reference voice and by you), so live vowel positions can be compared.
 calibration: beet, bit, bet, bat, bot, bought, book, boot, but
 
+# Accent score (score.py): an accent classifier from Hugging Face and the accent to aim
+# for, one of its labels. wav2vec 2.0, 28 accents of English (American, Spanish, Latin
+# American, Indian, ...). CC BY-NC 4.0: not for commercial use.
+scorer:
+  model: ylacombe/accent-classifier
+  target: American
+
 # Phone recogniser for mispronunciation detection (recognize.py): wav2vec 2.0 XLSR-53
 # fine-tuned on the hand-transcribed part of L2-ARCTIC (non-native English speakers), so it
 # writes what was said, not what English words should sound like. Apache-2.0.

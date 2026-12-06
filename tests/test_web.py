@@ -188,3 +188,17 @@ def test_spectrum_endpoint(client: TestClient) -> None:
     assert len(s["freqs"]) == len(s["spectrum_db"]) == len(s["envelope_db"]) > 100
     assert abs(s["peaks"][0] - vowel["f1_hz"]) < 100  # the envelope's first peak is F1
     assert client.post(url, json={"who": "x", "start": 0, "end": 1}).status_code == 400
+
+
+def test_accent_score(client: TestClient, practice: Practice, fakes: Fakes) -> None:
+    attempt = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
+    s = client.post(f"/api/attempts/{attempt.id}/score").json()
+    assert 0 <= s["you"] <= 1 and s["reference"] == pytest.approx(s["you"], abs=1e-3)
+    assert set(s["fixes"]) == {"duration", "intonation", "duration+intonation"}
+    words = read_textgrid(SAMPLE_TEXTGRID).words
+    assert [w["word"] for w in s["words"]] == [w.label for w in words]
+    scored = fakes.scored
+    assert client.post(f"/api/attempts/{attempt.id}/score").json() == s  # cached
+    assert fakes.scored == scored
+    history = client.get("/api/history").json()
+    assert [h["id"] for h in history] == [attempt.id] and history[0]["you"] == s["you"]

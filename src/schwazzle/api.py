@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from schwazzle import audio, live, recognize, resynth, spectrum, tts
+from schwazzle import audio, live, recognize, resynth, score, spectrum, tts
 from schwazzle.accent import Accent
 from schwazzle.align import (
     AlignerMissing,
@@ -143,12 +143,16 @@ class Practice:
         synthesize: Synthesize = _synthesize,
         align: Align = _align,
         recognize: Recognize | None = _recognize,
+        probability: score.Probability | None = None,
     ) -> None:
         self.data_dir = data_dir.resolve()
         self.accent = accent
         self._synthesize = synthesize
         self._align = align
         self._recognize = recognize if accent.recognizer else None
+        if probability is None and accent.scorer:
+            probability = score.classifier(accent.scorer.model, accent.scorer.target)
+        self._probability = probability
         self._locks: dict[str, threading.Lock] = {}
         self._live: dict[str, LiveSetup] = {}
         self._locks_lock = threading.Lock()
@@ -267,6 +271,66 @@ class Practice:
             raise ValueError("live practice isn't set up for this accent")
         attempt = self.attempt(self.accent.calibration, upload, voice)
         return live.Profile.of(attempt.you.analysis)
+
+    def accent_score(self, attempt_id: str) -> score.AccentScore:
+        """How much the accent classifier hears the target accent in an attempt, in the
+        reference saying the same text, and what changes it (see score.py). Takes a few
+        seconds; made once, then read from the attempt's folder."""
+        if self._probability is None or self.accent.scorer is None:
+            raise ValueError("there is no accent classifier for this accent")
+        p = self._probability
+        folder = self._attempt_folder(attempt_id)
+        cached = folder / "score.json"
+        with self._lock(attempt_id + ":score"):
+            if cached.exists():
+                return score.AccentScore.from_dict(json.loads(cached.read_text("utf-8")))
+            saved = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+            x = score.samples(folder / "you.wav")
+            you = p(x)
+            ref = self._reference_score(saved["text"], saved["voice"])
+            variants = {
+                "+".join(f) or "none": p(score.samples(self.file(self.corrected(attempt_id, f))))
+                for f in ([], ["duration"], ["intonation"], ["duration", "intonation"])
+            }
+            baseline = variants.pop("none")
+            result = score.AccentScore(
+                self.accent.scorer.target,
+                you,
+                ref,
+                {k: v - baseline for k, v in variants.items()},
+                score.word_effects(x, read_textgrid(folder / "you.TextGrid"), you, p),
+            )
+            cached.write_text(json.dumps(result.to_dict()), encoding="utf-8")
+        return result
+
+    def _reference_score(self, text: str, voice: str) -> float:
+        assert self._probability is not None
+        rec = self.reference(text, voice)
+        wav = self.file(rec.audio)
+        cached = wav.with_suffix(".score.json")
+        if not cached.exists():
+            cached.write_text(json.dumps(self._probability(score.samples(wav))), "utf-8")
+        return float(json.loads(cached.read_text("utf-8")))
+
+    def history(self) -> list[dict[str, Any]]:
+        """Every scored attempt, oldest first: when, what was said, both scores."""
+        out = []
+        for f in (self.data_dir / "attempts").glob("*/*/score.json"):
+            try:
+                s = json.loads(f.read_text("utf-8"))
+                saved = json.loads((f.parent / "result.json").read_text("utf-8"))
+            except (OSError, ValueError):
+                continue
+            out.append(
+                {
+                    "id": f.parent.name,
+                    "text": saved["text"],
+                    "voice": saved["voice"],
+                    "you": s["you"],
+                    "reference": s["reference"],
+                }
+            )
+        return sorted(out, key=lambda a: a["id"])
 
     def _attempt_folder(self, attempt_id: str) -> Path:
         found = (

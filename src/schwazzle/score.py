@@ -1,0 +1,151 @@
+"""Accent score: how much a speech classifier hears the target accent, and what moves it.
+
+The classifier (set per accent in accent.yaml, from Hugging Face) is a wav2vec 2.0 model
+fine-tuned to name a speaker's accent among many (American, Spanish, Indian, ...). Its
+probability for the target accent is the score: 0.17 means it gives "American" a 17% chance.
+It judges the whole recording at once, without the text, much as a listener does.
+
+What moves it is found by changing one thing and scoring again (a counterfactual):
+
+- prosody: your recording resynthesised with its durations, or its F0 contour, set to the
+  reference's (resynth.py). Resynthesis itself changes the sound a little, so each version is
+  compared with the plain resynthesis, not with the original;
+- words: your recording with one word replaced by near-silence. Taking any word away changes
+  the score a little (less speech to judge), so each word's effect is counted from the median
+  effect: a word whose removal raises the score more than most sounded foreign to the
+  classifier, compared with your other words.
+
+One recording's score is noisy (a few points either way); the trend over takes is what counts.
+"""
+
+import functools
+import logging
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import parselmouth
+
+from schwazzle.align import Alignment
+
+log = logging.getLogger("schwazzle")
+
+RATE = 16000
+MUTE_LEVEL = 1e-4  # amplitude of the noise that replaces a word (silence would be unnatural)
+
+# probability of the target accent, for 16 kHz mono samples
+Probability = Callable[[np.ndarray], float]
+
+
+@dataclass(frozen=True)
+class WordEffect:
+    index: int  # the word's index in the text
+    word: str
+    change: float  # how much more the score rises without this word than without a typical
+    # one of yours; >0: it sounds more foreign than your other words
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"index": self.index, "word": self.word, "change": round(self.change, 3)}
+
+
+@dataclass(frozen=True)
+class AccentScore:
+    target: str  # the accent scored, e.g. "American"
+    you: float  # probability of `target` for your recording
+    reference: float  # the same for the reference voice saying the same text
+    fixes: dict[str, float]  # correction ("duration", "intonation", "duration+intonation") ->
+    # its score minus the plain resynthesis's
+    words: tuple[WordEffect, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "target": self.target,
+            "you": round(self.you, 3),
+            "reference": round(self.reference, 3),
+            "fixes": {k: round(v, 3) for k, v in self.fixes.items()},
+            "words": [w.to_dict() for w in self.words],
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "AccentScore":
+        return cls(
+            str(d["target"]),
+            float(d["you"]),
+            float(d["reference"]),
+            {str(k): float(v) for k, v in d["fixes"].items()},
+            tuple(
+                WordEffect(int(w["index"]), str(w["word"]), float(w["change"])) for w in d["words"]
+            ),
+        )
+
+
+def samples(wav: Path) -> np.ndarray:
+    sound = parselmouth.Sound(str(wav))
+    if sound.n_channels > 1:
+        sound = sound.convert_to_mono()
+    x: np.ndarray = sound.resample(RATE).values[0].astype(np.float32)
+    return x
+
+
+def word_effects(
+    x: np.ndarray, alignment: Alignment, base: float, probability: Probability
+) -> tuple[WordEffect, ...]:
+    """Each word's effect on the score: the score with that word muted, minus `base`, minus
+    the median of that over the words."""
+    rng = np.random.default_rng(0)
+    out: list[WordEffect] = []
+    for i, w in enumerate(alignment.words):
+        a, b = int(w.start * RATE), min(len(x), int(w.end * RATE))
+        if b <= a:
+            continue
+        y = x.copy()
+        y[a:b] = rng.normal(0, MUTE_LEVEL, b - a).astype(np.float32)
+        out.append(WordEffect(i, w.label, probability(y) - base))
+    if not out:
+        return ()
+    typical = float(np.median([w.change for w in out]))
+    return tuple(WordEffect(w.index, w.word, w.change - typical) for w in out)
+
+
+def classifier(model: str, target: str) -> Probability:
+    """The probability of accent `target` from Hugging Face classifier `model`."""
+
+    def probability(x: np.ndarray) -> float:
+        net, extractor, index = _load(model, target)
+        import torch
+
+        with torch.inference_mode():
+            inputs = extractor(x, sampling_rate=RATE, return_tensors="pt")
+            return float(net(**inputs).logits[0].softmax(-1)[index])
+
+    return probability
+
+
+_LOAD_LOCK = threading.Lock()
+
+
+def _load(model: str, target: str) -> tuple[Any, Any, int]:
+    with _LOAD_LOCK:
+        return _load_once(model, target)
+
+
+@functools.cache
+def _load_once(model: str, target: str) -> tuple[Any, Any, int]:
+    from transformers import AutoFeatureExtractor, AutoModelForAudioClassification
+
+    log.info("loading accent classifier %s", model)
+    net = AutoModelForAudioClassification.from_pretrained(model).eval()
+    labels = {str(v): int(k) for k, v in net.config.id2label.items()}
+    if target not in labels:
+        raise ValueError(f"{model} has no accent {target!r}; it has {', '.join(labels)}")
+    return net, AutoFeatureExtractor.from_pretrained(model), labels[target]
+
+
+def warm_up(model: str, target: str) -> None:
+    try:
+        _load(model, target)
+    except Exception:
+        log.exception("couldn't load the accent classifier %s", model)
