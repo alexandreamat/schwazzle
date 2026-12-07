@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from schwazzle import accent, live, recognize, score
 from schwazzle.align import AlignerMissing, AlignmentError
-from schwazzle.api import Practice, UnknownAttempt
+from schwazzle.api import HabitsSession, Practice, UnknownAttempt, UnknownSession
 from schwazzle.audio import AudioError
 
 MAX_UPLOAD = 20 * 1024 * 1024  # bytes; minutes of compressed audio
@@ -48,6 +48,11 @@ SETUP_PROBLEM = (
 class ReferenceRequest(BaseModel):
     text: str
     voice: str | None = None
+
+
+class HabitsRequest(BaseModel):
+    voice: str | None = None
+    mergers: list[str] = []
 
 
 class CorrectedRequest(BaseModel):
@@ -127,6 +132,40 @@ def create_app(practice: Practice) -> FastAPI:
             return _guard(lambda: practice.accent_score(attempt_id)).to_dict()
         except UnknownAttempt:
             raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
+
+    def session_dict(s: HabitsSession) -> dict[str, Any]:
+        data = s.to_dict()
+        for line in data["lines"]:
+            for k in ("you_audio", "ref_audio"):
+                line[k + "_url"] = media_url(line[k]) if line[k] else None
+        return data
+
+    gone = "That session isn't stored any more. Start a new one."
+
+    @app.post("/api/habits")
+    def habits_start(req: HabitsRequest) -> dict[str, Any]:
+        return session_dict(_guard(lambda: practice.habits_start(req.voice, req.mergers)))
+
+    @app.get("/api/habits/{session_id}")
+    def habits_status(session_id: str) -> dict[str, Any]:
+        try:
+            return session_dict(_guard(lambda: practice.habits_status(session_id)))
+        except UnknownSession:
+            raise HTTPException(404, gone) from None
+
+    @app.post("/api/habits/{session_id}/lines/{index}")
+    def habits_line(
+        session_id: str, index: int, audio: Annotated[UploadFile, File()]
+    ) -> dict[str, Any]:
+        suffix = Path(audio.filename or "").suffix.lower() or ".webm"
+        with tempfile.TemporaryDirectory() as tmp:
+            upload = Path(tmp, f"upload{suffix[:6]}")
+            upload.write_bytes(_read_upload(audio))
+            try:
+                s = _guard(lambda: practice.habits_line(session_id, index, upload))
+            except UnknownSession:
+                raise HTTPException(404, gone) from None
+        return session_dict(s)
 
     @app.get("/api/history")
     def history() -> list[dict[str, Any]]:

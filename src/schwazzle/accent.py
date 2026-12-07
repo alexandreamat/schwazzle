@@ -4,7 +4,9 @@
   classifier, the calibration words for live practice, mergers (settings);
 - phones.yaml: the aligner's phone labels, with the IPA symbol shown, the recogniser's
   symbol, example word, vowel or not, and a diphthong's offglide;
-- repertoire.yaml: practice items in groups.
+- repertoire.yaml: practice items in groups;
+- habits.yaml, words.yaml (optional): the speech habits the habits session looks for, and
+  the common words it gives to read (habits.py).
 
 The code stays language-neutral; a new accent is a new folder.
 """
@@ -80,6 +82,54 @@ class Group:
 
 
 @dataclass(frozen=True)
+class Selector:
+    """Which sounds give a habit its chances (habits.yaml)."""
+
+    phones: tuple[str, ...] = ()  # labels, labels without stress mark, vowels, consonants
+    stress: str = ""  # allowed stress marks; "": any
+    position: str = ""  # initial or final in its word; "": anywhere
+    before: "Selector | None" = None  # the next sound in the word
+    after: "Selector | None" = None  # the previous sound in the word
+
+
+@dataclass(frozen=True)
+class Habit:
+    """A speech habit the habits session looks for (habits.yaml, habits.py)."""
+
+    id: str
+    aspect: str
+    name: str
+    about: str
+    kind: str
+    select: Selector
+    lines: str  # words, sentences or all
+    tolerance: float
+    threshold: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "aspect": self.aspect,
+            "name": self.name,
+            "about": self.about,
+            "kind": self.kind,
+            "lines": self.lines,
+            "tolerance": self.tolerance,
+        }
+
+
+@dataclass(frozen=True)
+class Session:
+    """How a habits session runs (habits.yaml, `session`)."""
+
+    words_per_line: int
+    sentences: tuple[str, ...]
+    minutes: float
+    confidence: float
+    min_items: int
+
+
+@dataclass(frozen=True)
 class Aligner:
     acoustic_model: str
     dictionary: str
@@ -122,6 +172,10 @@ class Accent:
     scorer: Scorer | None = None
     mergers: tuple[Merger, ...] = ()  # available as settings
     merged: tuple[Merger, ...] = ()  # switched on (see `with_mergers`)
+    primary_stress: str = ""  # the stress mark of a word's main stress
+    words: tuple[str, ...] = ()  # common words, for the habits session
+    habits: tuple[Habit, ...] = ()
+    session: Session | None = None
 
     def with_mergers(self, ids: Iterable[str]) -> "Accent":
         """This accent with mergers `ids` switched on: their labels share one symbol, the
@@ -212,6 +266,8 @@ def load(code: str = DEFAULT) -> Accent:
         return yaml.safe_load((folder / name).read_text(encoding="utf-8"))
 
     meta, phones, rep = read("accent.yaml"), read("phones.yaml"), read("repertoire.yaml")
+    habits = read("habits.yaml") if (folder / "habits.yaml").is_file() else {}
+    words = read("words.yaml") if (folder / "words.yaml").is_file() else {}
     groups = tuple(
         Group(
             g["name"],
@@ -249,6 +305,10 @@ def load(code: str = DEFAULT) -> Accent:
             for k, v in phones["phones"].items()
         },
         stress_marks=str(phones.get("stress_marks", "")),
+        primary_stress=str(phones.get("primary_stress", "")),
+        words=tuple(str(words.get("words", "")).split()),
+        habits=tuple(_habit(h, habits["session"]) for h in habits.get("habits", [])),
+        session=_session(habits["session"], groups) if habits else None,
         groups=groups,
         recognizer=Recognizer(
             str(meta["recognizer"]["model"]),
@@ -269,6 +329,54 @@ def load(code: str = DEFAULT) -> Accent:
             )
             for m in meta.get("mergers", [])
         ),
+    )
+
+
+def _selector(d: dict[str, Any]) -> Selector:
+    return Selector(
+        tuple(map(str, d.get("phones", ()))),
+        str(d.get("stress", "")),
+        str(d.get("position", "")),
+        _selector(d["before"]) if "before" in d else None,
+        _selector(d["after"]) if "after" in d else None,
+    )
+
+
+def _habit(d: dict[str, Any], session: dict[str, Any]) -> Habit:
+    lines = str(d.get("lines", "all"))
+    if lines not in ("words", "sentences", "all"):
+        raise ValueError(f"habit {d['id']}: lines must be words, sentences or all")
+    return Habit(
+        str(d["id"]),
+        str(d["aspect"]),
+        str(d["name"]),
+        " ".join(str(d.get("about", "")).split()),
+        str(d["kind"]),
+        _selector(d),
+        lines,
+        float(d.get("tolerance", session["tolerance"])),
+        float(d["threshold"]) if "threshold" in d else None,
+    )
+
+
+def _session(d: dict[str, Any], groups: tuple[Group, ...]) -> Session:
+    wanted = set(d.get("sentences_from", []))
+    if unknown := wanted - {g.name for g in groups}:
+        raise ValueError(f"sentences_from: no repertoire group {', '.join(sorted(unknown))}")
+    sentences = [
+        s.strip()
+        for g in groups
+        if g.name in wanted
+        for item in g.items
+        for s in re.split(r"(?<=[.?!])\s+", item.text)
+        if s.strip()
+    ]
+    return Session(
+        int(d["words_per_line"]),
+        tuple(dict.fromkeys(sentences)),
+        float(d["minutes"]),
+        float(d["confidence"]),
+        int(d["min_items"]),
     )
 
 

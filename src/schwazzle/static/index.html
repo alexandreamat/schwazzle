@@ -161,6 +161,25 @@
   .ontarget { color: #1a7f37; font-weight: 600; }
   @media (prefers-color-scheme: dark) { .ontarget { color: #4ac26b; } }
   .notes li { border-top: 1px solid var(--line); padding: 8px 2px 0; }
+
+  /* Habits session */
+  .hb-now { font-size: 1.7rem; line-height: 1.35; margin: 18px 0 6px; min-height: 2.7em; }
+  .hb-now.words { word-spacing: .25em; }
+  .hb-next { font-size: 1.1rem; color: var(--muted); margin: 0 0 16px; min-height: 1.5em; }
+  .hb-bar, .hb-p { display: block; height: 8px; border-radius: 4px; background: var(--meter); overflow: hidden; }
+  .hb-bar i, .hb-p i { display: block; height: 100%; background: var(--accent); }
+  .hb-p { display: inline-block; width: 60px; height: 6px; margin-right: 8px; vertical-align: middle; }
+  .hb-p i { background: var(--you); }
+  .hb-group { margin: 16px 0 0; }
+  .hb-state { margin: 0 0 6px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+  .hb-state.found { color: var(--bad); }
+  .hb-list { list-style: none; margin: 0; padding: 0; }
+  .hb-list li { border-top: 1px solid var(--line); padding: 8px 2px; }
+  .hb-row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .chip-aspect { font-size: .75rem; padding: 1px 8px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+  .hb-ev { margin-top: 3px; }
+  .hb-ex { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
+  .hb-ex .plays { align-items: center; margin: 0; }
 </style>
 </head>
 <body>
@@ -189,7 +208,36 @@
     <a class="level" href="#/phrases"><b>4</b><div><h3>Phrases</h3><p>Rhythm and intonation of whole sentences.</p></div></a>
   </div>
   <a class="level full" href="#/check"><b>✱</b><div><h3>Full check</h3><p>Any text, every aspect of speech at once.</p></div></a>
+  <a class="level full" href="#/habits" style="margin-top:10px"><b>?</b><div><h3>Find my habits</h3><p>Read line after line for a few minutes; schwazzle finds the habits that make you sound foreign, and the ones you don't have.</p></div></a>
   <div id="home-history" style="margin-top:14px"></div>
+</section>
+
+<!-- Habits session (habits.js) -->
+<section id="habits" hidden>
+  <a href="#/" class="back">← All levels</a>
+  <h2>Find my habits</h2>
+  <div id="hb-intro" class="card">
+    <div id="hb-explain">
+    <p style="margin-top:0">Read each line aloud as it appears: a few random words, then a sentence, and so on.
+      Every line is compared with the native speaker saying it. One odd word proves nothing; a
+      habit is something you do again and again, in different words. So keep reading until each
+      habit is either found or ruled out, up to about ten minutes. You can stop any time.</p>
+    <p class="small muted">Somewhere quiet, at your normal pace. When you pause after a line, the next one comes; or tap Next.</p>
+    </div>
+    <button id="hb-start" style="width:100%">● Start reading</button>
+  </div>
+  <div id="hb-reader" hidden>
+    <p class="hb-now" id="hb-now"></p>
+    <p class="hb-next" id="hb-next" aria-label="Next line"></p>
+    <div class="row">
+      <button class="grow" id="hb-advance">Next line ⏎</button>
+      <button class="secondary" id="hb-stop">■ Stop</button>
+    </div>
+    <label class="check small"><input type="checkbox" id="hb-auto" checked> Move on by itself when I pause</label>
+    <p class="small muted" id="hb-meter"></p>
+  </div>
+  <div id="hb-status" class="status small"></div>
+  <div id="hb-progress"></div>
 </section>
 
 <!-- Live vowel practice: vowels or diphthongs -->
@@ -1412,5 +1460,6 @@ init().catch((e) => showError($("status1"), "Could not load the practice list: "
 </script>
 <script src="/static/live.js?v=__V__"></script>
 <script src="/static/score.js?v=__V__"></script>
+<script src="/static/habits.js?v=__V__"></script>
 </body>
 </html>

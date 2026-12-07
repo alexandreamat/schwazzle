@@ -1,0 +1,233 @@
+"""Habits: the catalog, the material, chances and hits in one line, and the statistics."""
+
+import random
+import wave
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pytest
+from conftest import SAMPLE_TEXT, SAMPLE_TEXTGRID, SAMPLE_WAV, Fakes
+from fastapi.testclient import TestClient
+
+from schwazzle import habits
+from schwazzle.accent import Accent, Habit, Selector, load
+from schwazzle.align import read_textgrid
+from schwazzle.api import Practice
+from schwazzle.compare import compare
+from schwazzle.habits import Line, Observation
+from schwazzle.measure import Analysis, analyze
+from schwazzle.web import create_app
+
+DICTIONARY = Path.home() / "Documents/MFA/pretrained_models/dictionary/english_us_arpa.dict"
+SENTENCE = Line("sentence", SAMPLE_TEXT)
+
+
+@pytest.fixture(scope="module")
+def sample() -> Analysis:
+    return analyze(SAMPLE_WAV, read_textgrid(SAMPLE_TEXTGRID))
+
+
+@pytest.fixture(scope="module")
+def accent() -> Accent:
+    return load()
+
+
+def _observe(ref: Analysis, you: Analysis, line: Line = SENTENCE) -> dict[str, list[Observation]]:
+    a = load()
+    out: dict[str, list[Observation]] = {}
+    for o in habits.observe(a.habits, line, compare(ref, you, a), ref, you, a):
+        out.setdefault(o.habit, []).append(o)
+    return out
+
+
+def _change(a: Analysis, word: str, phone: str, **changes: object) -> Analysis:
+    phones = list(a.phones)
+    i = next(k for k, p in enumerate(phones) if p.word == word and p.phone == phone)
+    phones[i] = replace(phones[i], **changes)  # type: ignore[arg-type]
+    return replace(a, phones=tuple(phones))
+
+
+def test_catalog(accent: Accent) -> None:
+    ids = [h.id for h in accent.habits]
+    assert len(ids) == len(set(ids)) >= 25
+    assert {h.kind for h in accent.habits} <= set(habits.KINDS)
+    aspects = {h.aspect for h in accent.habits}
+    assert {"sounds", "vowels", "stress", "rhythm", "intonation", "phrasing"} <= aspects
+    assert accent.session is not None and len(accent.session.sentences) >= 20
+    assert len(accent.words) >= 1000 and len(set(accent.words)) == len(accent.words)
+
+
+@pytest.mark.skipif(not DICTIONARY.exists(), reason="aligner dictionary not downloaded")
+def test_words_are_in_the_aligner_dictionary(accent: Accent) -> None:
+    known = {line.split("\t")[0] for line in DICTIONARY.read_text(encoding="utf-8").splitlines()}
+    assert not set(accent.words) - known
+
+
+def test_plan_alternates_and_does_not_repeat_words(accent: Accent) -> None:
+    assert accent.session is not None
+    lines = habits.plan(accent, random.Random(1), 100)
+    assert [line.kind for line in lines[:4]] == ["words", "sentence", "words", "sentence"]
+    words = [w for line in lines if line.kind == "words" for w in line.text.split(", ")]
+    assert len(words) == 50 * accent.session.words_per_line == len(set(words))
+    assert lines == habits.plan(accent, random.Random(1), 100)
+
+
+def test_the_same_recording_shows_no_habit(sample: Analysis) -> None:
+    seen = _observe(sample, sample)
+    assert seen and not any(o.hit for os in seen.values() for o in os)
+    # chances for sounds, length, voicing and phrasing in this one sentence
+    assert {"weak-vowels-long", "final-devoicing", "pauses", "fleece"} <= set(seen)
+    # word lines don't give sentence-only habits a chance
+    assert "pauses" not in _observe(sample, sample, Line("words", SAMPLE_TEXT))
+
+
+def test_selector_position_and_next_sound(sample: Analysis, accent: Accent) -> None:
+    where = habits._Positions(sample, accent)
+    by = {(p.word, p.phone): p for p in sample.phones}
+    final_voiced = Selector(("B", "D", "G", "V", "Z"), position="final")
+    assert where.selects(final_voiced, by["always", "Z"])
+    assert where.selects(final_voiced, by["and", "D"])
+    assert not where.selects(final_voiced, by["degree", "D"])  # first, not last
+    before_n = Selector(("vowels",), stress="1", before=Selector(("N",)))
+    assert where.selects(before_n, by["and", "AE1"])
+    assert not where.selects(before_n, by["always", "AO1"])
+
+
+def test_final_devoicing_and_long_weak_vowels(sample: Analysis) -> None:
+    you = _change(sample, "and", "D", voicing=0.1)
+    the = next(p for p in sample.phones if p.word == "the" and p.phone == "AH0")
+    you = _change(you, "the", "AH0", end=the.end + 0.12)
+    seen = _observe(sample, you)
+    assert [o.item for o in seen["final-devoicing"] if o.hit] == ["and"]
+    assert [o.item for o in seen["weak-vowels-long"] if o.hit] == ["the"]
+
+
+def test_word_stress(sample: Analysis) -> None:
+    """In "superlative" the reference stresses ER1; you make the first syllable strongest."""
+    word = [p for p in sample.phones if p.word == "superlative" and p.phone[-1].isdigit()]
+    ref, you = sample, sample
+    for p in word:
+        strong_ref, strong_you = p.phone == "ER1", p.phone == "UH0"
+        ref = _change(ref, "superlative", p.phone, end=p.start + (0.2 if strong_ref else 0.06))
+        ref = _change(ref, "superlative", p.phone, intensity=80.0 if strong_ref else 70.0)
+        you = _change(you, "superlative", p.phone, end=p.start + (0.2 if strong_you else 0.06))
+        you = _change(you, "superlative", p.phone, intensity=80.0 if strong_you else 70.0)
+    hits = [o for o in _observe(ref, you)["word-stress"] if o.hit]
+    assert [o.item for o in hits] == ["superlative"] and hits[0].detail == "syllable 1 of 4"
+
+
+def test_pause_between_words(sample: Analysis) -> None:
+    cut = max(p.end for p in sample.phones if p.word == "want")
+    you = replace(
+        sample,
+        phones=tuple(
+            replace(p, start=p.start + 0.4, end=p.end + 0.4) if p.start >= cut else p
+            for p in sample.phones
+        ),
+    )
+    hits = [o.item for o in _observe(sample, you)["pauses"] if o.hit]
+    assert hits == ["want to"]
+
+
+def test_flat_pitch_and_no_final_fall(sample: Analysis) -> None:
+    t = np.arange(0.0, sample.phones[-1].end, 0.01)
+    last = next(p.start for p in sample.phones if p.word == "degree")
+    lively = tuple(
+        (float(x), 140.0 if x >= last else (160.0 if i % 20 < 10 else 260.0))
+        for i, x in enumerate(t)
+    )
+    flat = tuple((float(x), 200.0) for x in t)
+    seen = _observe(replace(sample, pitch=lively), replace(sample, pitch=flat))
+    assert [o.hit for o in seen["flat-pitch"]] == [True]
+    assert [o.hit for o in seen["no-final-fall"]] == [True]
+    seen = _observe(replace(sample, pitch=lively), replace(sample, pitch=lively))
+    assert [o.hit for o in seen["flat-pitch"] + seen["no-final-fall"]] == [False, False]
+
+
+def test_npvi() -> None:
+    assert habits.npvi([0.1, 0.1, 0.1]) == 0
+    assert habits.npvi([0.1, 0.2]) == pytest.approx(100 / 1.5)
+
+
+def _habit(tolerance: float = 0.25, kind: str = "vowel") -> Habit:
+    return Habit("h", "vowels", "H", "", kind, Selector(), "all", tolerance)
+
+
+def _seen(hits: int, misses: int, items: int) -> list[tuple[int, Observation]]:
+    out = [Observation("h", f"w{i % items}", i < hits) for i in range(hits + misses)]
+    return list(enumerate(out))
+
+
+@pytest.mark.parametrize(
+    ("hits", "misses", "items", "state"),
+    [
+        (0, 0, 1, "waiting"),
+        (2, 2, 4, "checking"),  # too little evidence
+        (8, 2, 3, "checking"),  # clear, but in too few different words
+        (8, 2, 10, "found"),
+        (1, 1, 2, "checking"),
+        (0, 12, 12, "cleared"),
+        (1, 19, 20, "cleared"),  # an outlier doesn't make a habit
+        (4, 8, 12, "checking"),  # a third of the time: not clearly above a quarter
+    ],
+)
+def test_judge(hits: int, misses: int, items: int, state: str) -> None:
+    s = habits.judge(_habit(), _seen(hits, misses, items), confidence=0.95, min_items=5)
+    assert s.state == state
+    assert (s.chances, s.hits) == (hits + misses, hits)
+    assert len(s.examples) == min(hits, items, habits.EXAMPLES)
+    assert len({e.observation.item for e in s.examples}) == len(s.examples)
+
+
+def test_recogniser_habits_need_the_recogniser() -> None:
+    h = _habit(kind="substituted")
+    s = habits.judge(h, [], confidence=0.95, min_items=5, recognised=False)
+    assert s.state == "unavailable"
+
+
+def test_session(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
+    s = practice.habits_start(seed=3)
+    assert s.plan[0].kind == "words" and not s.lines and not s.finished
+    assert all(h.state == "waiting" for h in s.standings)
+    # the fake aligner gives the sample's words whatever the text: fine for counting
+    phones = read_textgrid(SAMPLE_TEXTGRID).phones
+    fakes.mishear = {i: "s" for i, p in enumerate(phones) if p.label == "DH"}
+    s = practice.habits_line(s.id, 1, SAMPLE_WAV)
+    assert [line.index for line in s.lines] == [1] and s.lines[0].attempt
+    th = next(h for h in s.standings if h.habit.id == "th")
+    assert (th.chances, th.hits, th.state) == (1, 1, "checking")
+    assert th.examples[0].observation.detail == "[s]"
+    assert s.standings[0].habit.id == "th"  # most likely yours first
+
+    silent = tmp_path / "silent.wav"
+    with wave.open(str(silent), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\0\0" * 16000)
+    s = practice.habits_line(s.id, 2, silent)
+    assert "couldn't hear any speech" in s.lines[1].error
+    with pytest.raises(ValueError):
+        practice.habits_line(s.id, 10_000, SAMPLE_WAV)
+
+
+def test_session_without_recogniser(practice: Practice) -> None:
+    practice._recognize = None
+    s = practice.habits_start()
+    th = next(h for h in s.standings if h.habit.id == "th")
+    assert th.state == "unavailable"
+
+
+def test_session_over_the_web(practice: Practice) -> None:
+    client = TestClient(create_app(practice))
+    s = client.post("/api/habits", json={"mergers": ["cot-caught"]}).json()
+    assert s["mergers"] == ["cot-caught"] and len(s["plan"]) == 120
+    with SAMPLE_WAV.open("rb") as f:
+        r = client.post(f"/api/habits/{s['id']}/lines/0", files={"audio": ("a.wav", f)})
+    assert r.status_code == 200
+    line = r.json()["lines"][0]
+    assert line["you_audio_url"].startswith("/media/") and "observations" not in line
+    assert client.get(f"/api/habits/{s['id']}").json()["lines"] == r.json()["lines"]
+    assert client.get("/api/habits/20200101-000000-abcdef").status_code == 404
+    assert client.get("/api/habits/..%2f..").status_code == 404

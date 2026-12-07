@@ -18,6 +18,7 @@
 #             compared, not one point in the middle.
 
 stress_marks: "012"
+primary_stress: "1"  # the mark of the main stress of a word
 
 phones:
   # monophthongs

@@ -53,7 +53,9 @@ Nothing about a language is in the code. Each target accent is a folder of YAML 
 - `accent.yaml`: aligner models and reference voices;
 - `phones.yaml`: the aligner's sound labels, with IPA symbol, example word, the phone
   recogniser's symbol, and for a diphthong its offglide;
-- `repertoire.yaml`: the practice items.
+- `repertoire.yaml`: the practice items;
+- `habits.yaml`, `words.yaml`: the speech habits the habits session looks for, and the common
+  words it gives to read.
 
 ### Transcription
 
@@ -108,6 +110,30 @@ The home page has four levels, in the order an accent is usually worked on, then
    previous take's contour dashed, with the count of differing sounds before and after.
 4. **Phrases**: the same loop for one sentence at a time (an item's sentences are offered
    separately), showing duration & rhythm and intonation.
+
+**Find my habits** looks for patterns rather than single slips. You read line after line for
+up to ten minutes, alternating six random common words (`words.yaml`, the most frequent
+English words the aligner knows) and a sentence (from the repertoire's Harvard sentences and
+passages). The microphone streams; after a pause of a second, once the line has had enough
+voice, the next line comes (or tap Next). Each line is sent for the full analysis as soon as
+you move on, while you read the next; the native recordings of the coming lines are prepared
+ahead.
+
+The habits are defined per accent in `habits.yaml`, across every aspect measured elsewhere:
+sounds the phone recogniser heard differently (th, r, v, z, sh/ch, y, h, ng, dropped final
+consonants, extra vowels before "sp-" or after final consonants), vowel quality per lexical set
+and diphthongs that hardly move, final voiced consonants losing their voice, weak vowels kept
+long and no lengthening before voiced consonants, word stress, rhythm (nPVI: how much
+neighbouring vowels differ in length), pitch range, the fall at the end of statements, where
+the main pitch movement falls, and pauses between words. Each habit gets chances (a word or
+line where it could show) and hits. A beta-binomial model estimates how often it shows; it is
+**found** when that rate is above a tolerance (how often a native would differ the same way,
+25% by default) with 95% confidence, **cleared** when below, each only after five different
+words or sentences, so one odd word, said again and again, is not a habit. The session stops
+when every habit is decided, or at the time limit; found ones come with examples to play, yours
+next to the native speaker's. Habits that need the phone recogniser show as "can't check here"
+when it isn't running. Next: ranking the found habits by how much they make you sound foreign,
+and choosing lines that settle undecided habits faster.
 
 The first time, the live levels ask you to say a short list of words (accent.yaml,
 `calibration`): it measures your vowel space, so the chart fits your voice, and is kept in the
