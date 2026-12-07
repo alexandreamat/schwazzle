@@ -8,7 +8,9 @@
 #
 # tolerance: how often a native speaker would show the same difference against this
 # reference: natives differ from each other and from a synthetic voice, and measurements
-# have noise. A guess for now, to be measured on native recordings.
+# have noise. Set from a check where the other Kokoro voice read 24 lines against the
+# default one (no habit found; vowels differed in 6-33% of chances, rhythm in 25%), with a
+# margin. Better measured on recordings of real native speakers.
 
 session:
   words_per_line: 6
@@ -111,6 +113,7 @@ habits:
     name: The vowel of "ship" (KIT)
     about: Your KIT vowel lands away from the native one, often toward the vowel of "sheep".
     kind: vowel
+    tolerance: 0.35
     phones: [IH]
     stress: "12"
   - id: fleece
@@ -118,6 +121,7 @@ habits:
     name: The vowel of "sheep" (FLEECE)
     about: Your FLEECE vowel lands away from the native one.
     kind: vowel
+    tolerance: 0.35
     phones: [IY]
     stress: "12"
   - id: dress
@@ -125,6 +129,7 @@ habits:
     name: The vowel of "bed" (DRESS)
     about: Your DRESS vowel lands away from the native one.
     kind: vowel
+    tolerance: 0.35
     phones: [EH]
     stress: "12"
   - id: trap
@@ -133,6 +138,7 @@ habits:
     about: Your TRAP vowel lands away from the native one, often toward the vowel of "cut" or
       "bed".
     kind: vowel
+    tolerance: 0.35
     phones: [AE]
     stress: "12"
   - id: strut
@@ -140,6 +146,7 @@ habits:
     name: The vowel of "cup" (STRUT)
     about: Your STRUT vowel lands away from the native one, often toward the vowel of "cop".
     kind: vowel
+    tolerance: 0.35
     phones: [AH]
     stress: "12"
   - id: lot-thought
@@ -147,6 +154,7 @@ habits:
     name: The vowels of "cot" and "caught" (LOT, THOUGHT)
     about: Your LOT and THOUGHT vowels land away from the native ones.
     kind: vowel
+    tolerance: 0.45  # LOT and THOUGHT vary most between native speakers
     phones: [AA, AO]
     stress: "12"
   - id: foot-goose
@@ -155,6 +163,7 @@ habits:
     about: Your FOOT and GOOSE vowels land away from the native ones (American GOOSE is said
       further forward than in most languages).
     kind: vowel
+    tolerance: 0.35
     phones: [UH, UW]
     stress: "12"
   - id: nurse
@@ -162,6 +171,7 @@ habits:
     name: The vowel of "bird" (NURSE)
     about: Your NURSE vowel, an r-coloured vowel, lands away from the native one.
     kind: vowel
+    tolerance: 0.35
     phones: [ER]
     stress: "12"
   - id: schwa
@@ -227,6 +237,7 @@ habits:
       and short weak syllables.
     kind: rhythm
     lines: sentences
+    tolerance: 0.35
     threshold: 10  # nPVI points below the reference's
 
   # ---- intonation ----
@@ -244,7 +255,7 @@ habits:
       rises.
     kind: fall
     lines: sentences
-    threshold: 2  # semitones below the speaker's usual pitch that count as a fall
+    threshold: 1.5  # semitones below the speaker's usual pitch that count as a fall
   - id: main-emphasis
     aspect: intonation
     name: Main emphasis on another word

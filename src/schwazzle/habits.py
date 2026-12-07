@@ -76,7 +76,7 @@ DEFAULTS |= {"pauses": 0.25}
 # the reference's biggest pitch movement must be than its second for a clear nucleus, and
 # the longest gap that counts as no pause in the reference.
 MIN_VOWELS, MIN_FRAMES, MIN_RANGE, CLEAR_NUCLEUS, NO_PAUSE = 6, 5, 3.0, 1.3, 0.08
-# Share of the last word, from its end, whose pitch is the final pitch.
+# Share of the last word's voiced frames, from its end, whose pitch is the final pitch.
 FINAL_SHARE = 0.4
 # Voicing: the reference's sound must be voiced at least this much for a chance; yours
 # counts as voiceless below SILENT (the same limits as compare.py's voicing notes).
@@ -432,14 +432,19 @@ def _spread(st: np.ndarray) -> float:
 
 
 def _final(a: Analysis) -> tuple[float, tuple[float, float]] | None:
-    """Median pitch over the end of the last word, and that stretch."""
+    """Median pitch over the end of the last word's voice (its last FINAL_SHARE of voiced
+    frames: the word may end in consonants without voice), and that stretch."""
     words = _words(a)
-    if not words:
+    median = a.median_f0
+    if not words or median is None:
         return None
     s0, s1 = _span(words[max(words)])
-    t0 = s1 - FINAL_SHARE * (s1 - s0)
-    st = _semitones(a, t0, s1)
-    return (float(np.median(st)), (t0, s1)) if st.size >= MIN_FRAMES // 2 + 1 else None
+    frames = [(t, f) for t, f in a.pitch if s0 <= t < s1]
+    if len(frames) < MIN_FRAMES:
+        return None
+    end = frames[-max(MIN_FRAMES // 2 + 1, round(FINAL_SHARE * len(frames))) :]
+    st = 12 * np.log2(np.array([f for _, f in end]) / median)
+    return float(np.median(st)), (end[0][0], end[-1][0])
 
 
 def _fall(

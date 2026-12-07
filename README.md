@@ -127,8 +127,9 @@ long and no lengthening before voiced consonants, word stress, rhythm (nPVI: how
 neighbouring vowels differ in length), pitch range, the fall at the end of statements, where
 the main pitch movement falls, and pauses between words. Each habit gets chances (a word or
 line where it could show) and hits. A beta-binomial model estimates how often it shows; it is
-**found** when that rate is above a tolerance (how often a native would differ the same way,
-25% by default) with 95% confidence, **cleared** when below, each only after five different
+**found** when that rate is above a tolerance (how often a native would differ the same way:
+25% by default, 35–45% for vowels and rhythm, set from a check where Kokoro's male voice read 24
+lines against the female one and no habit was found) with 95% confidence, **cleared** when below, each only after five different
 words or sentences, so one odd word, said again and again, is not a habit. The session stops
 when every habit is decided, or at the time limit; found ones come with examples to play, yours
 next to the native speaker's. Habits that need the phone recogniser show as "can't check here"
