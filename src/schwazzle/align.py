@@ -9,6 +9,7 @@ runs in MFA's environment, with MFA's own Python, keeps the models loaded and al
 recording in a fraction of a second. If it can't be started, the command is used.
 """
 
+import functools
 import json
 import logging
 import os
@@ -263,6 +264,26 @@ def _mfa_python(command: list[str]) -> list[str] | None:
     except (OSError, IndexError):
         return None
     return shlex.split(first[2:]) if first.startswith("#!") else None
+
+
+@functools.cache
+def pronunciations(dictionary: str) -> dict[str, tuple[str, ...]]:
+    """Each word of an MFA dictionary (a downloaded one's name, or a file) with its first
+    pronunciation, as phone labels; {} if the file can't be found."""
+    path = Path(dictionary)
+    if not path.is_file():
+        root = Path(os.environ.get("MFA_ROOT_DIR") or Path.home() / "Documents" / "MFA")
+        path = root / "pretrained_models" / "dictionary" / f"{dictionary}.dict"
+    out: dict[str, tuple[str, ...]] = {}
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in text.splitlines():
+        fields = line.split("\t") if "\t" in line else line.split(maxsplit=1)
+        if len(fields) >= 2:
+            out.setdefault(fields[0].lower(), tuple(fields[-1].split()))
+    return out
 
 
 def warm_up(acoustic_model: str, dictionary: str, g2p_model: str | None) -> None:

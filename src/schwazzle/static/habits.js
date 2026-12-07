@@ -9,11 +9,15 @@ const hb = {
   rec: null, chunks: [],  // this line's recording
   voiced: 0,  // seconds of voice in this line
   pending: 0,  // lines sent, not analysed yet
+  growing: false,  // asking for more lines
   reading: false,
   timer: null,
   diagnosis: null, diagnosing: false, diagnosisError: "",  // the accent score and what moves it
 };
 const MIN_DIAGNOSIS = 3;  // lines analysed before the score is worth working out
+// The plan grows as you read, chosen for the habits still undecided: when no more than AHEAD
+// lines are left after the one being read, the server is asked for more.
+const AHEAD = 4;
 // A line counts as read with at least this much voice per word (seconds), half of it on a
 // tap that may come early.
 const VOICE_PER_WORD = 0.12;
@@ -52,7 +56,7 @@ $("hb-start").addEventListener("click", async () => {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ voice: $("voice").value, mergers: mergersSetting(), confidence: Number($("hb-confidence").value) }),
     });
-    hb.index = 0; hb.pending = 0;
+    hb.index = 0; hb.pending = 0; hb.growing = false;
     hb.diagnosis = null; hb.diagnosisError = "";
     prefetch(0, 3);
     await startLive({ onFrames: hbFrames, profile: JSON.parse(localStorage.getItem(profileKey()) || "null") });
@@ -88,7 +92,30 @@ function beginLine() {
   hb.rec.ondataavailable = (e) => chunks.push(e.data);
   hb.rec.start(250);
   prefetch(hb.index + 2, 1);
+  grow();
   tick();
+}
+
+function grow() {
+  const id = hb.session.id;
+  if (hb.growing || hb.session.plan.length - hb.index - 1 > AHEAD) return;
+  hb.growing = true;
+  api(`/api/habits/${id}/plan`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ upto: hb.index + 1 + 2 * AHEAD }),
+  }).then((s) => { if (hb.session && s.id === hb.session.id) adopt(s); })
+    .catch(() => {})  // the plan still has lines; the next line asks again
+    .finally(() => { if (hb.session && hb.session.id === id) hb.growing = false; });
+}
+
+// Takes a state from the server: the evidence if it is newer, the plan if it is longer
+// (answers can arrive out of order; a plan only ever grows).
+function adopt(s) {
+  const plan = s.plan.length >= hb.session.plan.length ? s.plan : hb.session.plan;
+  if (s.lines.length >= hb.session.lines.length) hb.session = s;
+  hb.session.plan = plan;
+  const next = plan[hb.index + 1];
+  if (hb.reading && next) $("hb-next").textContent = next.text;
 }
 
 // Moves on to the next line, and sends the one just read (if it was read: a line with
@@ -117,7 +144,7 @@ async function sendLine(index, chunks, type) {
   tick();
   try {
     const s = await api(`/api/habits/${hb.session.id}/lines/${index}`, { method: "POST", body: form });
-    if (s.id === hb.session.id && s.lines.length >= hb.session.lines.length) hb.session = s;
+    if (s.id === hb.session.id) adopt(s);
   } catch (e) {
     showError($("hb-status"), e.message);
   } finally {

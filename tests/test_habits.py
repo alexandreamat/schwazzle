@@ -15,7 +15,7 @@ from parselmouth.praat import call
 from schwazzle import habits
 from schwazzle.accent import Accent, Habit, Selector, load
 from schwazzle.align import read_textgrid
-from schwazzle.api import Practice
+from schwazzle.api import FIRST_LINES, PLAN_LINES, Practice
 from schwazzle.compare import compare
 from schwazzle.habits import Line, Observation
 from schwazzle.measure import Analysis, analyze
@@ -85,7 +85,7 @@ def test_the_same_recording_shows_no_habit(sample: Analysis) -> None:
 
 
 def test_selector_position_and_next_sound(sample: Analysis, accent: Accent) -> None:
-    where = habits._Positions(sample, accent)
+    where = habits._Positions(sample.phones, accent)
     by = {(p.word, p.phone): p for p in sample.phones}
     final_voiced = Selector(("B", "D", "G", "V", "Z"), position="final")
     assert where.selects(final_voiced, by["always", "Z"])
@@ -229,7 +229,7 @@ def test_session_without_recogniser(practice: Practice) -> None:
 def test_session_over_the_web(practice: Practice) -> None:
     client = TestClient(create_app(practice))
     s = client.post("/api/habits", json={"mergers": ["cot-caught"]}).json()
-    assert s["mergers"] == ["cot-caught"] and len(s["plan"]) == 120
+    assert s["mergers"] == ["cot-caught"] and len(s["plan"]) == FIRST_LINES
     with SAMPLE_WAV.open("rb") as f:
         r = client.post(f"/api/habits/{s['id']}/lines/0", files={"audio": ("a.wav", f)})
     assert r.status_code == 200
@@ -297,3 +297,63 @@ def test_diagnosis(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
     r = client.post(f"/api/habits/{s.id}/diagnosis").json()
     assert r["effects"][0]["habit"]["id"] in by
     assert any(e["fixed_url"] for e in r["effects"])
+
+
+PRONOUNCE = {
+    "the": ("DH", "AH0"),
+    "weather": ("W", "EH1", "DH", "ER0"),
+    "is": ("IH1", "Z"),
+    "nice": ("N", "AY1", "S"),
+    "think": ("TH", "IH1", "NG", "K"),
+    "cup": ("K", "AH1", "P"),
+    "dog": ("D", "AO1", "G"),
+}
+
+
+def test_expected_chances(accent: Accent) -> None:
+    by = {h.id: h for h in accent.habits}
+    line = Line("sentence", "The weather is nice.")
+    sounds = habits._pronounce(line.text, PRONOUNCE)
+    chances = {i: habits.expected_chances(by[i], line, sounds, accent) for i in by}
+    assert chances["th"] == 2
+    assert chances["word-stress"] == 1  # weather
+    assert chances["pauses"] == 3
+    assert chances["no-final-fall"] == 1
+    assert chances["even-rhythm"] == 0  # too few vowels
+    words = Line("words", "the, weather, is, nice")
+    assert habits.expected_chances(by["pauses"], words, sounds, accent) == 0  # sentences only
+
+
+def test_lines_chosen_for_undecided_habits(accent: Accent) -> None:
+    """With only th undecided, word lines are full of th; with nothing to learn, random."""
+    standings = [habits.judge(h, [], confidence=0.95, min_items=5) for h in accent.habits]
+    only_th = [s if s.habit.id == "th" else replace(s, state="cleared") for s in standings]
+    words = tuple(PRONOUNCE)
+    assert accent.session is not None
+    session = replace(accent.session, words_per_line=2)
+    small = replace(accent, words=words, session=session)
+    for seed in range(5):
+        line = habits.extend(small, [], random.Random(seed), 1, only_th, PRONOUNCE)[0]
+        assert set(line.text.split(", ")) <= {"the", "weather", "think"}
+    decided = [replace(s, state="cleared") for s in standings]
+    seen: set[str] = set()
+    for seed in range(20):
+        line = habits.extend(small, [], random.Random(seed), 1, decided, PRONOUNCE)[0]
+        seen |= set(line.text.split(", "))
+    assert seen == set(words)
+
+
+def test_plan_grows(practice: Practice) -> None:
+    s = practice.habits_start(seed=2)
+    first = s.plan
+    s = practice.habits_more(s.id, 10)
+    assert s.plan[: len(first)] == first and len(s.plan) == 10
+    assert [x.kind for x in s.plan] == ["words", "sentence"] * 5
+    assert len(practice.habits_more(s.id, 4).plan) == 10  # never shrinks
+    assert len(practice.habits_more(s.id, 10_000).plan) == PLAN_LINES
+    texts = [x.text for x in practice.habits_status(s.id).plan if x.kind == "sentence"]
+    assert len(set(texts)) == len(texts)  # no sentence twice while others are left
+    client = TestClient(create_app(practice))
+    s2 = client.post("/api/habits", json={}).json()
+    r = client.post(f"/api/habits/{s2['id']}/plan", json={"upto": 8})
+    assert r.status_code == 200 and len(r.json()["plan"]) == 8

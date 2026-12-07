@@ -112,12 +112,15 @@ The home page has four levels, in the order an accent is usually worked on, then
    separately), showing duration & rhythm and intonation.
 
 **Find my habits** looks for patterns rather than single slips. You read line after line for
-up to ten minutes, alternating six random common words (`words.yaml`, the most frequent
-English words the aligner knows) and a sentence (from `sentences.yaml`, everyday sentences
-written for schwazzle, and the repertoire's Harvard sentences and passages). The microphone streams; after a pause of a second, once the line has had enough
-voice, the next line comes (or tap Next). Each line is sent for the full analysis as soon as
-you move on, while you read the next; the native recordings of the coming lines are prepared
-ahead.
+up to ten minutes, alternating six common words (`words.yaml`, the most frequent English
+words the aligner knows) and a sentence (from `sentences.yaml`, everyday sentences written for
+schwazzle, and the repertoire's Harvard sentences and passages). The lines are chosen as you
+go: from the dictionary's pronunciations, each candidate line is worth the chances it would
+give the habits still undecided, most for those with the fewest chances so far, per syllable
+(so per second of reading); the best of a random draw is read next. The microphone streams;
+after a pause of a second, once the line has had enough voice, the next line comes (or tap
+Next). Each line is sent for the full analysis as soon as you move on, while you read the
+next; the native recordings of the coming lines are prepared ahead.
 
 The habits are defined per accent in `habits.yaml`, across every aspect measured elsewhere:
 sounds the phone recogniser heard differently (th, r, v, z, sh/ch, y, h, ng, dropped final

@@ -51,6 +51,10 @@ class ReferenceRequest(BaseModel):
     voice: str | None = None
 
 
+class MoreLines(BaseModel):
+    upto: int  # the plan's length wanted
+
+
 class HabitsRequest(BaseModel):
     voice: str | None = None
     mergers: list[str] = []
@@ -155,6 +159,14 @@ def create_app(practice: Practice) -> FastAPI:
     def habits_status(session_id: str) -> dict[str, Any]:
         try:
             return session_dict(_guard(lambda: practice.habits_status(session_id)))
+        except UnknownSession:
+            raise HTTPException(404, gone) from None
+
+    @app.post("/api/habits/{session_id}/plan")
+    def habits_more(session_id: str, req: MoreLines) -> dict[str, Any]:
+        """More lines for the session, chosen for the habits still undecided."""
+        try:
+            return session_dict(_guard(lambda: practice.habits_more(session_id, req.upto)))
         except UnknownSession:
             raise HTTPException(404, gone) from None
 

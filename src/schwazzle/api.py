@@ -42,6 +42,7 @@ from schwazzle.align import (
     align_mfa,
     read_textgrid,
 )
+from schwazzle.align import pronunciations as dictionary_pronunciations
 from schwazzle.compare import Comparison, compare
 from schwazzle.measure import Analysis, analyze, speech_time
 from schwazzle.recognize import Recognition
@@ -345,7 +346,9 @@ DIAGNOSIS_LINES, EFFECT_LINES, MIN_DIAGNOSIS = 20, 3, 3
 TOP_ACCENTS = 4
 
 _ORDER = {"found": 0, "occasional": 1, "checking": 2, "waiting": 3, "cleared": 4, "unavailable": 5}
-PLAN_LINES = 120  # more than anyone reads in a session
+# A habits session's plan starts with FIRST_LINES and grows as you read (habits_more), up
+# to PLAN_LINES, more than anyone reads in one.
+FIRST_LINES, PLAN_LINES = 6, 120
 
 
 class Practice:
@@ -359,8 +362,12 @@ class Practice:
         recognize: Recognize | None = _recognize,
         probability: score.Probability | None = None,
         accents: score.Distribution | None = None,
+        pronunciations: habits.Pronunciations | None = None,
     ) -> None:
+        """`pronunciations`: of the habits session's words, to choose lines; by default
+        from the aligner's dictionary."""
         self.data_dir = data_dir.resolve()
+        self._pronunciations = pronunciations
         self.accent = accent
         self._synthesize = synthesize
         self._align = align
@@ -578,25 +585,47 @@ class Practice:
         seed: int | None = None,
         confidence: float | None = None,
     ) -> HabitsSession:
-        """A new habits session: the lines to read (habits.plan), and every habit waiting
-        for its first chance. `confidence`: how sure to be before deciding a habit
-        (default: the accent's)."""
+        """A new habits session: its first lines to read, and every habit waiting for its
+        first chance. `confidence`: how sure to be before deciding a habit (default: the
+        accent's)."""
         _, voice = self._check("x", voice)
         if confidence is not None and not 0.5 <= confidence < 1:
             raise ValueError("confidence must be between 0.5 and 1")
         mergers = tuple(m.id for m in self.accent.with_mergers(mergers).merged)
-        lines = habits.plan(self.accent, random.Random(seed), PLAN_LINES)
         session_id = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
         folder = self.data_dir / "habits" / session_id
         folder.mkdir(parents=True)
         saved = {
             "voice": voice,
             "mergers": list(mergers),
-            "plan": [line.to_dict() for line in lines],
+            "plan": [],
             "started": time.time(),
             "confidence": confidence,
+            "seed": session_id if seed is None else seed,
         }
         (folder / "session.json").write_text(json.dumps(saved), encoding="utf-8")
+        return self.habits_more(session_id, FIRST_LINES)
+
+    def habits_more(self, session_id: str, upto: int) -> HabitsSession:
+        """Make the plan of a habits session at least `upto` lines long (at most
+        PLAN_LINES): the new lines give chances to the habits the evidence so far leaves
+        undecided (habits.extend). Lines already planned never change."""
+        folder = self._session_folder(session_id)
+        with self._lock(f"habits-{session_id}"):
+            status = self.habits_status(session_id)
+            n = min(upto, PLAN_LINES) - len(status.plan)
+            if n > 0:
+                saved = json.loads((folder / "session.json").read_text(encoding="utf-8"))
+                rng = random.Random(f"{saved['seed']}-{len(status.plan)}")
+                if self._pronunciations is None:
+                    self._pronunciations = dictionary_pronunciations(self.accent.aligner.dictionary)
+                more = habits.extend(
+                    self.accent, status.plan, rng, n, status.standings, self._pronunciations
+                )
+                saved["plan"] += [line.to_dict() for line in more]
+                part = folder / "session.part"
+                part.write_text(json.dumps(saved), encoding="utf-8")
+                part.replace(folder / "session.json")
         return self.habits_status(session_id)
 
     def habits_line(self, session_id: str, index: int, upload: Path) -> HabitsSession:
