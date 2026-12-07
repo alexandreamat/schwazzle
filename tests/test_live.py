@@ -42,6 +42,49 @@ def test_silence_has_no_pitch() -> None:
     assert frames and all(f.f0 is None and f.z is None for f in frames)
 
 
+def sample_profile() -> live.Profile:
+    return live.Profile.of(analyze(SAMPLE_WAV, read_textgrid(SAMPLE_TEXTGRID)))
+
+
+@pytest.mark.parametrize("hz", [1500.0, 300.0, 126.0])
+def test_a_pure_tone_is_not_a_voice(hz: float) -> None:
+    rate = 16000
+    t = np.arange(rate) / rate
+    frames = stream(live.Tracker(rate, sample_profile()), 0.3 * np.sin(2 * np.pi * hz * t), rate)
+    assert frames and not any(f.f0 is not None for f in frames)
+
+
+def test_noise_is_not_a_voice() -> None:
+    rate = 16000
+    x = np.random.default_rng(1).normal(0, 0.2, rate)
+    frames = stream(live.Tracker(rate, sample_profile()), x, rate)
+    assert frames and not any(f.f0 is not None for f in frames)
+
+
+def frame(t: float, level: float, z: tuple[float, float] | None) -> live.Frame:
+    return live.Frame(t, level, 120.0 if z else None, 0.0 if z else None, z)
+
+
+def test_nucleus_leaves_out_a_quieter_consonant() -> None:
+    # an r (quieter, elsewhere on the chart), then a steady vowel at (1, 1), then silence
+    r = [frame(0.02 * i, -12.0, (-1.0, -1.0)) for i in range(5)]
+    v = [frame(0.1 + 0.02 * i, -1.0, (1.0, 1.0)) for i in range(10)]
+    got = live.nucleus([*r, *v, frame(0.3, -40.0, None)])
+    assert got is not None and got.start >= 0.1
+    assert all(p == (1.0, 1.0) for p in got.points)
+
+
+def test_the_tracker_reports_vowels() -> None:
+    sound = parselmouth.Sound(str(SAMPLE_WAV))
+    x, rate = sound.values[0], sound.sampling_frequency
+    tracker, vowels = live.Tracker(rate, sample_profile()), []
+    for i in range(0, x.size, int(0.05 * rate)):
+        tracker.feed(x[i : i + int(0.05 * rate)])
+        vowels += tracker.vowels()
+    assert len(vowels) >= 3
+    assert all(v.end > v.start and len(v.points) >= 3 for v in vowels)
+
+
 def test_profile_round_trip_and_check() -> None:
     p = live.Profile((500.0, 1500.0), (150.0, 400.0), 120.0, 5000.0)
     assert live.Profile.from_dict(p.to_dict()) == p
