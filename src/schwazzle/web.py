@@ -148,7 +148,9 @@ def create_app(practice: Practice) -> FastAPI:
                 tmp, f"upload{(Path(audio.filename or '').suffix.lower() or '.webm')[:6]}"
             )
             upload.write_bytes(_read_upload(audio))
-            return _guard(lambda: practice.calibrate(upload, voice)).to_dict()
+            data = _guard(lambda: practice.calibrate(upload, voice)).to_dict()
+        data["audio_url"] = media_url(data.pop("audio"))
+        return data
 
     @app.websocket("/api/live")
     async def live_stream(ws: WebSocket) -> None:

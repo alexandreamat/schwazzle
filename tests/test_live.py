@@ -74,6 +74,19 @@ def test_live_setup(practice: Practice) -> None:
     assert setup.tolerance > 0
 
 
+def test_calibrate_shows_your_vowels(practice: Practice) -> None:
+    client = TestClient(create_app(practice))
+    with SAMPLE_WAV.open("rb") as f:
+        r = client.post("/api/live/calibrate", files={"audio": ("rec.wav", f, "audio/wav")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    live.Profile.from_dict(body["profile"])
+    ipas = [v["ipa"] for v in body["vowels"]]
+    assert ipas and len(ipas) == len(set(ipas))  # each vowel once
+    assert all(len(v["points"]) >= 1 for v in body["vowels"])
+    assert client.get(body["audio_url"]).status_code == 200
+
+
 @pytest.mark.slow
 def test_real_accent_classifier() -> None:
     """The real classifier gives a probability, and hears the ARCTIC speaker (a native

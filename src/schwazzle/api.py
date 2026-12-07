@@ -115,6 +115,23 @@ class Attempt:
 
 
 @dataclass(frozen=True)
+class Calibration:
+    """Your voice measured from the calibration words: its vowel space, for the live chart,
+    and where each of those vowels landed, to show on it."""
+
+    profile: live.Profile
+    vowels: tuple[live.Target, ...]  # in your own z-scores, comparable with the targets
+    audio: str  # your recording
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "profile": self.profile.to_dict(),
+            "vowels": [v.to_dict() for v in self.vowels],
+            "audio": self.audio,
+        }
+
+
+@dataclass(frozen=True)
 class LiveSetup:
     """What the live vowel chart needs for one reference voice."""
 
@@ -268,12 +285,14 @@ class Practice:
             )
         return self._live[voice]
 
-    def calibrate(self, upload: Path, voice: str | None = None) -> live.Profile:
+    def calibrate(self, upload: Path, voice: str | None = None) -> Calibration:
         """Your vowel space and voice, from a recording of the calibration words."""
         if not self.accent.calibration:
             raise ValueError("live practice isn't set up for this accent")
         attempt = self.attempt(self.accent.calibration, upload, voice)
-        return live.Profile.of(attempt.you.analysis)
+        analysis = attempt.you.analysis
+        profile = live.Profile.of(analysis)
+        return Calibration(profile, live.vowels(analysis, self.accent, profile), attempt.you.audio)
 
     def accent_score(self, attempt_id: str) -> score.AccentScore:
         """How much the accent classifier hears the target accent in an attempt, in the

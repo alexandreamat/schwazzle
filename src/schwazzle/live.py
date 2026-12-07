@@ -18,7 +18,7 @@ import numpy as np
 import parselmouth
 
 from schwazzle.accent import Accent
-from schwazzle.measure import Analysis, default_formant_ceiling
+from schwazzle.measure import Analysis, Phone, default_formant_ceiling
 
 STEP = 0.02  # s between frames
 CONTEXT = 0.1  # s of earlier sound analysed with each new chunk (pitch needs a few periods)
@@ -221,21 +221,35 @@ def targets(analysis: Analysis, accent: Accent, profile: Profile) -> tuple[Targe
                 continue
             if p.formants is None:
                 continue
-            diphthong = info.diphthong
-            track = p.track if diphthong and p.track else (p.formants[:2],)
-            word = [q for q in analysis.phones if q.word_index == p.word_index]
-            out.append(
-                Target(
-                    info.ipa,
-                    info.example,
-                    diphthong,
-                    tuple(profile.z(f1, f2) for f1, f2 in track),
-                    word[0].start,
-                    word[-1].end,
-                )
-            )
+            out.append(_target(analysis, accent, profile, p))
             break
     return tuple(out)
+
+
+def vowels(analysis: Analysis, accent: Accent, profile: Profile) -> tuple[Target, ...]:
+    """The first of each vowel in `analysis` (e.g. your calibration recording), in the
+    speaker's own z-scores; `example` is the word it was said in."""
+    out: dict[str, Target] = {}
+    for p in analysis.phones:
+        info = accent.phone(p.phone)
+        if info.vowel and p.formants is not None and info.ipa not in out:
+            out[info.ipa] = _target(analysis, accent, profile, p)
+    return tuple(out.values())
+
+
+def _target(analysis: Analysis, accent: Accent, profile: Profile, p: Phone) -> Target:
+    info = accent.phone(p.phone)
+    assert p.formants is not None
+    track = p.track if info.diphthong and p.track else (p.formants[:2],)
+    word = [q for q in analysis.phones if q.word_index == p.word_index]
+    return Target(
+        info.ipa,
+        p.word.lower(),
+        info.diphthong,
+        tuple(profile.z(f1, f2) for f1, f2 in track),
+        word[0].start,
+        word[-1].end,
+    )
 
 
 def examples_text(accent: Accent) -> str:
