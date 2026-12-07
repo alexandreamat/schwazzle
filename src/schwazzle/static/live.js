@@ -49,6 +49,7 @@ function initLive() {
 function redrawLive() {
   if (!$("gym").hidden && gym.setup) drawGym();
   if (!$("drill").hidden && drill.result) renderDrill();
+  if (!$("drill").hidden) drawWordVowels();
 }
 
 function voiceChanged() {
@@ -566,8 +567,9 @@ async function drillText(text, force = false) {
   if (text === drill.text && !force) return;
   drill.text = text;
   drill.ref = drill.result = drill.prev = null;
+  drill.refPath = drill.yourPath = drill.prevPath = null;
   $("drill-say").textContent = text;
-  $("drill-panel").innerHTML = $("drill-live").innerHTML = $("drill-score").innerHTML = $("drill-history").innerHTML = "";
+  $("drill-panel").innerHTML = $("drill-live").innerHTML = $("drill-vowels").innerHTML = $("drill-score").innerHTML = $("drill-history").innerHTML = "";
   $("drill-progress").hidden = $("drill-more").hidden = true;
   if (!text) return;
   setStatus($("drill-status"), "Preparing the native recording…");
@@ -577,7 +579,8 @@ async function drillText(text, force = false) {
     await decode(r.reference.audio_url);
     drill.ref = r.reference;
     setStatus($("drill-status"), "");
-  } catch (e) { showError($("drill-status"), e.message); }
+  } catch (e) { return showError($("drill-status"), e.message); }
+  loadWordVowels(text);
 }
 
 $("drill-hear").addEventListener("click", () => {
@@ -599,7 +602,7 @@ $("drill-rec").addEventListener("click", async () => {
   if (!drill.text) return showError($("drill-status"), "Choose or type something to practise first.");
   drill.frames = [];
   try {
-    await startLive({ record: true, profile: JSON.parse(localStorage.getItem(profileKey()) || "null"), onFrames: (fs, error) => { if (fs) { drill.frames.push(...fs); requestAnimationFrame(drawLivePitch); } else showError($("drill-status"), error); } });
+    await startLive({ record: true, profile: JSON.parse(localStorage.getItem(profileKey()) || "null"), onFrames: (fs, error) => { if (fs) { drill.frames.push(...fs); requestAnimationFrame(drawLivePitch); requestAnimationFrame(drawWordVowels); } else showError($("drill-status"), error); } });
     setStatus($("drill-status"), "");
     btn.textContent = "■ Stop"; btn.classList.add("recording");
     drawLivePitch();
@@ -645,9 +648,109 @@ async function drillSubmit(take) {
     $("drill-live").innerHTML = "";
     setStatus($("drill-status"), "");
     renderDrill();
+    loadYourPath(r);
     // the score takes a few more seconds and shows its own progress: the button needn't wait
     scoreCard($("drill-score"), r, drill.prev).then(() => historyChart($("drill-history"), { text: r.text }));  // score.js
   } catch (e) { showError($("drill-status"), e.message); }
+}
+
+// ---------- the word on the vowel chart: the native speaker's path and yours ----------
+
+// Words only. The path of each speaker through the vowel chart while saying the word (from
+// the server, measured as the live vowels are, in each speaker's own vowel space): thin where
+// it passes through consonants and glides, bold on each vowel. While recording, your path
+// draws live; after a take, from your recording, with the previous take dashed.
+const refPaths = {};
+function loadWordVowels(text) {
+  if (drill.kind !== "words") return drawWordVowels();
+  const key = $("voice").value + "\n" + text;
+  refPaths[key] ||= api(`/api/path?text=${encodeURIComponent(text)}&voice=${encodeURIComponent($("voice").value)}`)
+    .catch((e) => { delete refPaths[key]; throw e; });
+  Promise.all([refPaths[key], getSetup().catch(() => null)]).then(([path, setup]) => {
+    if (drill.text !== text) return;
+    drill.refPath = path;
+    gym.setup ||= setup;  // the native speaker's vowels, as landmarks
+    drawWordVowels();
+  }).catch(() => {});
+}
+
+async function loadYourPath(r) {
+  const profile = JSON.parse(localStorage.getItem(profileKey()) || "null");
+  if (drill.kind !== "words" || !profile) return drawWordVowels();
+  try {
+    const path = await api(`/api/attempts/${encodeURIComponent(r.id)}/path`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile }),
+    });
+    if (drill.result !== r) return;
+    drill.prevPath = drill.prev && drill.prev.text === r.text ? drill.yourPath : null;
+    drill.yourPath = path;
+    drawWordVowels();
+  } catch { /* the rest of the take is shown all the same */ }
+}
+
+function drawWordVowels() {
+  const box = $("drill-vowels");
+  if (drill.kind !== "words" || !drill.refPath) { box.innerHTML = ""; return; }
+  palette();
+  const W = Math.min(width(box), 620), H = Math.round(W * 0.75), padL = 34, padB = 30, padT = 10, padR = 10, L = 2.6;
+  const c = (z) => Math.max(-L, Math.min(L, z));
+  const X = (z) => padL + (L - c(z)) / (2 * L) * (W - padL - padR);
+  const Y = (z) => padT + (c(z) + L) / (2 * L) * (H - padT - padB);
+  const xy = (z) => `${X(z[1]).toFixed(1)},${Y(z[0]).toFixed(1)}`;
+  const marker = (id, col) => `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${col}"/></marker>`;
+  let s = `<defs>${marker("wv-ref", C.ref)}${marker("wv-you", C.you)}</defs>
+    <rect x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}" fill="${C.bg}" stroke="${C.line}"/>
+    <text x="${(padL + W - padR) / 2}" y="${H - 8}" text-anchor="middle" class="muted-t">F2 — front ← → back</text>
+    <text x="12" y="${(padT + H - padB) / 2}" text-anchor="middle" class="muted-t" transform="rotate(-90 12 ${(padT + H - padB) / 2})">F1 — close ↑ ↓ open</text>`;
+  for (const t of gym.setup?.targets || []) {  // landmarks: the native speaker's plain vowels
+    if (t.diphthong) continue;
+    s += `<text x="${X(t.points[0][1])}" y="${Y(t.points[0][0]) + 5}" text-anchor="middle" class="ipa-t muted-t" style="font-size:14px;opacity:.4">${esc(t.ipa)}</text>`;
+  }
+  // a path: thin through every frame (broken at pauses), bold on each vowel, with its symbol
+  const draw = (path, who, { dashed = false, url = null } = {}) => {
+    const col = who === "ref" ? C.ref : C.you;
+    let out = "", run = [], last = -1;
+    const flush = () => { if (run.length > 1) out += `<polyline points="${run.join(" ")}" fill="none" stroke="${col}" stroke-width="1.5" opacity="${dashed ? 0.25 : 0.35}" stroke-linejoin="round"${dashed ? ' stroke-dasharray="3 3"' : ""}/>`; run = []; };
+    for (const [t, f1, f2] of path.frames) { if (t - last > 0.05) flush(); run.push(xy([f1, f2])); last = t; }
+    flush();
+    let prevEnd = null;
+    for (const v of path.vowels) {
+      if (!v.points.length) continue;
+      const pts = v.points.map(xy), [x0, y0] = pts[0].split(",");
+      // from the vowel before to this one: the order through the word
+      if (prevEnd) out += `<line x1="${prevEnd[0]}" y1="${prevEnd[1]}" x2="${x0}" y2="${y0}" stroke="${col}" stroke-width="1.5" stroke-dasharray="2 5" opacity="${dashed ? 0.3 : 0.6}"/>`;
+      prevEnd = pts.at(-1).split(",");
+      const play = url ? ` class="hit" data-url="${esc(url)}" data-a="${v.start}" data-b="${v.end}" data-who="${who}" style="cursor:pointer"` : "";
+      out += `<g${play}><title>${who === "ref" ? "Native speaker" : dashed ? "Your previous take" : "You"}: /${esc(v.ipa)}/ in “${esc(v.word)}”${url ? " (tap to hear it)" : ""}</title>
+        ${pts.length > 1 ? `<polyline points="${pts.join(" ")}" fill="none" stroke="${col}" stroke-width="${dashed ? 2.5 : 4}" stroke-linecap="round" stroke-linejoin="round"${dashed ? ' stroke-dasharray="5 4" opacity=".6"' : ""} marker-end="url(#wv-${who})"/>` : ""}
+        <circle cx="${x0}" cy="${y0}" r="${dashed ? 3 : 5}" fill="${col}"${dashed ? ' opacity=".6"' : ""}/>
+        ${dashed ? "" : `<text x="${+x0 + (who === "ref" ? 8 : -8)}" y="${+y0 - 8}" text-anchor="${who === "ref" ? "start" : "end"}" class="ipa-t" style="font-size:16px;font-weight:700;fill:${col}">${esc(v.ipa)}</text>`}
+        <polyline points="${pts.join(" ")}" fill="none" stroke="transparent" stroke-width="16"/></g>`;
+    }
+    return out;
+  };
+  s += draw(drill.refPath, "ref", { url: drill.ref?.audio_url });
+  if (drill.prevPath) s += draw(drill.prevPath, "you", { dashed: true });
+  const recording = live && drill.frames.length;
+  if (recording) {  // your path as you speak: every frame with a vowel position
+    const pts = drill.frames.filter((f) => f.z);
+    let run = [], last = -1;
+    const flush = () => { if (run.length > 1) s += `<polyline points="${run.join(" ")}" fill="none" stroke="${C.you}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`; run = []; };
+    for (const f of pts) { if (f.t - last > 0.05) flush(); run.push(xy(f.z)); last = f.t; }
+    flush();
+    if (pts.length) s += `<circle cx="${X(pts.at(-1).z[1])}" cy="${Y(pts.at(-1).z[0])}" r="7" fill="${C.you}" stroke="${C.bg}" stroke-width="2"/>`;
+  } else if (drill.yourPath) s += draw(drill.yourPath, "you", { url: drill.result?.you.audio_url });
+  const calibrated = !!localStorage.getItem(profileKey());
+  box.innerHTML = `<div class="card"><h3 style="margin-bottom:2px">The word on the vowel chart</h3>
+    <p class="muted small" style="margin:0 0 6px">The way through the vowel chart while saying “${esc(drill.text)}”: bold on each vowel with an arrow where it ends, thin through the voiced consonants and glides, dotted from one vowel to the next. ${calibrated ? "Tap a vowel to hear it." : `To see your own path too, calibrate once on the <a href="#/vowels">Vowels</a> level.`}</p>
+    <div class="legend"><span><i style="background:${C.ref}"></i>native speaker</span>${calibrated ? `<span><i style="background:${C.you}"></i>${recording ? "you, live" : "you"}</span>` : ""}${drill.prevPath ? `<span><i style="background:${C.you};opacity:.5"></i>your previous take (dashed)</span>` : ""}<span class="muted">grey: the native speaker's vowels, for orientation</span></div>
+    <svg viewBox="0 0 ${W} ${H}" height="${H}" style="max-width:${W}px">${s}</svg></div>`;
+  for (const g of box.querySelectorAll("[data-url]")) {
+    g.addEventListener("click", async () => {
+      await decode(g.dataset.url);
+      playSpan(g.dataset.url, +g.dataset.a - 0.03, +g.dataset.b + 0.03, g, g.dataset.who);
+    });
+  }
 }
 
 // The graphs that matter at this level, drawn by the same code as the full check's tabs.

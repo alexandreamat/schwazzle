@@ -165,6 +165,8 @@ class Tracker:
         self._vowels: list[Vowel] = []  # ended stretches' vowels, not yet taken
         self._listen = listen
         self._expected: Expected | None = None
+        # every frame with a vowel position, with its own (unsmoothed) one: for `vowel_path`
+        self.trace: list[tuple[Frame, tuple[float, float]]] = []
 
     def feed(self, samples: np.ndarray) -> list[Frame]:
         x = np.asarray(samples, dtype=np.float64).ravel()
@@ -228,6 +230,8 @@ class Tracker:
             frame = Frame(t, float(level), f0v, self._semitones(f0v), z)
             out.append(frame)
             self._follow(frame, raw)
+            if z is not None:
+                self.trace.append((frame, raw or z))
         return out
 
     def _follow(self, frame: Frame, raw: tuple[float, float] | None) -> None:
@@ -454,7 +458,7 @@ def targets(
     the example words, `examples_text`), in the reference's z-scores. With the recording
     (`wav`), measured as a live try is (`measured`), so that you and the reference are
     measured the same way."""
-    x, rate = _samples(wav)
+    x, rate = samples(wav)
     out = []
     for info in dict.fromkeys(p for p in accent.phones.values() if p.vowel):
         for p in analysis.phones:
@@ -473,7 +477,7 @@ def vowels(
     """The first of each vowel in `analysis` (e.g. your calibration recording), in the
     speaker's own z-scores; `example` is the word it was said in. With the recording, measured
     as a live try is."""
-    x, rate = _samples(wav)
+    x, rate = samples(wav)
     out: dict[str, Target] = {}
     for p in analysis.phones:
         info = accent.phone(p.phone)
@@ -520,7 +524,7 @@ def measured(
     return ((float(m[0]), float(m[1])),)
 
 
-def _samples(wav: Path | None) -> tuple[np.ndarray, float]:
+def samples(wav: Path | None) -> tuple[np.ndarray, float]:
     if wav is None:
         return np.zeros(0), 0.0
     sound = parselmouth.Sound(str(wav))
@@ -577,6 +581,72 @@ def expectations(analysis: Analysis, accent: Accent) -> dict[str, Expected]:
         index = next((i for i, q in enumerate(in_word) if accent.phone(q.phone).ipa == info.ipa), 0)
         out[info.ipa] = Expected(symbols(info.ipa, info.recognised), index, vowels)
     return out
+
+
+@dataclass(frozen=True)
+class PathVowel:
+    ipa: str
+    word: str
+    start: float  # s, as aligned
+    end: float
+    points: tuple[tuple[float, float], ...]  # F1, F2 z-scores of its frames
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ipa": self.ipa,
+            "word": self.word,
+            "start": round(self.start, 3),
+            "end": round(self.end, 3),
+            "points": [[round(a, 2), round(b, 2)] for a, b in self.points],
+        }
+
+
+@dataclass(frozen=True)
+class VowelPath:
+    """A recording's way through the vowel chart: every frame with a vowel position (smoothed
+    around it, as a try's vowel is), and which stretches of it are the aligned vowels. The
+    consonants and glides between vowels show as the way from one to the next."""
+
+    frames: tuple[tuple[float, float, float], ...]  # t (s), F1 z, F2 z
+    vowels: tuple[PathVowel, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "frames": [[round(t, 3), round(a, 2), round(b, 2)] for t, a, b in self.frames],
+            "vowels": [v.to_dict() for v in self.vowels],
+        }
+
+
+def vowel_path(
+    x: np.ndarray,
+    rate: float,
+    profile: Profile,
+    vowels: Sequence[tuple[str, str, float, float]],
+) -> VowelPath:
+    """The path of recording `x` through the vowel chart, measured as live (with `profile`),
+    with `vowels` (symbol, word, start, end in s, from the alignment) marked on it."""
+    tracker, n = Tracker(rate, profile), int(0.05 * rate)
+    for i in range(0, x.size, n):
+        tracker.feed(x[i : i + n])
+    tracker.feed(np.zeros(int(0.3 * rate)))
+    runs: list[list[tuple[Frame, tuple[float, float]]]] = []
+    for f, raw in tracker.trace:
+        if not runs or f.t - runs[-1][-1][0].t > 1.5 * STEP:
+            runs.append([])
+        runs[-1].append((f, raw))
+    frames = [f for run in runs for f in _centred(run)]
+    marked = []
+    for ipa, word, start, end in vowels:
+        inside = [f for f in frames if start <= f.t <= end]
+        if not inside and frames:  # a short vowel: the frame nearest its middle, if close
+            mid = (start + end) / 2
+            nearest = min(frames, key=lambda f: abs(f.t - mid))
+            inside = [nearest] if abs(nearest.t - mid) <= 2 * STEP else []
+        if inside:
+            points = tuple(f.z for f in inside if f.z is not None)
+            marked.append(PathVowel(ipa, word, start, end, points))
+    out = tuple((f.t, f.z[0], f.z[1]) for f in frames if f.z is not None)
+    return VowelPath(out, tuple(marked))
 
 
 def examples_text(accent: Accent) -> str:

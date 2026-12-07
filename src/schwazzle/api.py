@@ -258,6 +258,7 @@ class Practice:
         self._probability = probability
         self._locks: dict[str, threading.Lock] = {}
         self._live: dict[str, LiveSetup] = {}
+        self._paths: dict[str, live.VowelPath] = {}  # voice + text -> the reference's
         self._locks_lock = threading.Lock()
 
     def reference(self, text: str, voice: str | None = None) -> Recording:
@@ -372,6 +373,40 @@ class Practice:
                 self._recognize is not None,
             )
         return self._live[voice]
+
+    def reference_path(self, text: str, voice: str | None = None) -> live.VowelPath:
+        """The reference's path through the vowel chart saying `text` (see live.vowel_path),
+        in the reference's vowel space (its calibration words)."""
+        text, voice = self._check(text, voice)
+        key = voice + "\n" + text
+        if key not in self._paths:
+            rec = self.reference(text, voice)
+            rows = [(p.phone, p.word, p.start, p.end) for p in rec.analysis.phones]
+            profile = self.live_setup(voice).reference
+            self._paths[key] = self._path(self.file(rec.audio), rows, profile)
+        return self._paths[key]
+
+    def attempt_path(self, attempt_id: str, profile: live.Profile) -> live.VowelPath:
+        """Your path through the vowel chart in an attempt, in your vowel space (`profile`,
+        from your calibration)."""
+        folder = self._attempt_folder(attempt_id)
+        saved = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+        rows = [
+            (str(r["phone"]), str(r["word"]), float(r["start"]), float(r["end"]))
+            for r in saved["you"]["analysis"]["phones"]
+        ]
+        return self._path(folder / "you.wav", rows, profile)
+
+    def _path(
+        self, wav: Path, rows: list[tuple[str, str, float, float]], profile: live.Profile
+    ) -> live.VowelPath:
+        vowels = [
+            (self.accent.phone(label).ipa, word, start, end)
+            for label, word, start, end in rows
+            if self.accent.phone(label).vowel
+        ]
+        x, rate = live.samples(wav)
+        return live.vowel_path(x, rate, profile, vowels)
 
     def listen(self, x: Any, rate: float) -> list[tuple[str, float, float]]:
         """Words mode: the sounds the phone recogniser hears in samples `x` (symbol, start,

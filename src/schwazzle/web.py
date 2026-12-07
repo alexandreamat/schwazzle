@@ -60,6 +60,10 @@ class CorrectedRequest(BaseModel):
     fixes: list[str] = []
 
 
+class PathRequest(BaseModel):
+    profile: dict[str, Any]  # your voice profile, from calibration
+
+
 class SpectrumRequest(BaseModel):
     who: str
     start: float
@@ -126,6 +130,22 @@ def create_app(practice: Practice) -> FastAPI:
         except UnknownAttempt:
             raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
         return s.to_dict()
+
+    @app.get("/api/path")
+    def reference_path(text: str, voice: str | None = None) -> dict[str, Any]:
+        """The reference's path through the vowel chart saying `text`."""
+        return _guard(lambda: practice.reference_path(text, voice)).to_dict()
+
+    @app.post("/api/attempts/{attempt_id}/path")
+    def attempt_path(attempt_id: str, req: PathRequest) -> dict[str, Any]:
+        """Your path through the vowel chart in an attempt, in your vowel space."""
+        try:
+            profile = live.Profile.from_dict(req.profile)
+            return _guard(lambda: practice.attempt_path(attempt_id, profile)).to_dict()
+        except UnknownAttempt:
+            raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
+        except (ValueError, KeyError, TypeError) as e:
+            raise HTTPException(400, str(e)) from None
 
     @app.post("/api/attempts/{attempt_id}/score")
     def accent_score(attempt_id: str) -> dict[str, Any]:

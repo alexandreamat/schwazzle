@@ -99,15 +99,20 @@ uv run schwazzle          # http://localhost:8000
 The home page has four levels, in the order an accent is usually worked on, then a full check:
 
 1. **Vowels**, live: pick one (e.g. /ɪ/ as in "kit"); the vowel chart (F1 down, F2 left) shows a
-   green circle where the native speaker's vowel sits, and while you speak a dot follows your
-   vowel. A try that ends says how much of it was on target.
+   blue circle where the native speaker's vowel sits, your calibration's take on it, and while
+   you speak a dot follows your vowel. Only your voice counts (periodic, with harmonics, in
+   your pitch range). When a try ends its vowel is judged, without the consonants around it:
+   **by sound** (any sound; its loud, steady middle) or **by word** (the phone recogniser finds
+   the word's vowel, and shows what it heard).
 2. **Diphthongs**, live: the seven of American English (/ij/ fleece, /ej/ face, /aj/ price,
    /oj/ choice, /ʉw/ goose, /ow/ goat, /aw/ mouth) as arrows, the native speaker's movement; your
    voice draws its path, and a try says whether it started and ended on target.
 3. **Words**: one word from any item (or your own); while you record your F0 contour is drawn
    live over the native speaker's; when you stop, the take is analysed at once and you get its
    intonation, phone recognition and duration & rhythm. Record again and the graphs redraw, the
-   previous take's contour dashed, with the count of differing sounds before and after.
+   previous take's contour dashed, with the count of differing sounds before and after. The
+   word on the vowel chart: the native speaker's path through it and yours (live while you
+   record), bold on each vowel, so a word like "focus" shows both its vowels.
 4. **Phrases**: the same loop for one sentence at a time (an item's sentences are offered
    separately), showing duration & rhythm and intonation.
 

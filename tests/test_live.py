@@ -3,7 +3,7 @@
 import numpy as np
 import parselmouth
 import pytest
-from conftest import SAMPLE_TEXTGRID, SAMPLE_WAV
+from conftest import SAMPLE_TEXT, SAMPLE_TEXTGRID, SAMPLE_WAV
 from fastapi.testclient import TestClient
 
 from schwazzle import live, score
@@ -135,6 +135,39 @@ def test_live_websocket_takes_an_expected_vowel(practice: Practice) -> None:
         ws.send_bytes(pcm[: rate // 2].tobytes())
         assert ws.receive_json()["frames"]
     assert practice.live_setup().words  # the stand-in recogniser is there
+
+
+def test_vowel_path_marks_the_aligned_vowels() -> None:
+    sound = parselmouth.Sound(str(SAMPLE_WAV))
+    x, rate = sound.values[0], sound.sampling_frequency
+    accent = load()
+    vowels = [
+        (accent.phone(p.label).ipa, "", p.start, p.end)
+        for p in read_textgrid(SAMPLE_TEXTGRID).phones
+        if accent.phone(p.label).vowel
+    ]
+    path = live.vowel_path(x, rate, sample_profile(), vowels)
+    assert len(path.frames) > 20 and len(path.vowels) >= len(vowels) // 2
+    times = [t for t, _, _ in path.frames]
+    assert times == sorted(times)
+    for v in path.vowels:
+        assert v.points and all(abs(a) <= live.MAX_Z and abs(b) <= live.MAX_Z for a, b in v.points)
+
+
+def test_path_endpoints(practice: Practice) -> None:
+    client = TestClient(create_app(practice))
+    ref = client.get("/api/path", params={"text": SAMPLE_TEXT})
+    assert ref.status_code == 200, ref.text
+    assert ref.json()["frames"] and ref.json()["vowels"]
+    with SAMPLE_WAV.open("rb") as f:
+        r = client.post("/api/attempt", data={"text": SAMPLE_TEXT}, files={"audio": ("a.wav", f)})
+    you = client.post(
+        f"/api/attempts/{r.json()['id']}/path", json={"profile": sample_profile().to_dict()}
+    )
+    assert you.status_code == 200, you.text
+    assert you.json()["vowels"]
+    bad = client.post(f"/api/attempts/{r.json()['id']}/path", json={"profile": {"mean": [1]}})
+    assert bad.status_code == 400
 
 
 def test_profile_round_trip_and_check() -> None:
