@@ -247,7 +247,7 @@ def _formant_track(formant: Any, start: float, end: float) -> Track | None:
     median over several frames, not single frames, because the tracker can briefly take one
     formant for another (F1 and F2 lie close together in back vowels). None for a vowel too
     short for its movement to be measured."""
-    if end - start < MIN_TRACK_DURATION:
+    if end - start < MIN_TRACK_DURATION - 1e-6:  # aligner times are in 10 ms steps: 0.1 passes
         return None
     points = []
     for a, b in ((0.2, 0.4), (0.6, 0.8)):

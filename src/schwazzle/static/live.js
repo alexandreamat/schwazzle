@@ -312,9 +312,10 @@ function drawGym() {
     <text x="${(padL + W - padR) / 2}" y="${H - 8}" text-anchor="middle" class="muted-t">F2 — front ← → back</text>
     <text x="12" y="${(padT + H - padB) / 2}" text-anchor="middle" class="muted-t" transform="rotate(-90 12 ${(padT + H - padB) / 2})">F1 — close ↑ ↓ open</text>`;
   const t = targetsOfKind()[gym.target];
-  // every other vowel of the native speaker, faint, for orientation
+  // the native speaker's other monophthongs, faint, for orientation (a diphthong has no one
+  // place, so none is drawn as a point; the chosen one's parts are labelled below)
   for (const o of gym.setup.targets) {
-    if (o === t) continue;
+    if (o === t || o.diphthong) continue;
     const [f1, f2] = o.points[0];
     s += `<text x="${X(f2)}" y="${Y(f1) + 5}" text-anchor="middle" class="ipa-t muted-t" style="font-size:15px;opacity:.5">${esc(o.ipa)}</text>`;
   }
@@ -324,12 +325,24 @@ function drawGym() {
     t.points.forEach(([f1, f2], i) => {
       s += `<circle class="gym-target" data-i="${i}" cx="${X(f2)}" cy="${Y(f1)}" r="${tol}" fill="${C.ref}" fill-opacity=".12" stroke="${C.ref}" stroke-opacity=".6" stroke-width="1.5"/>`;
     });
+    // a diphthong's arrow, from between its symbols' centres (stopping short of them); none
+    // when it barely moves, as then the two circles nearly coincide
+    let apart = false;
     if (t.points.length > 1) {
-      const [[a1, a2], [b1, b2]] = t.points;
-      s += `<line x1="${X(a2)}" y1="${Y(a1)}" x2="${X(b2)}" y2="${Y(b1)}" stroke="${C.ref}" stroke-width="3" marker-end="url(#gym-end)"/>`;
+      const [[a1, a2], [b1, b2]] = t.points, x0 = X(a2), y0 = Y(a1), x1 = X(b2), y1 = Y(b1);
+      const d = Math.hypot(x1 - x0, y1 - y0);
+      apart = d > 44;
+      if (apart) {
+        const ux = (x1 - x0) / d, uy = (y1 - y0) / d;
+        s += `<line x1="${x0 + ux * 16}" y1="${y0 + uy * 16}" x2="${x1 - ux * 18}" y2="${y1 - uy * 18}" stroke="${C.ref}" stroke-width="3" marker-end="url(#gym-end)"/>`;
+      }
     }
-    const [f1, f2] = t.points[0];
-    s += `<text x="${X(f2)}" y="${Y(f1) + 7}" text-anchor="middle" class="ipa-t" style="font-size:22px;font-weight:700;fill:${C.ref}">${esc(t.ipa)}</text>`;
+    // the symbol in the centre of its circle; a diphthong's onset and offset each in theirs
+    const labels = apart && t.parts?.length === t.points.length ? t.parts : [t.ipa];
+    labels.forEach((label, i) => {
+      const [f1, f2] = t.points[i];
+      s += `<text x="${X(f2)}" y="${Y(f1) + 7}" text-anchor="middle" class="ipa-t" style="font-size:22px;font-weight:700;fill:${C.ref}">${esc(label)}</text>`;
+    });
   }
   s += `<g id="gym-trace"></g><text id="gym-state" x="${padL + 10}" y="${padT + 22}" style="font-size:16px;font-weight:600"></text>`;
   gym.example = t?.example || "";

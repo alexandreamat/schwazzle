@@ -199,6 +199,7 @@ class Target:
     points: tuple[tuple[float, float], ...]  # F1, F2 z-scores: onset and offset, or one point
     start: float  # s, the example word in the reference recording
     end: float
+    parts: tuple[str, ...] = ()  # a diphthong's symbol split at onset and offset: a, j
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -208,6 +209,7 @@ class Target:
             "points": [[round(a, 2), round(b, 2)] for a, b in self.points],
             "start": round(self.start, 3),
             "end": round(self.end, 3),
+            "parts": list(self.parts) or [self.ipa],
         }
 
 
@@ -242,6 +244,9 @@ def _target(analysis: Analysis, accent: Accent, profile: Profile, p: Phone) -> T
     assert p.formants is not None
     track = p.track if info.diphthong and p.track else (p.formants[:2],)
     word = [q for q in analysis.phones if q.word_index == p.word_index]
+    glide = info.offglide
+    split = glide and len(track) > 1 and info.ipa.endswith(glide) and len(info.ipa) > len(glide)
+    parts = (info.ipa[: -len(glide)], glide) if split and glide else (info.ipa,)
     return Target(
         info.ipa,
         p.word.lower(),
@@ -249,6 +254,7 @@ def _target(analysis: Analysis, accent: Accent, profile: Profile, p: Phone) -> T
         tuple(profile.z(f1, f2) for f1, f2 in track),
         word[0].start,
         word[-1].end,
+        parts,
     )
 
 
