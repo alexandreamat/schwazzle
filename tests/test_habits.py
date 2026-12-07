@@ -1,7 +1,9 @@
 """Habits: the catalog, the material, chances and hits in one line, and the statistics."""
 
 import random
+import time
 import wave
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -297,3 +299,21 @@ def test_diagnosis(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
     r = client.post(f"/api/habits/{s.id}/diagnosis").json()
     assert r["effects"][0]["habit"]["id"] in by
     assert any(e["fixed_url"] for e in r["effects"])
+
+
+def test_references_prepared_ahead(tmp_path: Path, fakes: Fakes) -> None:
+    practice = Practice(
+        tmp_path, load(), synthesize=fakes.synthesize, align=fakes.align, recognize=None,
+        probability=fakes.probability, accents=fakes.accents, prepare_ahead=2,
+    )  # fmt: skip
+    s = practice.habits_start(seed=3)
+    _wait_for(lambda: fakes.synthesized == 2)
+    practice.habits_line(s.id, 0, SAMPLE_WAV)  # its reference is ready: line 2's is made
+    _wait_for(lambda: fakes.synthesized == 3)
+
+
+def _wait_for(done: Callable[[], bool], seconds: float = 5) -> None:
+    end = time.monotonic() + seconds
+    while not done():
+        assert time.monotonic() < end, "not done in time"
+        time.sleep(0.01)

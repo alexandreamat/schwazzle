@@ -23,12 +23,13 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from schwazzle import accent, live, recognize, score
+from schwazzle import accent, align, live, recognize, score
 from schwazzle.align import AlignerMissing, AlignmentError
 from schwazzle.api import HabitsSession, Practice, UnknownAttempt, UnknownSession
 from schwazzle.audio import AudioError
 
 MAX_UPLOAD = 20 * 1024 * 1024  # bytes; minutes of compressed audio
+PREPARE_AHEAD = 2  # habits lines whose reference is made while you read the one before
 
 log = logging.getLogger("schwazzle")
 
@@ -282,6 +283,11 @@ def default_app() -> FastAPI:
     data = Path(os.environ.get("SCHWAZZLE_DATA", "data"))
     chosen = accent.load(os.environ.get("SCHWAZZLE_ACCENT", accent.DEFAULT))
     # load the models now, not on the first attempt
+    threading.Thread(
+        target=align.warm_up,
+        args=(chosen.aligner.acoustic_model, chosen.aligner.dictionary, chosen.aligner.g2p_model),
+        daemon=True,
+    ).start()
     if chosen.recognizer:
         threading.Thread(
             target=recognize.warm_up, args=(chosen.recognizer.model,), daemon=True
@@ -290,7 +296,7 @@ def default_app() -> FastAPI:
         threading.Thread(
             target=score.warm_up, args=(chosen.scorer.model, chosen.scorer.target), daemon=True
         ).start()
-    return create_app(Practice(data, chosen))
+    return create_app(Practice(data, chosen, prepare_ahead=PREPARE_AHEAD))
 
 
 def main() -> None:

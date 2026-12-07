@@ -272,9 +272,16 @@ Without conda, micromamba (a small stand-alone conda, `brew install micromamba` 
 does the same: replace `conda` with `micromamba` above, set
 `MAMBA_ROOT_PREFIX=~/micromamba`, and use `SCHWAZZLE_MFA="micromamba run -n mfa mfa"`.
 
-Model names come from the accent's `accent.yaml`. One alignment takes a few seconds once the
-aligner is warm. A word missing from the dictionary switches to a slower mode (about a minute)
-in which the g2p model guesses its pronunciation from the spelling.
+Model names come from the accent's `accent.yaml`. The server starts a worker
+(`src/schwazzle/mfa/worker.py`) with the Python of MFA's environment: it loads the models once
+(about 10 s) and then aligns a recording in a few hundredths of a second. A word missing from
+the dictionary gets a pronunciation guessed from its spelling by the g2p model (about 2 s, the
+first time). The worker's Python is worked out from `SCHWAZZLE_MFA` (its last word `mfa`
+replaced by `python`); set `SCHWAZZLE_MFA_PYTHON` if that is wrong. Without the worker the `mfa`
+command is used: a few seconds per alignment, about a minute with an unknown word.
+
+In a habits session the native references of the next two lines are made while you read the
+current one, so a line is analysed in under half a second (plus the phone recogniser).
 
 ## Development
 

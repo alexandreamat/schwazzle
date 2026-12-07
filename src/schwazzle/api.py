@@ -18,6 +18,7 @@ an attempt and gets the comparison back. Results are dataclasses with JSON-ready
 import hashlib
 import json
 import logging
+import queue
 import random
 import re
 import secrets
@@ -359,8 +360,14 @@ class Practice:
         recognize: Recognize | None = _recognize,
         probability: score.Probability | None = None,
         accents: score.Distribution | None = None,
+        prepare_ahead: int = 0,
     ) -> None:
+        """`prepare_ahead`: how many upcoming lines of a habits session to synthesise and
+        align in the background, so their reference is ready when you have read them."""
         self.data_dir = data_dir.resolve()
+        self.prepare_ahead = prepare_ahead
+        self._to_prepare: queue.Queue[tuple[str, str]] = queue.Queue()
+        self._preparing: threading.Thread | None = None
         self.accent = accent
         self._synthesize = synthesize
         self._align = align
@@ -597,6 +604,7 @@ class Practice:
             "confidence": confidence,
         }
         (folder / "session.json").write_text(json.dumps(saved), encoding="utf-8")
+        self._prepare([line.text for line in lines[: self.prepare_ahead]], voice)
         return self.habits_status(session_id)
 
     def habits_line(self, session_id: str, index: int, upload: Path) -> HabitsSession:
@@ -608,6 +616,8 @@ class Practice:
         if not 0 <= index < len(saved["plan"]):
             raise ValueError("there is no such line in this session")
         line = habits.Line(**saved["plan"][index])
+        ahead = saved["plan"][index + 1 : index + 1 + self.prepare_ahead]
+        self._prepare([a["text"] for a in ahead], saved["voice"])
         try:
             attempt = self.attempt(line.text, upload, saved["voice"], saved["mergers"])
         except AttemptError as e:
@@ -631,6 +641,26 @@ class Practice:
         part.write_text(json.dumps(result.to_dict()), encoding="utf-8")
         part.replace(target)
         return self.habits_status(session_id)
+
+    def _prepare(self, texts: list[str], voice: str) -> None:
+        """Make the references for `texts` in a background thread (reference() caches them)."""
+        for text in texts:
+            self._to_prepare.put((text, voice))
+        with self._locks_lock:
+            if texts and (self._preparing is None or not self._preparing.is_alive()):
+                self._preparing = threading.Thread(target=self._prepare_queued, daemon=True)
+                self._preparing.start()
+
+    def _prepare_queued(self) -> None:
+        while True:
+            try:
+                text, voice = self._to_prepare.get(timeout=60)
+            except queue.Empty:
+                return
+            try:
+                self.reference(text, voice)
+            except Exception:  # it will be tried again, and reported, when the line is read
+                log.exception("couldn't prepare the reference for %r", text)
 
     def habits_status(self, session_id: str) -> HabitsSession:
         """Where the evidence of a habits session stands now."""

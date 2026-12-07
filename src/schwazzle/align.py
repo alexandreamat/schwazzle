@@ -1,11 +1,18 @@
 """Forced alignment: where each word and phone of a known transcript starts and ends.
 
 Montreal Forced Aligner (MFA) does the work. It lives in its own conda environment, so it is
-called as a command, never imported. Alignments are Praat TextGrids, so one corrected by
-hand in Praat can be fed back in.
+run as a separate process, never imported. Alignments are Praat TextGrids, so one corrected
+by hand in Praat can be fed back in.
+
+`mfa align_one` spends about 4 of its 4.5 seconds loading models. So a worker (mfa/worker.py)
+runs in MFA's environment, with MFA's own Python, keeps the models loaded and aligns a
+recording in a fraction of a second. If it can't be started, the command is used.
 """
 
+import json
+import logging
 import os
+import queue
 import shlex
 import shutil
 import subprocess
@@ -21,7 +28,12 @@ from parselmouth.praat import call
 # it could not pronounce; other aligners use "sp".
 SILENCE = frozenset({"", "sil", "sp", "spn", "<eps>"})
 
+log = logging.getLogger("schwazzle")
+
 MFA_ENV = "SCHWAZZLE_MFA"
+# The Python of MFA's environment, for the worker; by default worked out from MFA_ENV.
+MFA_PYTHON_ENV = "SCHWAZZLE_MFA_PYTHON"
+WORKER_START, WORKER_ANSWER = 300.0, 120.0  # s to wait for it to load, and for an answer
 MFA_INSTALL_HINT = (
     "Install Montreal Forced Aligner (conda create -n mfa -c conda-forge "
     "montreal-forced-aligner) and the models named in the accent's accent.yaml (mfa model "
@@ -127,8 +139,10 @@ def align_mfa(
         lab.write_text(text.strip() + "\n", encoding="utf-8")
 
         textgrid = Path(tmp, "one.TextGrid")
-        _run([*command, "align_one", "-q", str(wav), str(lab), dictionary, acoustic_model,
-              str(textgrid)], textgrid)  # fmt: skip
+        worker = _worker(command, acoustic_model, dictionary, g2p_model)
+        if worker is None or not worker.align(wav, text, textgrid):
+            _run([*command, "align_one", "-q", str(wav), str(lab), dictionary, acoustic_model,
+                  str(textgrid)], textgrid)  # fmt: skip
         try:
             alignment = read_textgrid(textgrid)
         except UnknownWordsError:
@@ -143,6 +157,120 @@ def align_mfa(
         if save_to is not None:
             shutil.copyfile(textgrid, save_to)
         return alignment
+
+
+class _Worker:
+    """mfa/worker.py, running: one request at a time (callers hold _MFA_LOCK)."""
+
+    def __init__(self, python: list[str], models: list[str]) -> None:
+        script = Path(__file__).parent / "mfa" / "worker.py"
+        self.process = subprocess.Popen(
+            [*python, str(script), *models],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        self.lines: queue.Queue[str] = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
+        if not self._answer(WORKER_START).get("ready"):
+            self.close()
+            raise AlignmentError("the aligner worker didn't start")
+
+    def _read(self) -> None:
+        assert self.process.stdout is not None
+        for line in self.process.stdout:
+            self.lines.put(line)
+        self.lines.put("")  # it ended
+
+    def _answer(self, timeout: float) -> dict[str, object]:
+        try:
+            line = self.lines.get(timeout=timeout)
+        except queue.Empty:
+            return {}
+        try:
+            answer = json.loads(line) if line else {}
+        except ValueError:
+            return {}
+        return answer if isinstance(answer, dict) else {}
+
+    @property
+    def alive(self) -> bool:
+        return self.process.poll() is None
+
+    def align(self, wav: Path, text: str, out: Path) -> bool:
+        """Align `wav` to `text` into TextGrid `out`; False if the worker failed."""
+        assert self.process.stdin is not None
+        try:
+            request = {"wav": str(wav), "text": text, "out": str(out)}
+            self.process.stdin.write(json.dumps(request) + "\n")
+            self.process.stdin.flush()
+        except OSError:
+            return False
+        answer = self._answer(WORKER_ANSWER)
+        if not answer:  # no answer: it hangs or died; the next call starts another
+            self.close()
+        elif not answer.get("ok"):
+            log.warning("aligner worker: %s", answer.get("error"))
+        return bool(answer.get("ok")) and out.exists()
+
+    def close(self) -> None:
+        if self.alive:
+            self.process.kill()
+
+
+_workers: dict[tuple[str, ...], _Worker | None] = {}
+
+
+def _worker(
+    command: list[str], acoustic_model: str, dictionary: str, g2p_model: str | None
+) -> _Worker | None:
+    """The running worker for these models, started if need be; None if it can't be (it is
+    then not tried again by this process)."""
+    models = [acoustic_model, dictionary, *([g2p_model] if g2p_model else [])]
+    key = (*command, *models)
+    found = _workers.get(key)
+    if found is not None and found.alive:
+        return found
+    if key in _workers and found is None:
+        return None
+    python = _mfa_python(command)
+    worker = None
+    if python is not None:
+        try:
+            worker = _Worker(python, models)
+        except (OSError, AlignmentError):
+            log.warning("couldn't start the aligner worker; using the mfa command instead")
+    _workers[key] = worker
+    return worker
+
+
+def _mfa_python(command: list[str]) -> list[str] | None:
+    """The command for MFA's own Python: SCHWAZZLE_MFA_PYTHON; or SCHWAZZLE_MFA with its last
+    word, mfa, replaced by python ("conda run -n mfa mfa" -> "conda run -n mfa python"); or,
+    for a bare mfa, the Python its script starts with."""
+    if env := os.environ.get(MFA_PYTHON_ENV):
+        return shlex.split(env)
+    if not command or Path(command[-1]).name != "mfa":
+        return None
+    if len(command) > 1:
+        return [*command[:-1], "python"]
+    exe = shutil.which(command[0])
+    if exe is None:
+        return None
+    try:
+        first = Path(exe).read_text(encoding="utf-8", errors="replace").splitlines()[0]
+    except (OSError, IndexError):
+        return None
+    return shlex.split(first[2:]) if first.startswith("#!") else None
+
+
+def warm_up(acoustic_model: str, dictionary: str, g2p_model: str | None) -> None:
+    """Start the aligner worker now (it takes a while to load), not on the first take."""
+    command = shlex.split(os.environ.get(MFA_ENV, "mfa"))
+    if command and shutil.which(command[0]) is not None:
+        with _MFA_LOCK:
+            _worker(command, acoustic_model, dictionary, g2p_model)
 
 
 def _run(args: list[str], output: Path) -> None:
