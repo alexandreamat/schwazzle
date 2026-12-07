@@ -1,15 +1,17 @@
-// The practice screens: home, live vowels and diphthongs, word and phrase drills.
+// The practice screens: home, live vowels and diphthongs, word and phrase drills (the
+// habits session is in habits.js).
 // Shares the page's globals (index.html): $, api, accent, items, result, buffers, decode,
 // playSpan, renderers. All measuring is done by the server; this only streams the microphone
 // and draws what comes back.
 
-const SCREENS = ["home", "gym", "drill", "check"];
+const SCREENS = ["home", "gym", "drill", "check", "habits"];
 const profileKey = () => "schwazzle.profile." + accent.code;
 // your calibration's vowels and recording, to show on the chart before any live try
 const calibKey = () => "schwazzle.calibration.v2." + accent.code;  // v2: measured as live tries are
 const myCalibration = () => JSON.parse(localStorage.getItem(calibKey()) || "null");
 
 function showScreen(id) {
+  if (id !== "habits") hbLeave();  // habits.js
   for (const s of SCREENS) $(s).hidden = s !== id;
   stopLive();
   stopSpan();
@@ -20,6 +22,7 @@ function route() {
   const h = location.hash.replace(/^#\/?/, "");
   if (h === "vowels" || h === "diphthongs") openGym(h);
   else if (h === "words" || h === "phrases") openDrill(h);
+  else if (h === "habits") openHabits();  // habits.js
   else if (h === "check") {
     showScreen("check");
     result = checkResult;

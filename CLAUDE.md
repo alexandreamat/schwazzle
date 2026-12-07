@@ -9,13 +9,13 @@ sound and feature, resynthesise the fix. Plan and pipeline: README.md.
   No CLI: the owner does not want one.
 - All logic lives in the library; `schwazzle.api.Practice` is the service. `web.py`
   (FastAPI) and the one page (`static/index.html` with the full check, `static/live.js` with
-  home, live vowels and the word/phrase drills; plain JS, shared globals) only pass input and
-  show output. Live analysis is server-side too: the page streams the microphone over a
-  WebSocket and live.py measures it.
+  home, live vowels and the word/phrase drills, `static/habits.js` with the habits session;
+  plain JS, shared globals) only pass input and show output. Live analysis is server-side
+  too: the page streams the microphone over a WebSocket and live.py measures it.
   Results are dataclasses with a JSON-ready `to_dict()`.
 - Nothing language-specific in Python. Accents are folders of YAML in
-  `src/schwazzle/accents/<code>/` (accent.yaml, phones.yaml, repertoire.yaml), loaded by
-  `accent.py`. Must eventually support any accent or language.
+  `src/schwazzle/accents/<code>/` (accent.yaml, phones.yaml, repertoire.yaml, habits.yaml,
+  words.yaml), loaded by `accent.py`. Must eventually support any accent or language.
 - Transcription: modern IPA (diphthongs as vowel + j/w, e.g. FLEECE /ij/), one symbol per
   label. The recogniser's own symbols are kept separately (phones.yaml `heard`); diphthongs
   are marked by `offglide`, never inferred from the symbol. Mergers (cot–caught...) are

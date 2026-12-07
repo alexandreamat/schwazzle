@@ -45,6 +45,14 @@ MISSING, EXTRA = "not found in your recording", "not in the reference"
 
 # What a note is about; the page has one tab for each, plus one for the alignment.
 ASPECTS = ("sounds", "phones", "length", "vowels", "pitch", "voicing")
+# What a note found, for counting (habits.py): the reference's phone missing in yours or
+# yours extra (aligner); held longer or shorter; vowel quality (a monophthong, or a
+# diphthong's onset or offset); a diphthong that hardly moves; pitch; voicing lost or added;
+# the recogniser heard another sound, nothing, or an extra sound before or after it.
+CODES = (
+    "missing", "extra", "long", "short", "vowel", "flat", "pitch", "devoiced", "voiced",
+    "substituted", "deleted", "inserted-before", "inserted-after",
+)  # fmt: skip
 PHONE_SEVERITY, INSERTION_SEVERITY = 2.0, 1.0
 # A substitution or deletion counts only if the recogniser gave the expected sound less than
 # this probability throughout the stretch the aligner gave it (with a frame or two around).
@@ -64,6 +72,7 @@ class Pair:
     notes: tuple[str, ...] = ()
     severity: float = 0.0
     aspects: tuple[str, ...] = ()  # from ASPECTS, one per note
+    codes: tuple[str, ...] = ()  # from CODES, one per note: what it found, for counting
     # Phone recognition, IPA. None: not run, or the reference's sound wasn't heard right so
     # yours can't be judged (`checked` False). "": nothing heard in its place.
     heard: str | None = None
@@ -110,6 +119,7 @@ class Pair:
             "you_formants": _hz(self.you),
             "notes": list(self.notes),
             "aspects": list(self.aspects),
+            "codes": list(self.codes),
             "severity": round(self.severity, 2),
             "heard": self.heard,
             "ref_heard": self.ref_heard,
@@ -119,6 +129,8 @@ class Pair:
             "inserted_after": self.inserted_after,
         }
 
+
+type Notes = list[tuple[str, str]]  # (note, code)
 
 _NO_PHONE = Phone("", "", 0, 0, 0, None, None, None, None)
 
@@ -158,22 +170,26 @@ def compare(
     for r, y in _pair_phones(ref, you, accent.base):
         word = (r or y or _NO_PHONE).word
         if r is None or y is None:
-            what = MISSING if y is None else EXTRA
-            pairs.append(Pair(word, r, y, notes=(what,), severity=1.0, aspects=("sounds",)))
+            what, code = (MISSING, "missing") if y is None else (EXTRA, "extra")
+            pairs.append(
+                Pair(word, r, y, notes=(what,), severity=1.0, aspects=("sounds",), codes=(code,))
+            )
             continue
-        notes, aspects, severity = [], [], 0.0
+        notes, aspects, codes, severity = [], [], [], 0.0
 
         ratio = (y.duration / you_tempo) / (r.duration / ref_tempo)
         if ratio >= LONG or ratio <= SHORT:
             notes.append(f"duration ×{ratio:.1f} the reference's (normalised for speech rate)")
             severity += abs(math.log2(ratio))
             aspects.append("length")
+            codes.append("long" if ratio > 1 else "short")
 
         shift = None
         if r.formants_z and y.formants_z:
             shift = (y.formants_z[0] - r.formants_z[0], y.formants_z[1] - r.formants_z[1])
             vowel_notes, weight = _vowel_quality(r, y, ref, accent)
-            notes += vowel_notes
+            notes += [note for note, _ in vowel_notes]
+            codes += [code for _, code in vowel_notes]
             aspects += ["vowels"] * len(vowel_notes)
             severity += weight
 
@@ -184,20 +200,23 @@ def compare(
                 notes.append(f"F0 {pitch:+.0f} st relative to the reference's contour")
                 severity += abs(pitch) / PITCH_ST
                 aspects.append("pitch")
+                codes.append("pitch")
 
         if not is_vowel(r.phone):
             if (r.voicing >= 0.5 and y.voicing < 0.3) or (r.voicing < 0.3 and y.voicing >= 0.5):
                 notes.append(f"voiced {y.voicing:.0%} of its duration (reference {r.voicing:.0%})")
                 severity += 1.0
                 aspects.append("voicing")
+                codes.append("devoiced" if y.voicing < r.voicing else "voiced")
 
         recognised: dict[str, Any] = {}
         if verdicts:
             assert yours is not None
             recognised, found = _recognition(r, y, verdicts, yours, accent)
-            notes[:0] = [note for note, _ in found]
+            notes[:0] = [note for note, _, _ in found]
+            codes[:0] = [code for _, code, _ in found]
             aspects[:0] = ["phones"] * len(found)
-            severity += sum(weight for _, weight in found)
+            severity += sum(weight for _, _, weight in found)
         pairs.append(
             Pair(
                 word,
@@ -209,6 +228,7 @@ def compare(
                 tuple(notes),
                 severity,
                 tuple(aspects),
+                tuple(codes),
                 **recognised,
             )  # fmt: skip
         )
@@ -235,8 +255,8 @@ def _verdicts(
 
 def _recognition(
     r: Phone, y: Phone, verdicts: dict[int, mdd.Verdict], yours: Recognition, accent: Accent
-) -> tuple[dict[str, Any], list[tuple[str, float]]]:
-    """Pair fields and notes (with severity) from phone recognition of one pair."""
+) -> tuple[dict[str, Any], list[tuple[str, str, float]]]:
+    """Pair fields, and notes (with code and severity) from phone recognition of one pair."""
     assert accent.recognizer is not None
     rec = accent.recognizer
     same = rec.same
@@ -257,16 +277,17 @@ def _recognition(
         "inserted_before": _ipa(yv.before),
         "inserted_after": _ipa(yv.after),
     }
-    found: list[tuple[str, float]] = []
+    found: list[tuple[str, str, float]] = []
     weight = PHONE_SEVERITY * (1 - chance)
     if checked and not heard and chance < MAX_CHANCE_DELETED:
-        found.append((f"/{shown}/ not recognised", weight))
+        found.append((f"/{shown}/ not recognised", "deleted", weight))
     elif checked and heard and not same(heard, expected) and chance < MAX_CHANCE_SUBSTITUTED:
-        found.append((f"recognised as [{heard}] instead of /{shown}/", weight))
+        found.append((f"recognised as [{heard}] instead of /{shown}/", "substituted", weight))
     # An insertion counts only if the reference has none there.
     for where, mine, theirs in (("before", yv.before, rv.before), ("after", yv.after, rv.after)):
         if mine and not theirs:
-            found.append((f"[{_ipa(mine)}] recognised {where} it", INSERTION_SEVERITY))
+            note = f"[{_ipa(mine)}] recognised {where} it"
+            found.append((note, f"inserted-{where}", INSERTION_SEVERITY))
     return fields, found
 
 
@@ -274,9 +295,10 @@ def _ipa(heard: Sequence[Heard]) -> str:
     return "".join(h.ipa for h in heard)
 
 
-def _vowel_quality(r: Phone, y: Phone, ref: Analysis, accent: Accent) -> tuple[list[str], float]:
-    """Notes (and their severity) on the quality of vowel `y` against the reference's `r`,
-    or against the reference's token of a sound merged with it that matches best."""
+def _vowel_quality(r: Phone, y: Phone, ref: Analysis, accent: Accent) -> tuple[Notes, float]:
+    """Notes with their codes (and their severity) on the quality of vowel `y` against the
+    reference's `r`, or against the reference's token of a sound merged with it that matches
+    best."""
     own = accent.base(r.phone)
     others = accent.merged_with(r.phone) - {own}
     partners = [q for q in ref.phones if accent.base(q.phone) in others and q.formants_z]
@@ -295,22 +317,25 @@ def _vowel_quality(r: Phone, y: Phone, ref: Analysis, accent: Accent) -> tuple[l
     return min(judged, key=lambda j: j[1])
 
 
-def _monophthong_notes(r: Phone, y: Phone) -> tuple[list[str], float]:
+def _monophthong_notes(r: Phone, y: Phone) -> tuple[Notes, float]:
     """A note if F1 or F2 at the middle differs by VOWEL_SHIFT standard deviations of the
     speaker's own vowels or more. The amount is shown on the vowel chart, not in words."""
     assert r.formants_z and y.formants_z
     d = (y.formants_z[0] - r.formants_z[0], y.formants_z[1] - r.formants_z[1])
     if abs(d[0]) < VOWEL_SHIFT and abs(d[1]) < VOWEL_SHIFT:
         return [], 0.0
-    return ["vowel quality differs from the reference's (see the vowel chart)"], math.hypot(*d)
+    return [("vowel quality differs from the reference's (see the vowel chart)", "vowel")], (
+        math.hypot(*d)
+    )
 
 
-def _diphthong_notes(r: Phone, y: Phone) -> tuple[list[str], float]:
+def _diphthong_notes(r: Phone, y: Phone) -> tuple[Notes, float]:
     """Notes on a diphthong: its onset and offset positions, each judged like a monophthong,
     and how far it moves from one to the other."""
     assert r.track_z and y.track_z
     r_on, r_off, y_on, y_off = r.track_z[0], r.track_z[-1], y.track_z[0], y.track_z[-1]
-    notes, severity, parts = [], 0.0, []
+    notes: Notes = []
+    severity, parts = 0.0, []
     for name, a, b in (("onset", r_on, y_on), ("offset", r_off, y_off)):
         d = (b[0] - a[0], b[1] - a[1])
         if abs(d[0]) >= VOWEL_SHIFT or abs(d[1]) >= VOWEL_SHIFT:
@@ -319,12 +344,14 @@ def _diphthong_notes(r: Phone, y: Phone) -> tuple[list[str], float]:
     if parts:
         verb = "differs" if len(parts) == 1 else "differ"
         where = " and ".join(parts)
-        notes.append(f"diphthong {where} {verb} from the reference's (see the vowel chart)")
+        notes.append(
+            (f"diphthong {where} {verb} from the reference's (see the vowel chart)", "vowel")
+        )
     ref_move = math.dist(r_on, r_off)
     if ref_move >= MIN_MOVEMENT:
         moved = math.dist(y_on, y_off) / ref_move
         if moved < LITTLE_MOVEMENT:
-            notes.append(f"diphthong moves {moved:.0%} as far as the reference's")
+            notes.append((f"diphthong moves {moved:.0%} as far as the reference's", "flat"))
             severity += 1 - moved
     return notes, severity
 

@@ -8,11 +8,14 @@ an attempt and gets the comparison back. Results are dataclasses with JSON-ready
                ref.heard.npz                  what the phone recogniser heard in it
     attempts/<key>/<id>/upload.*, you.wav, you.TextGrid, you.heard.npz, result.json,
                         corrected-<fixes>.wav   your voice with durations/F0 corrected
+    habits/<id>/session.json                    a habits session: its lines to read
+               /line-<n>.json                   what line n showed (an attempt each)
 """
 
 import hashlib
 import json
 import logging
+import random
 import re
 import secrets
 import shutil
@@ -24,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from schwazzle import audio, live, recognize, resynth, score, spectrum, tts
+from schwazzle import audio, habits, live, recognize, resynth, score, spectrum, tts
 from schwazzle.accent import Accent
 from schwazzle.align import (
     AlignerMissing,
@@ -48,6 +51,10 @@ _ATTEMPT_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
 
 
 class UnknownAttempt(LookupError):
+    pass
+
+
+class UnknownSession(LookupError):
     pass
 
 
@@ -152,6 +159,82 @@ class LiveSetup:
             "tolerance": self.tolerance,
             "words": self.words,
         }
+
+
+@dataclass(frozen=True)
+class LineResult:
+    """What one read line of a habits session gave: its attempt, or why it couldn't be
+    used."""
+
+    index: int
+    attempt: str = ""  # attempt id
+    you_audio: str = ""
+    ref_audio: str = ""
+    recognised: bool = False  # the phone recogniser ran on it
+    observations: tuple[habits.Observation, ...] = ()
+    error: str = ""
+
+    def to_dict(self, *, observations: bool = True) -> dict[str, Any]:
+        d: dict[str, Any] = {
+            "index": self.index,
+            "attempt": self.attempt,
+            "you_audio": self.you_audio,
+            "ref_audio": self.ref_audio,
+            "recognised": self.recognised,
+            "error": self.error,
+        }
+        if observations:
+            d["observations"] = [o.to_dict() for o in self.observations]
+        return d
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "LineResult":
+        return cls(
+            int(d["index"]),
+            str(d["attempt"]),
+            str(d["you_audio"]),
+            str(d["ref_audio"]),
+            bool(d["recognised"]),
+            tuple(habits.Observation.from_dict(o) for o in d.get("observations", [])),
+            str(d["error"]),
+        )
+
+
+@dataclass(frozen=True)
+class HabitsSession:
+    """A habits session and where the evidence stands on each habit, most likely yours
+    first."""
+
+    id: str
+    voice: str
+    mergers: tuple[str, ...]
+    plan: tuple[habits.Line, ...]
+    started: float  # time.time()
+    minutes: float  # how long it runs at most
+    lines: tuple[LineResult, ...]  # the lines analysed so far, in reading order
+    standings: tuple[habits.Standing, ...]
+
+    @property
+    def finished(self) -> bool:
+        """Every habit found, cleared or impossible to check here."""
+        return all(s.state in habits.DECIDED for s in self.standings)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "voice": self.voice,
+            "mergers": list(self.mergers),
+            "plan": [line.to_dict() for line in self.plan],
+            "started": round(self.started, 1),
+            "minutes": self.minutes,
+            "lines": [line.to_dict(observations=False) for line in self.lines],
+            "habits": [s.to_dict() for s in self.standings],
+            "finished": self.finished,
+        }
+
+
+_ORDER = {"found": 0, "checking": 1, "waiting": 2, "cleared": 3, "unavailable": 4}
+PLAN_LINES = 120  # more than anyone reads in a session
 
 
 class Practice:
@@ -357,6 +440,105 @@ class Practice:
         if not cached.exists():
             cached.write_text(json.dumps(self._probability(score.samples(wav))), "utf-8")
         return float(json.loads(cached.read_text("utf-8")))
+
+    def habits_start(
+        self, voice: str | None = None, mergers: Iterable[str] = (), seed: int | None = None
+    ) -> HabitsSession:
+        """A new habits session: the lines to read (habits.plan), and every habit waiting
+        for its first chance."""
+        _, voice = self._check("x", voice)
+        mergers = tuple(m.id for m in self.accent.with_mergers(mergers).merged)
+        lines = habits.plan(self.accent, random.Random(seed), PLAN_LINES)
+        session_id = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
+        folder = self.data_dir / "habits" / session_id
+        folder.mkdir(parents=True)
+        saved = {
+            "voice": voice,
+            "mergers": list(mergers),
+            "plan": [line.to_dict() for line in lines],
+            "started": time.time(),
+        }
+        (folder / "session.json").write_text(json.dumps(saved), encoding="utf-8")
+        return self.habits_status(session_id)
+
+    def habits_line(self, session_id: str, index: int, upload: Path) -> HabitsSession:
+        """Analyse your reading of line `index` of a habits session (any audio format) and
+        add what it shows to the evidence. A recording the analysis can't use is kept as an
+        error on that line, not raised: the session goes on with the next."""
+        folder = self._session_folder(session_id)
+        saved = json.loads((folder / "session.json").read_text(encoding="utf-8"))
+        if not 0 <= index < len(saved["plan"]):
+            raise ValueError("there is no such line in this session")
+        line = habits.Line(**saved["plan"][index])
+        try:
+            attempt = self.attempt(line.text, upload, saved["voice"], saved["mergers"])
+        except AttemptError as e:
+            result = LineResult(index, error=str(e))
+        else:
+            c = attempt.comparison
+            found = habits.observe(
+                self.accent.habits, line, c, attempt.reference.analysis, attempt.you.analysis,
+                c.accent,
+            )  # fmt: skip
+            result = LineResult(
+                index,
+                attempt.id,
+                attempt.you.audio,
+                attempt.reference.audio,
+                any(p.heard is not None for p in c.pairs),
+                tuple(found),
+            )
+        target = folder / f"line-{index}.json"
+        part = target.with_suffix(".part")
+        part.write_text(json.dumps(result.to_dict()), encoding="utf-8")
+        part.replace(target)
+        return self.habits_status(session_id)
+
+    def habits_status(self, session_id: str) -> HabitsSession:
+        """Where the evidence of a habits session stands now."""
+        folder = self._session_folder(session_id)
+        saved = json.loads((folder / "session.json").read_text(encoding="utf-8"))
+        lines = sorted(
+            (
+                LineResult.from_dict(json.loads(f.read_text(encoding="utf-8")))
+                for f in folder.glob("line-*.json")
+            ),
+            key=lambda r: r.index,
+        )
+        seen: dict[str, list[tuple[int, habits.Observation]]] = {}
+        for r in lines:
+            for o in r.observations:
+                seen.setdefault(o.habit, []).append((r.index, o))
+        session = self.accent.session
+        assert session is not None
+        recognised = any(r.recognised for r in lines) or (self._recognize is not None and not lines)
+        standings = [
+            habits.judge(
+                h,
+                seen.get(h.id, []),
+                confidence=session.confidence,
+                min_items=session.min_items,
+                recognised=recognised,
+            )
+            for h in self.accent.habits
+        ]
+        standings.sort(key=lambda s: (_ORDER[s.state], -s.p))
+        return HabitsSession(
+            session_id,
+            saved["voice"],
+            tuple(saved["mergers"]),
+            tuple(habits.Line(**x) for x in saved["plan"]),
+            float(saved["started"]),
+            session.minutes,
+            tuple(lines),
+            tuple(standings),
+        )
+
+    def _session_folder(self, session_id: str) -> Path:
+        folder = self.data_dir / "habits" / session_id
+        if not _ATTEMPT_ID.match(session_id) or not (folder / "session.json").is_file():
+            raise UnknownSession(session_id)
+        return folder
 
     def history(self) -> list[dict[str, Any]]:
         """Every scored attempt, oldest first: when, what was said, both scores."""

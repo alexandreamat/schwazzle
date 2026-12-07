@@ -1,0 +1,275 @@
+# Speech habits the "Find my habits" session looks for (habits.py).
+#
+# You read lines aloud: random common words (words.yaml) and whole sentences. Every line is
+# compared with the reference voice saying the same text. Each habit has chances (a word
+# or line where it could show) and hits (where it did). A habit counts as found when it
+# shows clearly more often than `tolerance`, and as cleared when it clearly shows less
+# often, each only after `min_items` different words or sentences.
+#
+# tolerance: how often a native speaker would show the same difference against this
+# reference: natives differ from each other and from a synthetic voice, and measurements
+# have noise. Set from a check where the other Kokoro voice read 24 lines against the
+# default one (no habit found; vowels differed in 6-33% of chances, rhythm in 25%), with a
+# margin. Better measured on recordings of real native speakers.
+
+session:
+  words_per_line: 6
+  sentences_from: [Harvard sentences, Passages]  # repertoire groups, split into sentences
+  minutes: 10  # stop after this long, decided or not
+  confidence: 0.95  # how sure, for found or cleared
+  min_items: 5
+  tolerance: 0.25  # default for every habit
+
+# Each habit:
+#   id, aspect, name, about (plain words, shown to the user)
+#   kind         what is counted (habits.py, KINDS)
+#   lines        words, sentences or all (default): which lines give it chances
+#   threshold    the amount that counts as a hit, for kinds that measure one
+#   tolerance    overrides the session's
+# Which sounds give it chances (for kinds about single sounds), all optional:
+#   phones       labels (AH0), labels without stress mark (AH), vowels or consonants
+#   stress       allowed stress marks of the sound
+#   position     initial or final: first or last sound of its word
+#   before       the next sound in the word must match this (phones, stress, position)
+#   after        the previous sound in the word must match this
+
+habits:
+  # ---- sounds: what the phone recogniser heard (needs it running) ----
+  - id: th
+    aspect: sounds
+    name: The th sounds
+    about: The th of "think" and "this" said as another sound, such as s, t, f, d or z.
+    kind: substituted
+    phones: [TH, DH]
+  - id: r
+    aspect: sounds
+    name: The American r
+    about: The r of "red" and "car" said as another sound (a tapped or rolled r) or left out.
+    kind: substituted
+    phones: [R]
+  - id: v
+    aspect: sounds
+    name: v
+    about: The v of "very" said as b or w.
+    kind: substituted
+    phones: [V]
+  - id: z
+    aspect: sounds
+    name: z
+    about: The z of "zoo" and "eyes" said as s.
+    kind: substituted
+    phones: [Z]
+  - id: sh-ch
+    aspect: sounds
+    name: sh, ch, j and the s of "measure"
+    about: The sounds of "ship", "chip", "jump" and "measure" swapped for one another or for s.
+    kind: substituted
+    phones: [SH, CH, JH, ZH]
+  - id: y
+    aspect: sounds
+    name: y
+    about: The y of "yes" said as j (as in "jet") or left out.
+    kind: substituted
+    phones: [Y]
+  - id: h
+    aspect: sounds
+    name: h
+    about: The h of "house" left out, or said harsher, from further back in the throat.
+    kind: substituted
+    phones: [HH]
+  - id: ng
+    aspect: sounds
+    name: ng
+    about: The ng of "sing" said as n, or with a g after it.
+    kind: substituted
+    phones: [NG]
+  - id: final-consonants
+    aspect: sounds
+    name: Final consonants dropped
+    about: The last consonant of a word left out ("las" for "last").
+    kind: deleted
+    phones: [consonants]
+    position: final
+  - id: vowel-before-s
+    aspect: sounds
+    name: Extra vowel before s + consonant
+    about: A vowel added before s followed by another consonant at the start of a word
+      ("eSpain", "estreet").
+    kind: inserted_before
+    phones: [S]
+    position: initial
+    before: {phones: [consonants]}
+  - id: vowel-after-consonant
+    aspect: sounds
+    name: Extra vowel after final consonants
+    about: A short vowel added after a word's last consonant ("bigə", "streetə").
+    kind: inserted_after
+    phones: [consonants]
+    position: final
+
+  # ---- vowels: their quality, on the vowel chart (formants) ----
+  - id: kit
+    aspect: vowels
+    name: The vowel of "ship" (KIT)
+    about: Your KIT vowel lands away from the native one, often toward the vowel of "sheep".
+    kind: vowel
+    tolerance: 0.35
+    phones: [IH]
+    stress: "12"
+  - id: fleece
+    aspect: vowels
+    name: The vowel of "sheep" (FLEECE)
+    about: Your FLEECE vowel lands away from the native one.
+    kind: vowel
+    tolerance: 0.35
+    phones: [IY]
+    stress: "12"
+  - id: dress
+    aspect: vowels
+    name: The vowel of "bed" (DRESS)
+    about: Your DRESS vowel lands away from the native one.
+    kind: vowel
+    tolerance: 0.35
+    phones: [EH]
+    stress: "12"
+  - id: trap
+    aspect: vowels
+    name: The vowel of "cat" (TRAP)
+    about: Your TRAP vowel lands away from the native one, often toward the vowel of "cut" or
+      "bed".
+    kind: vowel
+    tolerance: 0.35
+    phones: [AE]
+    stress: "12"
+  - id: strut
+    aspect: vowels
+    name: The vowel of "cup" (STRUT)
+    about: Your STRUT vowel lands away from the native one, often toward the vowel of "cop".
+    kind: vowel
+    tolerance: 0.35
+    phones: [AH]
+    stress: "12"
+  - id: lot-thought
+    aspect: vowels
+    name: The vowels of "cot" and "caught" (LOT, THOUGHT)
+    about: Your LOT and THOUGHT vowels land away from the native ones.
+    kind: vowel
+    tolerance: 0.45  # LOT and THOUGHT vary most between native speakers
+    phones: [AA, AO]
+    stress: "12"
+  - id: foot-goose
+    aspect: vowels
+    name: The vowels of "full" and "fool" (FOOT, GOOSE)
+    about: Your FOOT and GOOSE vowels land away from the native ones (American GOOSE is said
+      further forward than in most languages).
+    kind: vowel
+    tolerance: 0.35
+    phones: [UH, UW]
+    stress: "12"
+  - id: nurse
+    aspect: vowels
+    name: The vowel of "bird" (NURSE)
+    about: Your NURSE vowel, an r-coloured vowel, lands away from the native one.
+    kind: vowel
+    tolerance: 0.35
+    phones: [ER]
+    stress: "12"
+  - id: schwa
+    aspect: vowels
+    name: Schwa, the weak vowel
+    about: Full vowels where English uses the short, neutral schwa ("bAnAnA" with three a's
+      instead of "bənænə").
+    kind: vowel
+    phones: [AH0]
+    tolerance: 0.35
+  - id: flat-diphthongs
+    aspect: vowels
+    name: Diphthongs said as one vowel
+    about: The vowels of "face", "goat", "price", "mouth" and "choice" move from one vowel
+      to another; yours hardly move.
+    kind: flat
+    phones: [EY, OW, AY, AW, OY]
+
+  # ---- voicing ----
+  - id: final-devoicing
+    aspect: voicing
+    name: Voiced consonants lose their voice at the end of words
+    about: The b, d, g, v, z... at the end of "cab", "bed", "bag", "have", "eyes" said
+      without the voice, like p, t, k, f, s.
+    kind: devoiced
+    phones: [B, D, G, V, DH, Z, ZH, JH]
+    position: final
+
+  # ---- length ----
+  - id: weak-vowels-long
+    aspect: length
+    name: Weak vowels kept full length
+    about: Unstressed vowels as long as stressed ones. English makes them short.
+    kind: longer
+    threshold: 1.5
+    phones: [vowels]
+    stress: "0"
+  - id: lengthening-before-voiced
+    aspect: length
+    name: No longer vowel before b, d, g, v, z
+    about: English lengthens a vowel before a voiced consonant at the end of a word ("bead"
+      is longer than "beat"); yours stay short, so "bead" can sound like "beat".
+    kind: shorter
+    threshold: 0.75
+    phones: [vowels]
+    stress: "12"
+    before: {phones: [B, D, G, V, DH, Z, ZH, JH], position: final}
+
+  # ---- stress ----
+  - id: word-stress
+    aspect: stress
+    name: Stress on the wrong syllable
+    about: The strongest syllable of the word (longest, loudest, highest) isn't the one the
+      native speaker stresses ("deVELop" said "DEvelop").
+    kind: stress
+    tolerance: 0.3
+
+  # ---- rhythm ----
+  - id: even-rhythm
+    aspect: rhythm
+    name: Even rhythm
+    about: Your syllables are all about the same length. English alternates long stressed
+      and short weak syllables.
+    kind: rhythm
+    lines: sentences
+    tolerance: 0.35
+    threshold: 10  # nPVI points below the reference's
+
+  # ---- intonation ----
+  - id: flat-pitch
+    aspect: intonation
+    name: Flat pitch
+    about: Your voice moves up and down much less than the native speaker's.
+    kind: range
+    lines: sentences
+    threshold: 0.7  # your pitch range at most this share of the reference's
+  - id: no-final-fall
+    aspect: intonation
+    name: Statements don't fall at the end
+    about: At the end of a statement, American English pitch falls; yours stays level or
+      rises.
+    kind: fall
+    lines: sentences
+    threshold: 1.5  # semitones below the speaker's usual pitch that count as a fall
+  - id: main-emphasis
+    aspect: intonation
+    name: Main emphasis on another word
+    about: The biggest pitch movement of the sentence, which marks the most important word,
+      falls on a different word than the native speaker's.
+    kind: nucleus
+    lines: sentences
+    tolerance: 0.35
+
+  # ---- phrasing ----
+  - id: pauses
+    aspect: phrasing
+    name: Pauses between words
+    about: Short pauses between words that native speakers join up.
+    kind: pauses
+    lines: sentences
+    threshold: 0.25  # seconds

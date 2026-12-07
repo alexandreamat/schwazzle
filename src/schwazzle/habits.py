@@ -1,0 +1,562 @@
+"""Speech habits: patterns in how you speak, found over many lines rather than in one take.
+
+One take says "this a was long". A habit says "you keep your weak vowels long": the same
+difference from the native speaker, again and again, across different words. The habits
+session (api.Practice.habits_*) gives you lines to read: random common words, and whole
+sentences for rhythm and intonation. Each line is compared with the reference voice
+(compare.py), and every habit of the accent (habits.yaml) gets its chances from it:
+
+- a chance is a word or a line where the habit could show: a th sound the recogniser could
+  check, a vowel before a final b, d, g..., a statement whose pitch the native lets fall;
+- a hit is a chance where it did show.
+
+Whether a habit is yours is a question of rate, not of single hits: natives differ from
+each other too, and measurements are noisy. So each habit has a tolerance, how often a
+native speaker would show the same difference, and the rate of hits is estimated with a
+beta-binomial model: starting from "any rate is equally likely", every chance makes the
+rate's distribution narrower. The habit is
+
+- found when the rate is above the tolerance with `confidence` (95%),
+- cleared when it is below it with the same confidence,
+
+each only once it was seen in `min_items` different words or sentences, so that one word
+said oddly over and over does not make a habit. An outlier, one odd take, moves the rate a
+little and decides nothing.
+
+Prosodic measures, per line:
+- word stress: the most prominent vowel of a word (longest, loudest and highest together);
+- rhythm: nPVI, the average difference in length between one vowel and the next, as a
+  share of their mean (0: all the same length; English about 60, Spanish about 30);
+- pitch range: the spread of F0 (10th to 90th percentile) in semitones;
+- final fall: pitch over the end of the last word, against the speaker's usual pitch;
+- main emphasis (nucleus): the word with the biggest pitch movement;
+- pauses: silence between two words.
+"""
+
+import math
+import random
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from scipy.stats import beta
+
+from schwazzle.accent import Accent, Habit, Selector
+from schwazzle.compare import MIN_MOVEMENT, Comparison, Pair
+from schwazzle.measure import Analysis, Phone
+
+# The kinds of habit habits.yaml can use.
+KINDS = (
+    # single sounds, from the comparison
+    "substituted",  # recogniser heard another sound, or nothing
+    "deleted",  # recogniser heard nothing
+    "inserted_before",  # recogniser heard an extra sound just before it
+    "inserted_after",
+    "vowel",  # vowel quality differs
+    "flat",  # diphthong hardly moves
+    "devoiced",  # the reference's voiced sound, yours not
+    "longer",  # duration ratio at least `threshold`
+    "shorter",  # duration ratio at most `threshold`
+    # words and lines
+    "stress",  # another syllable is the most prominent in a word
+    "rhythm",  # nPVI at least `threshold` points below the reference's
+    "range",  # pitch range at most `threshold` times the reference's
+    "fall",  # the reference falls `threshold` st at the end, you don't
+    "nucleus",  # the biggest pitch movement on another word
+    "pauses",  # a pause of `threshold` s where the reference has none
+)
+# Kinds that need the phone recogniser.
+RECOGNISED = frozenset({"substituted", "deleted", "inserted_before", "inserted_after"})
+DEFAULTS = {"longer": 1.5, "shorter": 0.75, "rhythm": 10.0, "range": 0.7, "fall": 2.0}
+DEFAULTS |= {"pauses": 0.25}
+
+# Prosody: fewest vowels for a rhythm measure, fewest voiced frames for a pitch measure,
+# least pitch range of the reference for "flat pitch" to have a chance, how much bigger
+# the reference's biggest pitch movement must be than its second for a clear nucleus, and
+# the longest gap that counts as no pause in the reference.
+MIN_VOWELS, MIN_FRAMES, MIN_RANGE, CLEAR_NUCLEUS, NO_PAUSE = 6, 5, 3.0, 1.3, 0.08
+# Share of the last word's voiced frames, from its end, whose pitch is the final pitch.
+FINAL_SHARE = 0.4
+# Voicing: the reference's sound must be voiced at least this much for a chance; yours
+# counts as voiceless below SILENT (the same limits as compare.py's voicing notes).
+VOICED, SILENT = 0.5, 0.3
+EXAMPLES = 4  # hits kept per habit, newest first, each in another word or sentence
+
+
+@dataclass(frozen=True)
+class Line:
+    """One line to read: random words, or a sentence."""
+
+    kind: str  # "words" or "sentence"
+    text: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"kind": self.kind, "text": self.text}
+
+
+@dataclass(frozen=True)
+class Observation:
+    """One chance for a habit in one line, and whether it showed."""
+
+    habit: str
+    item: str  # the word or sentence: chances in different items count as independent
+    hit: bool
+    value: float | None = None  # what was measured, where there is one number
+    detail: str = ""  # what was heard instead, in IPA
+    ref_time: tuple[float, float] | None = None  # where, in seconds
+    you_time: tuple[float, float] | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "habit": self.habit,
+            "item": self.item,
+            "hit": self.hit,
+            "value": None if self.value is None else round(self.value, 3),
+            "detail": self.detail,
+            "ref_time": list(self.ref_time) if self.ref_time else None,
+            "you_time": list(self.you_time) if self.you_time else None,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "Observation":
+        def span(x: Any) -> tuple[float, float] | None:
+            return (float(x[0]), float(x[1])) if x else None
+
+        return cls(
+            str(d["habit"]),
+            str(d["item"]),
+            bool(d["hit"]),
+            None if d.get("value") is None else float(d["value"]),
+            str(d.get("detail", "")),
+            span(d.get("ref_time")),
+            span(d.get("you_time")),
+        )
+
+
+@dataclass(frozen=True)
+class Example:
+    """A hit, where it can be heard: in line `line` of the session."""
+
+    line: int
+    observation: Observation
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"line": self.line, **self.observation.to_dict()}
+
+
+@dataclass(frozen=True)
+class Standing:
+    """What the evidence so far says about one habit.
+
+    state: waiting (no chance yet), checking, found, cleared, or unavailable (needs the phone
+    recogniser, which isn't running).
+    """
+
+    habit: Habit
+    state: str
+    chances: int
+    hits: int
+    items: int  # different words or sentences among the chances
+    p: float  # probability that the habit's rate is above its tolerance
+    examples: tuple[Example, ...]
+
+    @property
+    def rate(self) -> float:
+        """The rate's best estimate (the mean of its distribution)."""
+        return (self.hits + 1) / (self.chances + 2)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            **self.habit.to_dict(),
+            "state": self.state,
+            "chances": self.chances,
+            "hits": self.hits,
+            "items": self.items,
+            "rate": round(self.rate, 3),
+            "p": round(self.p, 3),
+            "examples": [e.to_dict() for e in self.examples],
+        }
+
+
+# ---------- material ----------
+
+
+def plan(accent: Accent, rng: random.Random, n: int) -> list[Line]:
+    """`n` lines to read, alternating random common words and sentences. Words don't repeat
+    until all have been used; sentences come in a shuffled order, then again."""
+    session = accent.session
+    if session is None or not accent.words or not session.sentences:
+        raise ValueError(f"the habits session isn't set up for {accent.name}")
+    words: list[str] = []
+    sentences: list[str] = []
+    out = []
+    for i in range(n):
+        if i % 2 == 0:
+            line = []
+            for _ in range(session.words_per_line):
+                if not words:
+                    words = list(accent.words)
+                    rng.shuffle(words)
+                line.append(words.pop())
+            out.append(Line("words", ", ".join(line)))
+        else:
+            if not sentences:
+                sentences = list(session.sentences)
+                rng.shuffle(sentences)
+            out.append(Line("sentence", sentences.pop()))
+    return out
+
+
+# ---------- chances and hits ----------
+
+
+def observe(
+    habits: Iterable[Habit],
+    line: Line,
+    comparison: Comparison,
+    ref: Analysis,
+    you: Analysis,
+    accent: Accent,
+) -> list[Observation]:
+    """Every chance for every habit in one line, with its outcome."""
+    out: list[Observation] = []
+    where = _Positions(ref, accent)
+    for h in habits:
+        if h.lines != "all" and (h.lines == "words") != (line.kind == "words"):
+            continue
+        if h.kind not in KINDS:
+            raise ValueError(f"habit {h.id}: unknown kind {h.kind!r}")
+        threshold = h.threshold if h.threshold is not None else DEFAULTS.get(h.kind, 0.0)
+        if h.kind in _LINE_KINDS:
+            out += _LINE_KINDS[h.kind](h, threshold, line, comparison, ref, you, accent)
+            continue
+        for p in comparison.pairs:
+            if p.ref is None or p.you is None or not where.selects(h.select, p.ref):
+                continue
+            o = _sound(h, threshold, p)
+            if o is not None:
+                out.append(o)
+    return out
+
+
+def _sound(h: Habit, threshold: float, p: Pair) -> Observation | None:
+    """The outcome of one sound for a habit about single sounds; None: no chance here."""
+    r, y = p.ref, p.you
+    assert r is not None and y is not None
+    codes = set(p.codes)
+    hit: bool
+    value: float | None = None
+    detail = ""
+    match h.kind:
+        case "substituted" | "deleted":
+            if not p.checked:  # no recogniser, or it misheard the reference too
+                return None
+            hit = "deleted" in codes or (h.kind == "substituted" and "substituted" in codes)
+            detail = f"[{p.heard}]" if p.heard else "nothing"
+        case "inserted_before" | "inserted_after":
+            if p.heard is None:
+                return None
+            before = h.kind == "inserted_before"
+            hit = ("inserted-before" if before else "inserted-after") in codes
+            detail = p.inserted_before if before else p.inserted_after
+        case "vowel":
+            if not (r.formants_z and y.formants_z):
+                return None
+            hit = "vowel" in codes
+        case "flat":
+            if not (r.track_z and y.track_z) or math.dist(*r.track_z) < MIN_MOVEMENT:
+                return None
+            hit = "flat" in codes
+        case "devoiced":
+            if r.voicing < VOICED:
+                return None
+            hit, value = y.voicing < SILENT, y.voicing
+        case "longer" | "shorter":
+            if p.duration_ratio is None:
+                return None
+            value = p.duration_ratio
+            hit = value >= threshold if h.kind == "longer" else value <= threshold
+        case _:
+            return None
+    return Observation(h.id, p.word.lower(), hit, value, detail, (r.start, r.end), (y.start, y.end))
+
+
+class _Positions:
+    """Where each of the reference's phones sits in its word, for selectors."""
+
+    def __init__(self, ref: Analysis, accent: Accent) -> None:
+        self.accent = accent
+        self.index = {id(p): i for i, p in enumerate(ref.phones)}
+        self.phones = ref.phones
+
+    def _neighbour(self, p: Phone, step: int) -> Phone | None:
+        i = self.index[id(p)] + step
+        if 0 <= i < len(self.phones) and self.phones[i].word_index == p.word_index:
+            return self.phones[i]
+        return None
+
+    def selects(self, s: Selector, p: Phone) -> bool:
+        a = self.accent
+        if s.phones and not any(_label_matches(spec, p.phone, a) for spec in s.phones):
+            return False
+        if s.stress and (p.phone[len(a.base(p.phone)) :] or "-") not in s.stress:
+            return False
+        if s.position == "initial" and self._neighbour(p, -1) is not None:
+            return False
+        if s.position == "final" and self._neighbour(p, 1) is not None:
+            return False
+        for sub, step in ((s.before, 1), (s.after, -1)):
+            if sub is not None:
+                q = self._neighbour(p, step)
+                if q is None or not self.selects(sub, q):
+                    return False
+        return True
+
+
+def _label_matches(spec: str, label: str, accent: Accent) -> bool:
+    if spec == "vowels":
+        return accent.is_vowel(label)
+    if spec == "consonants":
+        return not accent.is_vowel(label)
+    return spec in (label, accent.base(label))
+
+
+# ---------- prosody: words and lines ----------
+
+
+def _words(a: Analysis) -> dict[int, list[Phone]]:
+    out: dict[int, list[Phone]] = {}
+    for p in a.phones:
+        if p.word_index >= 0:
+            out.setdefault(p.word_index, []).append(p)
+    return out
+
+
+def _span(phones: Sequence[Phone]) -> tuple[float, float]:
+    return (phones[0].start, phones[-1].end)
+
+
+def _semitones(a: Analysis, t0: float, t1: float) -> np.ndarray:
+    """F0 of the voiced frames in [t0, t1), in semitones from the speaker's usual pitch."""
+    median = a.median_f0
+    if median is None:
+        return np.zeros(0)
+    f = np.array([f for t, f in a.pitch if t0 <= t < t1])
+    return 12 * np.log2(f / median) if f.size else np.zeros(0)
+
+
+def _prominence(vowels: Sequence[Phone], a: Analysis) -> list[float]:
+    """How much each vowel of a word stands out: longer, louder and higher together. Each
+    measure relative to the word's mean: duration in octaves (doublings), loudness per 6 dB,
+    pitch per 4 semitones, roughly how much each varies between syllables."""
+    dur = np.log2([v.duration for v in vowels])
+    loud = np.array([v.intensity or 0.0 for v in vowels])
+    median = a.median_f0
+    st = np.array([12 * math.log2(v.f0 / median) if v.f0 and median else math.nan for v in vowels])
+    pitched = np.isfinite(st)
+    st = np.where(pitched, st - (st[pitched].mean() if pitched.any() else 0.0), 0.0)
+    score = (dur - dur.mean()) + (loud - loud.mean()) / 6 + st / 4
+    return [float(x) for x in score]
+
+
+def _stress(
+    h: Habit, _t: float, line: Line, c: Comparison, ref: Analysis, you: Analysis, accent: Accent
+) -> list[Observation]:
+    """Per word of two or more vowels: a chance where the reference's most prominent vowel
+    is the one with the main stress; a hit where yours is another."""
+    out = []
+    ref_words, you_words = _words(ref), _words(you)
+    for w, rp in ref_words.items():
+        rv = [p for p in rp if accent.is_vowel(p.phone)]
+        yv = [p for p in you_words.get(w, []) if accent.is_vowel(p.phone)]
+        if len(rv) < 2 or len(yv) != len(rv) or not accent.primary_stress:
+            continue
+        stressed = [i for i, p in enumerate(rv) if p.phone.endswith(accent.primary_stress)]
+        r_top = int(np.argmax(_prominence(rv, ref)))
+        if stressed != [r_top]:
+            continue
+        y_top = int(np.argmax(_prominence(yv, you)))
+        detail = f"syllable {y_top + 1} of {len(yv)}"
+        span_r, span_y = _span(rp), _span(you_words[w])
+        out.append(
+            Observation(h.id, rp[0].word.lower(), y_top != r_top, None, detail, span_r, span_y)
+        )
+    return out
+
+
+def npvi(durations: Sequence[float]) -> float:
+    """Normalised pairwise variability index: 100 times the mean of |d1 - d2| / mean(d1, d2)
+    over neighbouring durations."""
+    d = np.asarray(durations, dtype=float)
+    return float(100 * np.mean(np.abs(np.diff(d)) / ((d[:-1] + d[1:]) / 2)))
+
+
+def _rhythm(
+    h: Habit, t: float, line: Line, c: Comparison, ref: Analysis, you: Analysis, accent: Accent
+) -> list[Observation]:
+    rv = [p.duration for p in ref.phones if accent.is_vowel(p.phone)]
+    yv = [p.duration for p in you.phones if accent.is_vowel(p.phone)]
+    if len(rv) < MIN_VOWELS or len(yv) < MIN_VOWELS:
+        return []
+    mine, theirs = npvi(yv), npvi(rv)
+    detail = f"{mine:.0f} (native {theirs:.0f})"
+    spans = _line_span(ref), _line_span(you)
+    return [Observation(h.id, line.text, mine <= theirs - t, mine - theirs, detail, *spans)]
+
+
+def _line_span(a: Analysis) -> tuple[float, float] | None:
+    spoken = [p for p in a.phones if p.word_index >= 0]
+    return _span(spoken) if spoken else None
+
+
+def _range(
+    h: Habit, t: float, line: Line, c: Comparison, ref: Analysis, you: Analysis, accent: Accent
+) -> list[Observation]:
+    rs, ys = _line_span(ref), _line_span(you)
+    if rs is None or ys is None:
+        return []
+    r, y = _semitones(ref, *rs), _semitones(you, *ys)
+    if r.size < MIN_FRAMES or y.size < MIN_FRAMES:
+        return []
+    theirs, mine = _spread(r), _spread(y)
+    if theirs < MIN_RANGE:
+        return []
+    detail = f"{mine:.0f} st (native {theirs:.0f})"
+    return [Observation(h.id, line.text, mine <= t * theirs, mine / theirs, detail, rs, ys)]
+
+
+def _spread(st: np.ndarray) -> float:
+    """Pitch range: 10th to 90th percentile, so a few mistracked frames don't count."""
+    return float(np.subtract(*np.percentile(st, [90, 10])))
+
+
+def _final(a: Analysis) -> tuple[float, tuple[float, float]] | None:
+    """Median pitch over the end of the last word's voice (its last FINAL_SHARE of voiced
+    frames: the word may end in consonants without voice), and that stretch."""
+    words = _words(a)
+    median = a.median_f0
+    if not words or median is None:
+        return None
+    s0, s1 = _span(words[max(words)])
+    frames = [(t, f) for t, f in a.pitch if s0 <= t < s1]
+    if len(frames) < MIN_FRAMES:
+        return None
+    end = frames[-max(MIN_FRAMES // 2 + 1, round(FINAL_SHARE * len(frames))) :]
+    st = 12 * np.log2(np.array([f for _, f in end]) / median)
+    return float(np.median(st)), (end[0][0], end[-1][0])
+
+
+def _fall(
+    h: Habit, t: float, line: Line, c: Comparison, ref: Analysis, you: Analysis, accent: Accent
+) -> list[Observation]:
+    if not line.text.rstrip().endswith("."):
+        return []
+    r, y = _final(ref), _final(you)
+    if r is None or y is None or r[0] > -t:
+        return []
+    detail = f"{y[0]:+.0f} st (native {r[0]:+.0f})"
+    return [Observation(h.id, line.text, y[0] > -t / 2, y[0], detail, r[1], y[1])]
+
+
+def _movement(a: Analysis, phones: Sequence[Phone]) -> float | None:
+    st = _semitones(a, *_span(phones))
+    if st.size < MIN_FRAMES:
+        return None
+    return _spread(st)
+
+
+def _nucleus(
+    h: Habit, t: float, line: Line, c: Comparison, ref: Analysis, you: Analysis, accent: Accent
+) -> list[Observation]:
+    ref_words, you_words = _words(ref), _words(you)
+    shared = sorted(set(ref_words) & set(you_words))
+    if len(shared) < 4:
+        return []
+    rm = {w: _movement(ref, ref_words[w]) or 0.0 for w in shared}
+    ym = {w: _movement(you, you_words[w]) or 0.0 for w in shared}
+    first, second = sorted(rm.values(), reverse=True)[:2]
+    if first <= 0 or first < CLEAR_NUCLEUS * second:
+        return []
+    r_top, y_top = max(rm, key=lambda w: rm[w]), max(ym, key=lambda w: ym[w])
+    detail = f"{you_words[y_top][0].word} (native {ref_words[r_top][0].word})"
+    rs, ys = _span(ref_words[r_top]), _span(you_words[y_top])
+    return [Observation(h.id, line.text, y_top != r_top, None, detail, rs, ys)]
+
+
+def _pauses(
+    h: Habit, t: float, line: Line, c: Comparison, ref: Analysis, you: Analysis, accent: Accent
+) -> list[Observation]:
+    """Per boundary between two words with no pause in the reference and no punctuation in
+    the text (where a pause is natural)."""
+    ref_words, you_words = _words(ref), _words(you)
+    tokens = line.text.split()
+    marked = len(tokens) == len(ref_words)  # can tell which boundaries have punctuation
+    out = []
+    for w in sorted(ref_words):
+        nxt = w + 1
+        if nxt not in ref_words or w not in you_words or nxt not in you_words:
+            continue
+        if marked and not tokens[w][-1].isalnum():
+            continue
+        r_gap = ref_words[nxt][0].start - ref_words[w][-1].end
+        y_gap = you_words[nxt][0].start - you_words[w][-1].end
+        if r_gap > NO_PAUSE:
+            continue
+        item = f"{ref_words[w][0].word} {ref_words[nxt][0].word}".lower()
+        rs = (ref_words[w][-1].end, ref_words[nxt][0].start)
+        ys = (you_words[w][-1].end, you_words[nxt][0].start)
+        out.append(Observation(h.id, item, y_gap >= t, y_gap, f"{y_gap:.2f} s", rs, ys))
+    return out
+
+
+_LINE_KINDS = {
+    "stress": _stress,
+    "rhythm": _rhythm,
+    "range": _range,
+    "fall": _fall,
+    "nucleus": _nucleus,
+    "pauses": _pauses,
+}
+
+
+# ---------- statistics ----------
+
+
+def judge(
+    h: Habit,
+    seen: Sequence[tuple[int, Observation]],
+    *,
+    confidence: float,
+    min_items: int,
+    recognised: bool = True,
+) -> Standing:
+    """Where the evidence stands on habit `h`. `seen`: (line, observation) of this habit.
+    `recognised`: whether the phone recogniser ran on any line."""
+    chances = len(seen)
+    hits = sum(o.hit for _, o in seen)
+    items = len({o.item for _, o in seen})
+    # The rate's distribution: beta(1 + hits, 1 + misses), from a flat start.
+    p = float(beta.sf(h.tolerance, 1 + hits, 1 + chances - hits))
+    if h.kind in RECOGNISED and not recognised:
+        state = "unavailable"
+    elif not chances:
+        state = "waiting"
+    elif items >= min_items and p >= confidence:
+        state = "found"
+    elif items >= min_items and p <= 1 - confidence:
+        state = "cleared"
+    else:
+        state = "checking"
+    examples: list[Example] = []  # the newest hit in each word or sentence
+    for line, o in reversed(seen):
+        if (
+            o.hit
+            and len(examples) < EXAMPLES
+            and all(e.observation.item != o.item for e in examples)
+        ):
+            examples.append(Example(line, o))
+    return Standing(h, state, chances, hits, items, p, tuple(examples))
+
+
+DECIDED = frozenset({"found", "cleared", "unavailable"})
