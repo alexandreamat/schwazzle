@@ -140,6 +140,8 @@ class LiveSetup:
     targets: tuple[live.Target, ...]
     audio: str  # the reference saying the targets' example words
     tolerance: float  # z-score radius around a target that counts as on it
+    expected: dict[str, live.Expected]  # Words mode: each target's vowel in its word
+    words: bool  # whether Words mode is available (there is a phone recogniser)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -148,6 +150,7 @@ class LiveSetup:
             "targets": [t.to_dict() for t in self.targets],
             "audio": self.audio,
             "tolerance": self.tolerance,
+            "words": self.words,
         }
 
 
@@ -282,8 +285,27 @@ class Practice:
                 live.targets(examples.analysis, self.accent, profile, self.file(examples.audio)),
                 examples.audio,
                 live.ON_TARGET,
+                live.expectations(examples.analysis, self.accent),
+                self._recognize is not None,
             )
         return self._live[voice]
+
+    def listen(self, x: Any, rate: float) -> list[tuple[str, float, float]]:
+        """Words mode: the sounds the phone recogniser hears in samples `x` (symbol, start,
+        end in s). Empty if there is no recogniser or it failed."""
+        if self._recognize is None:
+            return []
+        import parselmouth
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp, "try.wav")
+            parselmouth.Sound(x, sampling_frequency=rate).save(str(wav), "WAV")
+            try:
+                heard = self._recognize(wav, self.accent).heard
+            except Exception:
+                log.exception("phone recognition failed on a live try")
+                return []
+        return [(h.ipa, h.start, h.end) for h in heard]
 
     def calibrate(self, upload: Path, voice: str | None = None) -> Calibration:
         """Your vowel space and voice, from a recording of the calibration words."""

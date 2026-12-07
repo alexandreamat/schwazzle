@@ -85,6 +85,58 @@ def test_the_tracker_reports_vowels() -> None:
     assert all(v.end > v.start and len(v.points) >= 3 for v in vowels)
 
 
+def test_by_word_judges_the_vowel_the_recogniser_places() -> None:
+    # "dress": d, r (its own place on the chart), the vowel at (1, 1), s
+    frames = [
+        frame(0.1 + 0.02 * i, -12.0, (-1.0, -1.0))
+        if i < 4
+        else frame(0.1 + 0.02 * i, -1.0, (1.0, 1.0))
+        for i in range(12)
+    ]
+    heard = [("d", 0.05, 0.1), ("ɹ", 0.1, 0.18), ("ɛ", 0.18, 0.32), ("s", 0.32, 0.4)]
+    expected = live.Expected(frozenset({"ɛ"}), 0, frozenset({"ɛ", "ɪ", "i"}))
+    v = live.by_word(frames, heard, expected)
+    assert v.by == "word" and v.vowel == "ɛ" and v.expected
+    assert v.points and all(p == (1.0, 1.0) for p in v.points)
+    # another vowel in its place: judged all the same, and said not to be the one expected
+    wrong = live.by_word(frames, [("d", 0.05, 0.1), ("ɪ", 0.18, 0.32)], expected)
+    assert wrong.vowel == "ɪ" and not wrong.expected and wrong.points
+    # no vowel heard
+    assert not live.by_word(frames, [("s", 0.1, 0.3)], expected).points
+
+
+def test_tracker_in_words_mode() -> None:
+    sound = parselmouth.Sound(str(SAMPLE_WAV))
+    x, rate = sound.values[0], sound.sampling_frequency
+    heard_in: list[float] = []
+
+    def listen(y: np.ndarray, r: float) -> list[tuple[str, float, float]]:
+        heard_in.append(y.size / r)
+        return [("ɪ", 0.0, y.size / r)]  # a stand-in recogniser: one long vowel
+
+    tracker = live.Tracker(rate, sample_profile(), listen)
+    tracker.expect(live.Expected(frozenset({"ɪ"}), 0, frozenset({"ɪ"})))
+    vowels = []
+    for i in range(0, x.size, int(0.05 * rate)):
+        tracker.feed(x[i : i + int(0.05 * rate)])
+        vowels += tracker.vowels()
+    assert vowels and heard_in and all(0.1 < d <= 2.0 for d in heard_in)
+    assert all(v.by == "word" and v.heard == ("ɪ",) and v.expected and v.points for v in vowels)
+
+
+def test_live_websocket_takes_an_expected_vowel(practice: Practice) -> None:
+    sound = parselmouth.Sound(str(SAMPLE_WAV))
+    pcm = (np.clip(sound.values[0], -1, 1) * 32767).astype("<i2")
+    rate = int(sound.sampling_frequency)
+    client = TestClient(create_app(practice))
+    with client.websocket_connect("/api/live") as ws:
+        ws.send_json({"rate": rate, "profile": None, "expect": "ɪ"})
+        ws.send_text('{"expect": null}')
+        ws.send_bytes(pcm[: rate // 2].tobytes())
+        assert ws.receive_json()["frames"]
+    assert practice.live_setup().words  # the stand-in recogniser is there
+
+
 def test_profile_round_trip_and_check() -> None:
     p = live.Profile((500.0, 1500.0), (150.0, 400.0), 120.0, 5000.0)
     assert live.Profile.from_dict(p.to_dict()) == p

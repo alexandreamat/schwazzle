@@ -5,6 +5,7 @@ SCHWAZZLE_DATA (data folder, default ./data), SCHWAZZLE_ACCENT (default en-US),
 HOST and PORT.
 """
 
+import json
 import logging
 import os
 import tempfile
@@ -154,21 +155,41 @@ def create_app(practice: Practice) -> FastAPI:
 
     @app.websocket("/api/live")
     async def live_stream(ws: WebSocket) -> None:
-        """First message: JSON {"rate": Hz, "profile": {...} or null}. Then binary messages of
-        16-bit little-endian mono samples; each is answered with {"frames": [...], "vowels":
-        [...]}: the frames it completes, and the vowels of the stretches of voice that ended
-        in it."""
+        """First message: JSON {"rate": Hz, "profile": {...} or null, and for Words mode
+        "voice" and "expect": the target vowel's symbol}. Then binary messages of 16-bit
+        little-endian mono samples; each is answered with {"frames": [...], "vowels": [...]}:
+        the frames it completes, and the vowels of the stretches of voice that ended in it.
+        A text message {"expect": symbol or null} switches the vowel expected (null: judge
+        by sound)."""
         await ws.accept()
         try:
             hello = await ws.receive_json()
             profile = live.Profile.from_dict(hello["profile"]) if hello.get("profile") else None
-            tracker = live.Tracker(float(hello["rate"]), profile)
+            tracker = live.Tracker(float(hello["rate"]), profile, practice.listen)
+            voice = hello.get("voice")
+
+            def expect(ipa: Any) -> None:
+                if not ipa:
+                    return tracker.expect(None)
+                setup = practice.live_setup(voice)
+                tracker.expect(setup.expected.get(str(ipa)) if setup.words else None)
+
+            await run_in_threadpool(expect, hello.get("expect"))
         except (ValueError, KeyError, TypeError) as e:
             await ws.close(code=1003, reason=str(e)[:120])
             return
         try:
             while True:
-                data = await ws.receive_bytes()
+                message = await ws.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                if message.get("text"):
+                    try:
+                        await run_in_threadpool(expect, json.loads(message["text"]).get("expect"))
+                    except (ValueError, AttributeError):
+                        pass
+                    continue
+                data = message.get("bytes") or b""
                 x = np.frombuffer(data, dtype="<i2").astype(np.float64) / 32768.0
                 frames = await run_in_threadpool(tracker.feed, x)
                 if frames:

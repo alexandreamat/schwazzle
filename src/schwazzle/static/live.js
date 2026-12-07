@@ -60,7 +60,7 @@ let live = null;  // { stream, ws, node, recorder, chunks }
 
 // Opens the microphone, streams it to the server (16-bit samples, about 16 kHz) and calls
 // onFrames with each batch of measured frames. With record, also keeps a recording.
-async function startLive({ onFrames, record = false, profile = null }) {
+async function startLive({ onFrames, record = false, profile = null, hello = {} }) {
   stopLive();
   // Safari only starts audio from a tap: create and resume it now, before any await
   audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
@@ -68,7 +68,7 @@ async function startLive({ onFrames, record = false, profile = null }) {
   const stream = await openMic({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   try {
     await resumed;
-    return await streamMic(stream, { onFrames, record, profile });
+    return await streamMic(stream, { onFrames, record, profile, hello });
   } catch (e) {
     stream.getTracks().forEach((t) => t.stop());
     stopLive();
@@ -78,14 +78,14 @@ async function startLive({ onFrames, record = false, profile = null }) {
 
 let tapModule = null;  // the audio worklet is registered once per page
 
-async function streamMic(stream, { onFrames, record, profile }) {
+async function streamMic(stream, { onFrames, record, profile, hello }) {
   const factor = Math.max(1, Math.floor(audioCtx.sampleRate / 16000)), rate = audioCtx.sampleRate / factor;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/api/live`);
   const me = { stream, ws, node: null, recorder: null, chunks: [], queue: [], pending: new Float32Array(0) };
   live = me;
   ws.onopen = () => {
-    ws.send(JSON.stringify({ rate, profile }));
+    ws.send(JSON.stringify({ ...hello, rate, profile }));
     for (const b of me.queue) ws.send(b);
     me.queue = [];
   };
@@ -228,6 +228,8 @@ function openGymTargets() {
   gym.last = m ? m.points.map((z) => ({ z })) : null;
   gym.vowel = m ? m.points : null;  // the part of the last try that was judged
   gym.ended = null;
+  showGymMode();
+  if (live?.ws?.readyState === 1) live.ws.send(JSON.stringify({ expect: gymExpect() }));
   gym.lastFromCalibration = !!m;
   $("gym-mine").hidden = !m;
   setStatus($("gym-status"), "");
@@ -300,7 +302,7 @@ $("gym-live").addEventListener("click", async () => {
   setStatus($("gym-status"), "");
   $("gym-live").disabled = true;
   try {
-    await startLive({ profile: JSON.parse(localStorage.getItem(profileKey())), onFrames: gymFrames });
+    await startLive({ profile: JSON.parse(localStorage.getItem(profileKey())), onFrames: gymFrames, hello: { voice: $("voice").value, expect: gymExpect() } });
     gym.listening = true;
     gymLiveButton(true);
   } catch (e) { showError($("gym-status"), e.message); }
@@ -430,20 +432,54 @@ function gymFrames(frames, error, vowels = []) {
     gym.last = gym.ended || gym.last;
     gym.vowel = v.points;
     gym.lastFromCalibration = false;
-    summarise(targetsOfKind()[gym.target]);
+    summarise(targetsOfKind()[gym.target], v);
   }
   gym.stroke = gym.stroke.slice(-150);  // the last 3 s
   requestAnimationFrame(drawTrace);
 }
 
-// When a try ends: whether its vowel was on target.
-function summarise(t) {
+// How a try's vowel is found: by sound (its steady middle, any sound) or by word (the
+// recogniser places the target vowel in the word you say).
+const gymModeKey = "schwazzle.gym-judge";
+const gymMode = () => (gym.setup?.words && localStorage.getItem(gymModeKey) === "word" ? "word" : "sound");
+const gymExpect = () => (gymMode() === "word" ? targetsOfKind()[gym.target]?.ipa || null : null);
+
+function showGymMode() {
+  $("gym-mode").hidden = !gym.setup?.words;
+  for (const b of $("gym-mode").querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", b.dataset.mode === gymMode());
+  const t = targetsOfKind()[gym.target];
+  $("gym-mode-about").textContent = gymMode() === "word"
+    ? `Say “${t?.example || "the word"}”: only its vowel is judged, and you see what was heard.`
+    : "Any sound: its steady middle is judged. Good for trying vowels freely.";
+}
+
+for (const b of $("gym-mode").querySelectorAll("[data-mode]")) {
+  b.addEventListener("click", () => {
+    localStorage.setItem(gymModeKey, b.dataset.mode);
+    showGymMode();
+    if (live?.ws?.readyState === 1) live.ws.send(JSON.stringify({ expect: gymExpect() }));
+  });
+}
+
+// When a try ends: whether its vowel was on target, and in Words mode what was heard.
+function summarise(t, v = {}) {
   if (!t || !gym.vowel) return;
-  const j = judge(t, gym.vowel), el = $("gym-status");
-  el.className = j.ok ? "ontarget" : "";
-  el.textContent = t.points.length > 1
-    ? `Last try: start ${j.start ? "✓ in" : "✗ outside"}, end ${j.end ? "✓ in" : "✗ outside"} (bold: the vowel, without the consonants).`
-    : `Last try: ${j.ok ? "✓ in the circle" : "✗ outside the circle"}, ${Math.round(j.share * 100)}% of the vowel in it (bold: the vowel, without the consonants).`;
+  const el = $("gym-status");
+  const heard = v.by === "word" ? `Heard [${(v.heard || []).join(" ")}]` : "";
+  if (!gym.vowel.length) {
+    el.className = "";
+    el.textContent = `${heard || "Nothing heard"}: no vowel found where “${t.example}” has it. Say the word clearly, on its own.`;
+    return;
+  }
+  const j = judge(t, gym.vowel);
+  const which = v.by === "word"
+    ? (v.expected ? `; the vowel: [${v.vowel}] ✓ the one expected. ` : `; the vowel: [${v.vowel}], not the /${t.ipa}/ expected. `)
+    : "Last try: ";
+  const where = t.points.length > 1
+    ? `start ${j.start ? "✓ in" : "✗ outside"}, end ${j.end ? "✓ in" : "✗ outside"}`
+    : `${j.ok ? "✓ in the circle" : "✗ outside the circle"}, ${Math.round(j.share * 100)}% of the vowel in it`;
+  el.className = j.ok && (v.by !== "word" || v.expected) ? "ontarget" : "";
+  el.textContent = `${heard}${which}${v.by === "word" ? where[0].toUpperCase() + where.slice(1) : where} (bold: the vowel, without the consonants).`;
 }
 
 // ---------- words and phrases: one text, record, the graphs ----------

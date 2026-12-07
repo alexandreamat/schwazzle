@@ -206,6 +206,12 @@
   </div>
   <div id="gym-main" hidden>
     <div class="chips" id="gym-targets"></div>
+    <div class="row small" id="gym-mode" style="margin:2px 0 8px">
+      <span class="muted">Judge</span>
+      <button class="chip" data-mode="sound" title="Any sound you make: its steady, loud middle is taken as the vowel. For trying vowels freely.">by sound</button>
+      <button class="chip" data-mode="word" title="Say the word: the recogniser finds where its vowel is, and only that is judged.">by word</button>
+      <span class="muted" id="gym-mode-about"></span>
+    </div>
     <div class="row">
       <button class="secondary" id="gym-hear">▶ Native</button>
       <button class="secondary" id="gym-mine" hidden>▶ Yours</button>

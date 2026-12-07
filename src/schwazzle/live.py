@@ -22,7 +22,9 @@ come from a `Profile`, measured once on a short calibration list of words, one p
 both speakers' vowels are normalised over the same vowels and land on the same chart.
 """
 
-from collections.abc import Sequence
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -87,7 +89,7 @@ class Profile:
         }
 
     @classmethod
-    def from_dict(cls, d: dict[str, Any]) -> "Profile":
+    def from_dict(cls, d: dict[str, Any]) -> Profile:
         mean, sd = [float(v) for v in d["mean"]], [float(v) for v in d["sd"]]
         f0, ceiling = float(d["median_f0"]), float(d["formant_ceiling"])
         ok = (
@@ -102,7 +104,7 @@ class Profile:
         return cls((mean[0], mean[1]), (sd[0], sd[1]), f0, ceiling)
 
     @classmethod
-    def of(cls, analysis: Analysis) -> "Profile":
+    def of(cls, analysis: Analysis) -> Profile:
         """The profile of the speaker of `analysis` (a recording of the calibration words)."""
         vowels = np.array([p.formants[:2] for p in analysis.phones if p.formants is not None])
         if len(vowels) < 3:
@@ -140,7 +142,9 @@ class Frame:
 class Tracker:
     """Feed it sound as it arrives; it returns the frames that sound completes."""
 
-    def __init__(self, rate: float, profile: Profile | None = None) -> None:
+    def __init__(
+        self, rate: float, profile: Profile | None = None, listen: Listen | None = None
+    ) -> None:
         if not 8000 <= rate <= 96000:
             raise ValueError("unsupported sample rate")
         self.rate = rate
@@ -159,6 +163,8 @@ class Tracker:
         # voice: each frame with its own (unsmoothed) F1, F2 z-scores
         self._gap = 0  # frames since its last vowel position
         self._vowels: list[Vowel] = []  # ended stretches' vowels, not yet taken
+        self._listen = listen
+        self._expected: Expected | None = None
 
     def feed(self, samples: np.ndarray) -> list[Frame]:
         x = np.asarray(samples, dtype=np.float64).ravel()
@@ -232,12 +238,28 @@ class Tracker:
             return
         self._gap += 1
         if self._stretch and self._gap >= GAP:
-            v = nucleus(_centred(self._stretch))
+            frames = _centred(self._stretch)
+            v = self._by_word(frames) if self._expected and self._listen else nucleus(frames)
             if v is not None:
                 self._vowels.append(v)
             self._stretch = []
 
-    def vowels(self) -> list["Vowel"]:
+    def expect(self, expected: Expected | None) -> None:
+        """Words mode (needs `listen`): judge the vowel the recogniser places; None: by sound."""
+        self._expected = expected
+
+    def _by_word(self, frames: list[Frame]) -> Vowel | None:
+        assert self._expected is not None and self._listen is not None
+        # the stretch with room for the consonants around it (voiceless ones have no frames)
+        a = max(0, int((frames[0].t - 0.3 - self._buf_start) * self.rate))
+        b = min(self._buf.size, int((frames[-1].t + 0.2 - self._buf_start) * self.rate))
+        if b - a < int(0.1 * self.rate):
+            return nucleus(frames)
+        t0 = self._buf_start + a / self.rate
+        heard = [(h, s + t0, e + t0) for h, s, e in self._listen(self._buf[a:b], self.rate)]
+        return by_word(frames, heard, self._expected)
+
+    def vowels(self) -> list[Vowel]:
         """The vowels of the stretches of voice that have ended since the last call."""
         out, self._vowels = self._vowels, []
         return out
@@ -258,18 +280,92 @@ class Tracker:
 
 @dataclass(frozen=True)
 class Vowel:
-    """The vowel of one stretch of voice: its steady part, frame by frame."""
+    """The vowel of one stretch of voice, frame by frame: found by its sound (`nucleus`), or
+    in Words mode by recognising the word (`Expected`)."""
 
     start: float  # s
     end: float
-    points: tuple[tuple[float, float], ...]  # F1, F2 z-scores
+    points: tuple[tuple[float, float], ...]  # F1, F2 z-scores; empty: no vowel found
+    by: str = "sound"  # "sound" or "word"
+    heard: tuple[str, ...] = ()  # Words mode: the sounds the recogniser heard
+    vowel: str = ""  # Words mode: the vowel heard where the expected one should be
+    expected: bool = False  # Words mode: whether that is the expected vowel
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "start": round(self.start, 3),
             "end": round(self.end, 3),
             "points": [[round(a, 2), round(b, 2)] for a, b in self.points],
+            "by": self.by,
+            "heard": list(self.heard),
+            "vowel": self.vowel,
+            "expected": self.expected,
         }
+
+
+# Words mode: a phone recogniser, given 16-bit-scaled samples and their rate, returns the
+# sounds it hears: symbol, start and end (s from the start of the samples).
+Listen = Callable[[np.ndarray, float], Sequence[tuple[str, float, float]]]
+
+
+@dataclass(frozen=True)
+class Expected:
+    """Words mode: which vowel of the word to judge, in the recogniser's symbols."""
+
+    vowel: frozenset[str]  # the symbols that are the target vowel
+    index: int  # which vowel of the word it is (0: the first)
+    vowels: frozenset[str]  # the symbols of every vowel of the accent
+
+
+def by_word(
+    frames: Sequence[Frame], heard: Sequence[tuple[str, float, float]], expected: Expected
+) -> Vowel:
+    """The target vowel of a stretch of voice (`frames`, smoothed around each frame), placed by
+    what the recogniser heard (times on the frames' clock): the heard vowel that is the
+    expected one, or failing that the one in its place in the word.
+
+    The recogniser marks each sound by a spike at one moment, not by its start and end; so the
+    vowel is the loud run of frames around its spike (within NUCLEUS_DB of the loudest near
+    it), kept between the spikes of the sounds before and after it, less TRIM."""
+    start, end = frames[0].t, frames[-1].t
+    symbols = tuple(h[0] for h in heard)
+    vowels = [h for h in heard if h[0] in expected.vowels]
+    right = [h for h in vowels if h[0] in expected.vowel]
+    if right:
+        pick = min(right, key=lambda h: abs(vowels.index(h) - expected.index))
+    elif expected.index < len(vowels):
+        pick = vowels[expected.index]
+    elif vowels:
+        pick = vowels[-1]
+    else:
+        return Vowel(start, end, (), "word", symbols)
+    k = list(heard).index(pick)
+    lo = heard[k - 1][1] if k > 0 else -np.inf
+    hi = heard[k + 1][1] if k + 1 < len(heard) else np.inf
+    near = [f for f in frames if f.z is not None and lo <= f.t <= hi]
+    if not near:  # nothing between its neighbours: the frames nearest its spike
+        near = sorted((f for f in frames if f.z is not None), key=lambda f: abs(f.t - pick[1]))
+        near = sorted(near[:2], key=lambda f: f.t)
+    run = _run_around(near, pick[1] + STEP)
+    points = tuple(f.z for f in run if f.z is not None)
+    if not points:
+        return Vowel(start, end, (), "word", symbols, pick[0], pick[0] in expected.vowel)
+    return Vowel(run[0].t, run[-1].t, points, "word", symbols, pick[0], pick[0] in expected.vowel)
+
+
+def _run_around(frames: list[Frame], t: float) -> list[Frame]:
+    """The loud run of `frames` around time `t`, less TRIM."""
+    anchor = min(range(len(frames)), key=lambda i: abs(frames[i].t - t))
+    near = [f.level for f in frames if abs(f.t - frames[anchor].t) <= 2 * STEP]
+    floor = max(near) - NUCLEUS_DB
+    i = j = anchor
+    while i > 0 and frames[i - 1].level >= floor:
+        i -= 1
+    while j < len(frames) - 1 and frames[j + 1].level >= floor:
+        j += 1
+    run = frames[i : j + 1]
+    a, b = int(len(run) * TRIM[0]), int(len(run) * TRIM[1])
+    return run[a : len(run) - b] if len(run) - a - b >= 3 else run
 
 
 def _harmonics(x: np.ndarray, i: int, f0: float, rate: float) -> int:
@@ -458,6 +554,29 @@ def _target(
         word[-1].end,
         parts,
     )
+
+
+def expectations(analysis: Analysis, accent: Accent) -> dict[str, Expected]:
+    """Words mode, for each vowel of `accent`: which vowel of its example word it is (from a
+    recording of the example words), and the recogniser's symbols for it and for vowels."""
+
+    def symbols(ipa: str, recognised: str) -> frozenset[str]:
+        same = accent.recognizer.alternatives(recognised) if accent.recognizer else frozenset()
+        return frozenset({ipa, recognised}) | same
+
+    vowels = frozenset().union(
+        *(symbols(p.ipa, p.recognised) for p in accent.phones.values() if p.vowel)
+    )
+    out = {}
+    for info in dict.fromkeys(p for p in accent.phones.values() if p.vowel):
+        word = [q for q in analysis.phones if q.word.lower() == info.example.lower()]
+        if not word:
+            continue
+        first = [q for q in word if q.word_index == word[0].word_index]  # its first time
+        in_word = [q for q in first if accent.phone(q.phone).vowel]
+        index = next((i for i, q in enumerate(in_word) if accent.phone(q.phone).ipa == info.ipa), 0)
+        out[info.ipa] = Expected(symbols(info.ipa, info.recognised), index, vowels)
+    return out
 
 
 def examples_text(accent: Accent) -> str:
