@@ -174,6 +174,17 @@ def create_app(practice: Practice) -> FastAPI:
         except UnknownSession:
             raise HTTPException(404, gone) from None
 
+    @app.post("/api/habits/{session_id}/diagnosis")
+    def habits_diagnosis(session_id: str) -> dict[str, Any]:
+        try:
+            data = _guard(lambda: practice.habits_diagnosis(session_id)).to_dict()
+        except UnknownSession:
+            raise HTTPException(404, gone) from None
+        for e in data["effects"]:
+            for k in ("plain", "fixed"):
+                e[k + "_url"] = media_url(e[k]) if e[k] else None
+        return data
+
     @app.post("/api/habits/{session_id}/lines/{index}")
     def habits_line(
         session_id: str, index: int, audio: Annotated[UploadFile, File()]

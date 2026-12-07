@@ -11,7 +11,9 @@ const hb = {
   pending: 0,  // lines sent, not analysed yet
   reading: false,
   timer: null,
+  diagnosis: null, diagnosing: false, diagnosisError: "",  // the accent score and what moves it
 };
+const MIN_DIAGNOSIS = 3;  // lines analysed before the score is worth working out
 // Auto-advance: move on after this long without voice, once the line has had at least
 // VOICE_PER_WORD seconds of voice for each of its words (enough that it was read).
 const PAUSE_TO_ADVANCE = 1.0, VOICE_PER_WORD = 0.12;
@@ -50,6 +52,7 @@ $("hb-start").addEventListener("click", async () => {
       body: JSON.stringify({ voice: $("voice").value, mergers: mergersSetting() }),
     });
     hb.index = 0; hb.pending = 0;
+    hb.diagnosis = null; hb.diagnosisError = "";
     prefetch(0, 3);
     await startLive({ onFrames: hbFrames, profile: JSON.parse(localStorage.getItem(profileKey()) || "null") });
     hb.reading = true;
@@ -120,6 +123,7 @@ async function sendLine(index, chunks, type) {
     hb.pending--;
     renderHabits();
     tick();
+    maybeDiagnose();
   }
 }
 
@@ -152,6 +156,7 @@ function hbStop() {
   $("hb-start").textContent = "● Start a new session";
   $("hb-explain").hidden = true;
   renderHabits();
+  setTimeout(maybeDiagnose, 1500);  // once the last line is on its way
 }
 
 function minutesLeft() {
@@ -172,7 +177,108 @@ function tick() {
   $("hb-meter").textContent = (hb.reading ? `Line ${hb.index + 1} · ${clock}` : "") + queue;
 }
 
+// ---------- the accent score, and which habits move it ----------
+
+const analysed = () => hb.session ? hb.session.lines.filter((l) => !l.error).length : 0;
+
+// After reading (and once every line is analysed): score the session and measure each habit's
+// cost on the score. Again only if more lines were analysed since.
+function maybeDiagnose() {
+  if (!hb.session || hb.reading || hb.pending || hb.diagnosing || analysed() < MIN_DIAGNOSIS) return;
+  const latest = hb.session.lines.filter((l) => !l.error).slice(-20).map((l) => l.index).join();
+  if (hb.diagnosis && hb.diagnosis.lines.join() === latest) return;
+  diagnose();
+}
+
+async function diagnose() {
+  const id = hb.session.id;
+  hb.diagnosing = true; hb.diagnosisError = "";
+  renderDiagnosis();
+  try {
+    const d = await api(`/api/habits/${id}/diagnosis`, { method: "POST" });
+    if (hb.session?.id === id) hb.diagnosis = d;
+  } catch (e) {
+    if (hb.session?.id === id) hb.diagnosisError = e.message;
+  } finally {
+    hb.diagnosing = false;
+    renderDiagnosis();
+  }
+}
+
+function renderDiagnosis() {
+  const box = $("hb-diagnosis"), d = hb.diagnosis;
+  if (!hb.session) { box.innerHTML = ""; return; }
+  if (hb.diagnosing) {
+    box.innerHTML = `<div class="card"><h3>Your accent score</h3><p class="muted small" style="margin:0">Scoring your lines, then correcting each habit on its own and scoring again, to see which one costs you most. This takes a minute or two…</p></div>`;
+    return;
+  }
+  if (hb.diagnosisError) {
+    box.innerHTML = `<div class="card"><h3>Your accent score</h3><p class="small">${esc(hb.diagnosisError)}</p><button class="secondary" id="hb-diag-again">Try again</button></div>`;
+    $("hb-diag-again").addEventListener("click", diagnose);
+    return;
+  }
+  if (!d) {
+    box.innerHTML = hb.reading ? "" : analysed() < MIN_DIAGNOSIS && hb.session.lines.length
+      ? `<p class="small muted">Read at least ${MIN_DIAGNOSIS} lines for an accent score.</p>` : "";
+    return;
+  }
+  palette();
+  const pct = (p) => Math.round(p * 100);
+  const heard = d.accents.filter(([a]) => a !== d.target).slice(0, 3);
+  const top = d.accents[0];
+  const headline = top[0] === d.target
+    ? `${pct(d.you)}% ${esc(d.target)}`
+    : `${pct(top[1])}% ${esc(top[0])}`;
+  let h = `<div class="card score"><h3>Your accent: <span style="color:${C.you}">${headline}</span></h3>
+    <p class="small" style="margin:0 0 4px">A speech classifier trained on 28 accents of English, over your last ${d.lines.length} lines:
+      <b>${pct(d.you)}% ${esc(d.target)}</b>${heard.length ? `; otherwise mostly ${heard.map(([a, p]) => `${esc(a)} (${pct(p)}%)`).join(", ")}` : ""}.
+      The native voice reading the same lines gets ${pct(d.reference)}% ${esc(d.target)}.</p>`;
+  const effects = d.effects;
+  if (effects.length) {
+    const most = Math.max(0.02, ...effects.map((e) => Math.abs(e.gain)));
+    h += `<h4 style="margin:14px 0 4px">What moves it most</h4>
+      <p class="small muted" style="margin:0 0 8px">Each habit corrected on its own, in your lines where it showed, then scored again. The number is how many points of ${esc(d.target)} fixing it would add, on average over your speech.</p>
+      <ul class="hb-list">${effects.filter(clear).map((e) => effectRow(e, most, d)).join("")}</ul>`;
+    const rest = effects.filter((e) => !clear(e));
+    if (!effects.some(clear)) h += `<p class="small muted">None of your habits clearly moves the score yet.</p>`;
+    if (rest.length) h += `<details class="hb-group"><summary class="small muted">No clear effect (${rest.length})</summary><ul class="hb-list">${rest.map((e) => effectRow(e, most, d)).join("")}</ul></details>`;
+  } else {
+    h += `<p class="small muted">No habit has shown up often enough yet to measure what it costs.</p>`;
+  }
+  box.innerHTML = h + `</div>`;
+  for (const b of box.querySelectorAll("[data-whole]")) b.addEventListener("click", () => playWhole(b));
+}
+
+function effectRow(e, most, d) {
+  const pts = Math.round(e.gain * 100), w = Math.min(100, Math.abs(e.gain) / most * 100);
+  const sign = pts > 0 ? "+" : "";
+  const how = e.method === "resynthesis"
+    ? `Measured on your own voice with only its ${e.habit.kind === "stress" ? "timing and pitch" : ["range", "fall", "nucleus"].includes(e.habit.kind) ? "pitch" : "timing"} changed to the native speaker's.`
+    : "A rough estimate: the words where it showed silenced, compared with silencing your other words (the sounds themselves can't be corrected yet).";
+  const where = `${pct0(e.per_line)} points in a line where it shows; it shows in ${Math.round(e.share * 100)}% of the ${e.habit.lines === "sentences" ? "sentences" : "lines"} that could show it`;
+  const plays = e.fixed_url
+    ? `<span class="plays"><button class="y" data-whole="${esc(e.plain_url)}">▶ you</button><button class="r" data-whole="${esc(e.fixed_url)}">▶ fixed</button></span>` : "";
+  return `<li><div class="hb-row"><span class="hb-gain ${pts > 0 ? "" : "muted"}">${sign}${pts}</span><b>${esc(e.habit.name)}</b>
+    ${e.state === "found" ? "" : `<span class="chip-aspect">still checking</span>`}</div>
+    <span class="hb-p hb-wide"><i style="width:${w.toFixed(0)}%;${pts > 0 ? "" : "background:var(--muted)"}"></i></span>
+    <div class="small muted">${esc(where)}. ${esc(how)}</div>${plays}</li>`;
+}
+
+// A change of a point or more: below that, one take's chance variation is bigger.
+const clear = (e) => Math.round(e.gain * 100) >= 1;
+
+function pct0(x) { const p = Math.round(x * 100); return (p > 0 ? "+" : "") + p; }
+
+async function playWhole(b) {
+  const url = b.dataset.whole;
+  try {
+    const buf = await decode(url);
+    playSpan(url, 0, buf.duration, b, "you");
+  } catch (err) { showError($("hb-status"), "Couldn't play it: " + err.message); }
+}
+
 function renderHabits() {
+  renderDiagnosis();
   const s = hb.session, box = $("hb-progress");
   if (!s) { box.innerHTML = ""; return; }
   const by = {};

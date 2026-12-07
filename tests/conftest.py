@@ -42,6 +42,8 @@ class Fakes:
         self.synthesized = 0
         self.scored = 0
         self.mishear: dict[int, str] = {}  # phone index -> what is heard in your recording
+        self.your_textgrid: Path | None = None  # the alignment of your recordings, if not
+        # the sample's
 
     def recognize(self, wav: Path, accent: Accent) -> Recognition:
         """Hears the sample's phones exactly; in your recording, `mishear` swaps some (and
@@ -66,12 +68,18 @@ class Fakes:
         self.scored += 1
         return float(min(1.0, np.abs(x).mean() * 20))
 
+    def accents(self, x: np.ndarray) -> dict[str, float]:
+        """The same stand-in, as a probability for each of three accents."""
+        p = self.probability(x)
+        return {"American": p, "Spanish": 0.7 * (1 - p), "Latin American": 0.3 * (1 - p)}
+
     def synthesize(self, text: str, dst: Path, voice: str, lang: str) -> None:
         self.synthesized += 1
         shutil.copyfile(SAMPLE_WAV, dst)
 
     def align(self, wav: Path, text: str, save_to: Path, accent: Accent) -> Alignment:
-        shutil.copyfile(SAMPLE_TEXTGRID, save_to)
+        yours = self.your_textgrid if "attempts" in save_to.parts else None
+        shutil.copyfile(yours or SAMPLE_TEXTGRID, save_to)
         return read_textgrid(save_to)
 
 
@@ -89,4 +97,5 @@ def practice(tmp_path: Path, fakes: Fakes) -> Practice:
         align=fakes.align,
         recognize=fakes.recognize,
         probability=fakes.probability,
+        accents=fakes.accents,
     )
