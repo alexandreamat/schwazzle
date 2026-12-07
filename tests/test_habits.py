@@ -12,7 +12,7 @@ from conftest import SAMPLE_TEXT, SAMPLE_TEXTGRID, SAMPLE_WAV, Fakes, write_text
 from fastapi.testclient import TestClient
 from parselmouth.praat import call
 
-from schwazzle import habits
+from schwazzle import habits, score
 from schwazzle.accent import Accent, Habit, Selector, load
 from schwazzle.align import read_textgrid
 from schwazzle.api import FIRST_LINES, PLAN_LINES, Practice
@@ -281,6 +281,7 @@ def test_diagnosis(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
     assert d.target == "American" and d.lines == (1, 3, 5)
     assert [a for a, _ in d.accents][0] in ("American", "Spanish")
     assert d.you == pytest.approx(dict(d.accents)["American"])
+    assert d.breakdown is not None and set(d.breakdown.fixes) == set(score.BREAKDOWN) | {score.ALL}
     by = {e.habit.id: e for e in d.effects}
     assert by["pauses"].method == "resynthesis" and by["pauses"].lines == 3
     assert by["pauses"].share == 1 and by["pauses"].fixed.endswith("habit-pauses.wav")

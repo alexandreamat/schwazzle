@@ -199,8 +199,8 @@ def test_accent_score(client: TestClient, practice: Practice, fakes: Fakes) -> N
     attempt = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
     s = client.post(f"/api/attempts/{attempt.id}/score").json()
     assert 0 <= s["you"] <= 1 and s["reference"] == pytest.approx(s["you"], abs=1e-3)
-    assert set(s["fixes"]) == {"duration", "intonation"}
-    assert s["score"] == 100  # the same recording as the reference: native
+    assert set(s["fixes"]) == {"duration", "intonation", "vowels", "duration+intonation+vowels"}
+    assert s["score"] == 100 and s["gap"] is None  # the same recording as the reference
     assert len(s["accents"]) == 3 and dict(s["accents"])["American"] == s["you"]
     words = read_textgrid(SAMPLE_TEXTGRID).words
     assert [w["word"] for w in s["words"]] == [w.label for w in words]

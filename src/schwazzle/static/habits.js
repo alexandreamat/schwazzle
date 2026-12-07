@@ -242,6 +242,7 @@ function renderDiagnosis() {
   palette();
   let h = `<div class="card score"><h3>Accent score: <span style="color:${C.you}">${d.score}</span><span class="muted small"> / 100 native</span></h3>
     ${gauge(d, null)}${accentsChart(d.accents, d.target)}`;  // score.js
+  if (d.breakdown) h += gapChart(d.breakdown.gap) + fixesChart(d.breakdown.fix_points, false);
   const shown = d.effects.filter(clear);
   if (shown.length) {
     const most = Math.max(1, ...shown.map((e) => Math.abs(e.points)));

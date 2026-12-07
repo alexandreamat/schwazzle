@@ -34,8 +34,10 @@ you.wav ──► resynth (one feature corrected) ──► score again ──�
    of the target accent.
 4. **Resynthesise** (done): pitch and duration with PSOLA; vowels by turning the LPC filter's
    roots nearest F1 and F2 to the target formants and refiltering the original excitation.
-5. **Explain** (done for duration and intonation, plus word muting): correct one feature at a
-   time with step 4, re-score, and report the change as that feature's share of the accent.
+5. **Explain** (done): correct one feature at a time with step 4 (duration, intonation,
+   vowels, then all three), re-score, and report the change as that feature's share of the
+   accent; what all three leave is the share of consonants and voice quality. Plus word
+   muting, and per habit in the habits session.
 6. **Practice loop** (done): levels from vowels to phrases, live feedback, every take scored
    against the native voice.
 
@@ -160,8 +162,9 @@ corrected on its own and the lines scored again, so the score is explained by yo
 
 Each habit is measured on up to three of the lines where it showed most. Its points in such a
 line, times the share of lines it shows in, is what fixing it is worth on average; the list is
-ranked by that, and changes under a point are folded away as no clear effect. Next: choosing
-lines that settle undecided habits faster.
+ranked by that, and changes under a point are folded away as no clear effect. Above the list,
+the same split as the accent score card (below): the latest eight lines corrected whole for
+timing, pitch and vowels, and what is left.
 
 The first time, the live levels ask you to say a short list of words (accent.yaml,
 `calibration`): it measures your vowel space, so the chart fits your voice, and is kept in the
@@ -236,15 +239,19 @@ well as a score): wav2vec 2.0 fine-tuned to tell 28 accents of English apart (`y
 CC BY-NC 4.0, set per accent in `accent.yaml` with the label to aim for). Its probability for
 "American" is the score. On the owner's takes it gave 15–45%, Kokoro's voices 63–78%. Then:
 
-- **what moves it**: your recording resynthesised with its durations or its F0 contour set to
-  the native speaker's, scored again, each against the plain resynthesis (resynthesis
-  alone costs a few points). The bars are the change in points; on "Glue the sheet to the dark
-  blue background" intonation gave +14 and rhythm +1. Each version can be heard;
+- **where the missing points are**: the points between you and the native voice, split into
+  what timing, pitch and vowels set to the native speaker's win back together, and what is
+  left after them: consonants and voice quality, which resynthesis can't change;
+- **what moves it**: your recording resynthesised with its durations, its F0 contour or its
+  vowels set to the native speaker's, and all three, scored again, each against the plain
+  resynthesis (resynthesis alone costs a few points). The bars are the change in points; on
+  "Glue the sheet to the dark blue background" intonation gave +14 and rhythm +1. Each version
+  can be heard;
 - **which words**: each word muted in turn; a word whose removal raises the score more than
   your typical word sounded foreign to the classifier (red), less (green).
 
-Vowel quality and consonants can't be resynthesised, so their share isn't measured directly;
-the word shading is where they show. Tried and rejected: a Spanish/English/Arabic/... L1
+Consonants can't be resynthesised, so their share is only what is left; the word shading is
+where they show. Tried and rejected: a Spanish/English/Arabic/... L1
 classifier (`dima806/multiple_accent_classification`) that answered 98–99% one way or the other
 and flipped between takes of the same text, too coarse to follow progress.
 
