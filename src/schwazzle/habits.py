@@ -68,6 +68,21 @@ KINDS = (
 )
 # Kinds that need the phone recogniser.
 RECOGNISED = frozenset({"substituted", "deleted", "inserted_before", "inserted_after"})
+# How a habit is corrected, to measure how much it costs you on the accent score
+# (api.Practice.habits_diagnosis): these by resynthesis (resynth.FIXES) of the stretches
+# where it showed, or of whole lines for WHOLE_LINE kinds. The others change the vowel or
+# consonant itself, which resynthesis can't do yet: their words are muted instead.
+CORRECTIONS: dict[str, tuple[str, ...]] = {
+    "longer": ("duration",),
+    "shorter": ("duration",),
+    "pauses": ("duration",),
+    "rhythm": ("duration",),
+    "stress": ("duration", "intonation"),
+    "range": ("intonation",),
+    "fall": ("intonation",),
+    "nucleus": ("intonation",),
+}
+WHOLE_LINE = frozenset({"rhythm", "range", "nucleus"})
 DEFAULTS = {"longer": 1.5, "shorter": 0.75, "rhythm": 10.0, "range": 0.7, "fall": 2.0}
 DEFAULTS |= {"pauses": 0.25}
 

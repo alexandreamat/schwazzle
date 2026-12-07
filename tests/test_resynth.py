@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import parselmouth
@@ -42,3 +43,23 @@ def test_unknown_fix(sample: Sample, tmp_path: Path) -> None:
     a, c = sample
     with pytest.raises(ValueError, match="unknown correction"):
         correct(SAMPLE_WAV, a, a, c, ["vowels"], tmp_path / "x.wav")
+
+
+def test_correction_only_within_spans(sample: Sample, tmp_path: Path) -> None:
+    """The reference holds "always" longer: corrected only where asked."""
+    a, _ = sample
+    word = [p for p in a.phones if p.word == "always"]
+    longer = tuple(
+        replace(p, end=p.start + 2 * p.duration) if p.word == "always" else p for p in a.phones
+    )
+    ref = replace(a, phones=longer)
+    c = compare(ref, a, load())
+    span = (word[0].start, word[-1].end)
+    lengths = {}
+    for name, spans in (("inside", [span]), ("outside", [(span[1] + 0.5, span[1] + 0.6)])):
+        dst = tmp_path / f"{name}.wav"
+        correct(SAMPLE_WAV, a, ref, c, ["duration"], dst, spans)
+        lengths[name] = parselmouth.Sound(str(dst)).duration
+    original = parselmouth.Sound(str(SAMPLE_WAV)).duration
+    assert lengths["outside"] == pytest.approx(original, abs=0.03)
+    assert lengths["inside"] > original + 0.15

@@ -21,7 +21,7 @@ One recording's score is noisy (a few points either way); the trend over takes i
 import functools
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -38,6 +38,8 @@ MUTE_LEVEL = 1e-4  # amplitude of the noise that replaces a word (silence would 
 
 # probability of the target accent, for 16 kHz mono samples
 Probability = Callable[[np.ndarray], float]
+# probability of every accent the classifier knows, for 16 kHz mono samples
+Distribution = Callable[[np.ndarray], dict[str, float]]
 
 
 @dataclass(frozen=True)
@@ -90,62 +92,86 @@ def samples(wav: Path) -> np.ndarray:
     return x
 
 
+def mute(x: np.ndarray, spans: Iterable[tuple[float, float]]) -> np.ndarray:
+    """`x` with the stretches `spans` (seconds) replaced by near-silence."""
+    rng = np.random.default_rng(0)
+    y = x.copy()
+    for start, end in spans:
+        a, b = max(0, int(start * RATE)), min(len(x), int(end * RATE))
+        if b > a:
+            y[a:b] = rng.normal(0, MUTE_LEVEL, b - a).astype(np.float32)
+    return y
+
+
 def word_effects(
     x: np.ndarray, alignment: Alignment, base: float, probability: Probability
 ) -> tuple[WordEffect, ...]:
     """Each word's effect on the score: the score with that word muted, minus `base`, minus
     the median of that over the words."""
-    rng = np.random.default_rng(0)
     out: list[WordEffect] = []
     for i, w in enumerate(alignment.words):
-        a, b = int(w.start * RATE), min(len(x), int(w.end * RATE))
-        if b <= a:
+        if int(min(len(x), int(w.end * RATE))) <= int(w.start * RATE):
             continue
-        y = x.copy()
-        y[a:b] = rng.normal(0, MUTE_LEVEL, b - a).astype(np.float32)
-        out.append(WordEffect(i, w.label, probability(y) - base))
+        out.append(WordEffect(i, w.label, probability(mute(x, [(w.start, w.end)])) - base))
     if not out:
         return ()
     typical = float(np.median([w.change for w in out]))
     return tuple(WordEffect(w.index, w.word, w.change - typical) for w in out)
 
 
-def classifier(model: str, target: str) -> Probability:
-    """The probability of accent `target` from Hugging Face classifier `model`."""
+def distribution(model: str) -> Distribution:
+    """The probability of every accent, from Hugging Face classifier `model`."""
 
-    def probability(x: np.ndarray) -> float:
-        net, extractor, index = _load(model, target)
+    def accents(x: np.ndarray) -> dict[str, float]:
+        net, extractor, labels = _load(model)
         import torch
 
         with torch.inference_mode():
             inputs = extractor(x, sampling_rate=RATE, return_tensors="pt")
-            return float(net(**inputs).logits[0].softmax(-1)[index])
+            p = net(**inputs).logits[0].softmax(-1).tolist()
+        return {label: float(p[i]) for i, label in enumerate(labels)}
+
+    return accents
+
+
+def classifier(model: str, target: str) -> Probability:
+    """The probability of accent `target` from Hugging Face classifier `model`."""
+    accents = distribution(model)
+
+    def probability(x: np.ndarray) -> float:
+        _check_target(model, target)
+        return accents(x)[target]
 
     return probability
+
+
+def _check_target(model: str, target: str) -> None:
+    labels = _load(model)[2]
+    if target not in labels:
+        raise ValueError(f"{model} has no accent {target!r}; it has {', '.join(labels)}")
 
 
 _LOAD_LOCK = threading.Lock()
 
 
-def _load(model: str, target: str) -> tuple[Any, Any, int]:
+def _load(model: str) -> tuple[Any, Any, tuple[str, ...]]:
     with _LOAD_LOCK:
-        return _load_once(model, target)
+        return _load_once(model)
 
 
 @functools.cache
-def _load_once(model: str, target: str) -> tuple[Any, Any, int]:
+def _load_once(model: str) -> tuple[Any, Any, tuple[str, ...]]:
+    """The network, its feature extractor, and its accent labels in output order."""
     from transformers import AutoFeatureExtractor, AutoModelForAudioClassification
 
     log.info("loading accent classifier %s", model)
     net = AutoModelForAudioClassification.from_pretrained(model).eval()
-    labels = {str(v): int(k) for k, v in net.config.id2label.items()}
-    if target not in labels:
-        raise ValueError(f"{model} has no accent {target!r}; it has {', '.join(labels)}")
-    return net, AutoFeatureExtractor.from_pretrained(model), labels[target]
+    labels = tuple(str(net.config.id2label[i]) for i in range(len(net.config.id2label)))
+    return net, AutoFeatureExtractor.from_pretrained(model), labels
 
 
 def warm_up(model: str, target: str) -> None:
     try:
-        _load(model, target)
+        _check_target(model, target)
     except Exception:
         log.exception("couldn't load the accent classifier %s", model)

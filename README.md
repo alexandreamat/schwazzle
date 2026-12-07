@@ -133,8 +133,25 @@ lines against the female one and no habit was found) with 95% confidence, **clea
 words or sentences, so one odd word, said again and again, is not a habit. The session stops
 when every habit is decided, or at the time limit; found ones come with examples to play, yours
 next to the native speaker's. Habits that need the phone recogniser show as "can't check here"
-when it isn't running. Next: ranking the found habits by how much they make you sound foreign,
-and choosing lines that settle undecided habits faster.
+when it isn't running.
+
+When you stop (after at least three lines), the session is **scored and diagnosed**: the
+accent classifier on your last 20 lines gives the headline ("48% American; otherwise mostly
+Spanish (31%)"), next to the native voice on the same lines. Then each habit seen so far is
+corrected on its own and the lines scored again, so the score is explained by your habits:
+
+- timing and pitch habits (weak vowels long, no lengthening, pauses, rhythm, word stress, flat
+  pitch, no final fall, main emphasis): your recording resynthesised with only the stretches
+  where the habit showed set to the native speaker's timing or pitch (whole lines for rhythm,
+  pitch range and emphasis), against the plain resynthesis. You can hear both;
+- sound and vowel habits, which resynthesis can't change yet: the words where the habit showed
+  are silenced, against silencing as many of your other words; if the score rises more, those
+  words pull it down. A rougher estimate, and labelled so.
+
+Each habit is measured on up to three of the lines where it showed most. Its points in such a
+line, times the share of lines it shows in, is what fixing it is worth on average; the list is
+ranked by that, and changes under a point are folded away as no clear effect. Next: choosing
+lines that settle undecided habits faster.
 
 The first time, the live levels ask you to say a short list of words (accent.yaml,
 `calibration`): it measures your vowel space, so the chart fits your voice, and is kept in the

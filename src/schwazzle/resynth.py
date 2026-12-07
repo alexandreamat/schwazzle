@@ -11,9 +11,14 @@ this way (they need the vocal-tract filter itself changed), so they are not offe
   median F0 and time-aligned to your words.
 
 Times are matched through the comparison's paired sounds (see `time_map`).
+
+A correction can be limited to stretches of your recording (`spans`): only the sounds there
+take the reference's durations (and pauses there shrink), only there the F0 contour becomes
+the reference's; the rest stays yours. That is how one habit at a time is corrected
+(api.Practice.habits_diagnosis).
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -29,6 +34,10 @@ FIXES = ("duration", "intonation")
 # into a grotesque sound rather than a small one.
 MIN_STRETCH, MAX_STRETCH = 0.4, 2.5
 EDGE = 0.001  # s; DurationTier points sit just inside each sound, so factors change stepwise
+PAUSE = 0.04  # s; a pause inside a corrected stretch shrinks toward this (no shorter than
+# MIN_STRETCH of itself)
+
+type Spans = Sequence[tuple[float, float]]
 
 
 def correct(
@@ -38,9 +47,11 @@ def correct(
     comparison: Comparison,
     fixes: Iterable[str],
     dst: Path,
+    spans: Spans | None = None,
 ) -> None:
     """Write to `dst` the recording `wav` (analysed as `you`) with `fixes` applied, each one
-    of FIXES. No fixes gives the plain resynthesis, the fair baseline for comparing."""
+    of FIXES, only within `spans` of it (seconds) if given. No fixes gives the plain
+    resynthesis, the fair baseline for comparing."""
     fixes = set(fixes)
     if unknown := fixes - set(FIXES):
         raise ValueError(f"unknown correction {', '.join(sorted(unknown))}")
@@ -50,11 +61,11 @@ def correct(
     s = you.settings
     manipulation = call(sound, "To Manipulation", 0.01, s.pitch_floor, s.pitch_ceiling)
     if "intonation" in fixes:
-        tier = _pitch_tier(sound.duration, you, ref, comparison)
+        tier = _pitch_tier(sound.duration, you, ref, comparison, spans)
         if tier is not None:
             call([tier, manipulation], "Replace pitch tier")
     if "duration" in fixes:
-        call([_duration_tier(sound.duration, you, ref, comparison), manipulation],
+        call([_duration_tier(sound.duration, you, ref, comparison, spans), manipulation],
              "Replace duration tier")  # fmt: skip
     out = call(manipulation, "Get resynthesis (overlap-add)")
     peak = float(np.abs(out.values).max())
@@ -79,7 +90,14 @@ def time_map(comparison: Comparison, ref_end: float, you_end: float) -> Callable
     return lambda t: float(np.interp(t, xs, ys))
 
 
-def _pitch_tier(duration: float, you: Analysis, ref: Analysis, comparison: Comparison) -> object:
+def _within(spans: Spans | None, start: float, end: float) -> bool:
+    """Whether [start, end] overlaps one of `spans` (everything does without spans)."""
+    return spans is None or any(a < end and start < b for a, b in spans)
+
+
+def _pitch_tier(
+    duration: float, you: Analysis, ref: Analysis, comparison: Comparison, spans: Spans | None
+) -> object:
     ref_median, you_median = ref.median_f0, you.median_f0
     if not ref.pitch or ref_median is None or you_median is None:
         return None
@@ -88,11 +106,19 @@ def _pitch_tier(duration: float, you: Analysis, ref: Analysis, comparison: Compa
     to_you = time_map(comparison, ref_end, you_end)
     tier = call("Create PitchTier", "corrected", 0, duration)
     for t, f in ref.pitch[::2]:  # every other 10 ms frame is plenty for an F0 contour
-        call(tier, "Add point", to_you(t), you_median * f / ref_median)
+        u = to_you(t)
+        if _within(spans, u, u):
+            call(tier, "Add point", u, you_median * f / ref_median)
+    if spans is not None:  # elsewhere, your own contour
+        for t, f in you.pitch[::2]:
+            if not _within(spans, t, t):
+                call(tier, "Add point", t, f)
     return tier
 
 
-def _duration_tier(duration: float, you: Analysis, ref: Analysis, comparison: Comparison) -> object:
+def _duration_tier(
+    duration: float, you: Analysis, ref: Analysis, comparison: Comparison, spans: Spans | None
+) -> object:
     you_time = sum(p.duration for p in you.phones) or 1.0
     ref_time = sum(p.duration for p in ref.phones) or 1.0
     tempo = you_time / ref_time  # keep your overall speed
@@ -106,10 +132,16 @@ def _duration_tier(duration: float, you: Analysis, ref: Analysis, comparison: Co
         assert p.ref is not None and p.you is not None
         if p.you.duration <= 2 * EDGE:
             continue
-        if p.you.start - previous_end > 2 * EDGE:  # a pause (or the start): left as it is
-            call(tier, "Add point", previous_end + EDGE, 1.0)
-            call(tier, "Add point", p.you.start - EDGE, 1.0)
+        gap = p.you.start - previous_end
+        if gap > 2 * EDGE:  # a pause (or the start): left as it is, unless corrected
+            shrink = previous_end > 0 and spans is not None
+            shrink = shrink and _within(spans, previous_end, p.you.start)
+            pause = float(np.clip(PAUSE / gap, MIN_STRETCH, 1.0)) if shrink else 1.0
+            call(tier, "Add point", previous_end + EDGE, pause)
+            call(tier, "Add point", p.you.start - EDGE, pause)
         factor = float(np.clip(p.ref.duration * tempo / p.you.duration, MIN_STRETCH, MAX_STRETCH))
+        if not _within(spans, p.you.start, p.you.end):
+            factor = 1.0
         call(tier, "Add point", p.you.start + EDGE, factor)
         call(tier, "Add point", p.you.end - EDGE, factor)
         previous_end = p.you.end

@@ -6,9 +6,11 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
+import parselmouth
 import pytest
-from conftest import SAMPLE_TEXT, SAMPLE_TEXTGRID, SAMPLE_WAV, Fakes
+from conftest import SAMPLE_TEXT, SAMPLE_TEXTGRID, SAMPLE_WAV, Fakes, write_textgrid
 from fastapi.testclient import TestClient
+from parselmouth.praat import call
 
 from schwazzle import habits
 from schwazzle.accent import Accent, Habit, Selector, load
@@ -231,3 +233,62 @@ def test_session_over_the_web(practice: Practice) -> None:
     assert client.get(f"/api/habits/{s['id']}").json()["lines"] == r.json()["lines"]
     assert client.get("/api/habits/20200101-000000-abcdef").status_code == 404
     assert client.get("/api/habits/..%2f..").status_code == 404
+
+
+def _paused(folder: Path, after: set[str], pause: float) -> tuple[Path, Path]:
+    """The sample with a pause after each word in `after`: its recording and alignment."""
+    sound = parselmouth.Sound(str(SAMPLE_WAV))
+    rate = sound.sampling_frequency
+    tg = parselmouth.read(str(SAMPLE_TEXTGRID))
+    cuts = sorted(w.end for w in read_textgrid(SAMPLE_TEXTGRID).words if w.label in after)
+    parts, t = [], 0.0
+    for c in cuts:
+        parts += [sound.extract_part(t, c), parselmouth.Sound(np.zeros(int(pause * rate)), rate)]
+        t = c
+    parts.append(sound.extract_part(t, sound.duration))
+    wav = folder / "paused.wav"
+    parselmouth.Sound.concatenate(parts).save(str(wav), "WAV")
+    tiers: dict[str, list[tuple[float, float, str]]] = {}
+    for i in range(1, int(call(tg, "Get number of tiers")) + 1):
+        out: list[tuple[float, float, str]] = []
+        for j in range(1, int(call(tg, "Get number of intervals", i)) + 1):
+            a = call(tg, "Get start time of interval", i, j)
+            b = call(tg, "Get end time of interval", i, j)
+            shift = pause * sum(c <= a + 1e-6 for c in cuts)
+            if any(abs(a - c) < 1e-6 for c in cuts):
+                out.append((a + shift - pause, a + shift, ""))
+            out.append((a + shift, b + shift, call(tg, "Get label of interval", i, j)))
+        tiers[call(tg, "Get tier name", i)] = out
+    return wav, write_textgrid(folder / "paused.TextGrid", tiers)
+
+
+def test_diagnosis(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
+    """A long pause and misheard th sounds: the score, and what each habit costs on it."""
+    wav, fakes.your_textgrid = _paused(tmp_path, {"you", "always", "want", "see"}, 0.4)
+    phones = read_textgrid(SAMPLE_TEXTGRID).phones
+    fakes.mishear = {i: "d" for i, p in enumerate(phones) if p.label == "DH"}
+    s = practice.habits_start(seed=1)
+    with pytest.raises(ValueError, match="at least 3 lines"):
+        practice.habits_diagnosis(s.id)
+    for i in (1, 3, 5):  # sentences: pauses count there
+        s = practice.habits_line(s.id, i, wav)
+    d = practice.habits_diagnosis(s.id)
+    assert d.target == "American" and d.lines == (1, 3, 5)
+    assert [a for a, _ in d.accents][0] in ("American", "Spanish")
+    assert d.you == pytest.approx(dict(d.accents)["American"])
+    by = {e.habit.id: e for e in d.effects}
+    assert by["pauses"].method == "resynthesis" and by["pauses"].lines == 3
+    assert by["pauses"].share == 1 and by["pauses"].fixed.endswith("habit-pauses.wav")
+    assert by["th"].method == "muting"
+    assert [e.gain for e in d.effects] == sorted((e.gain for e in d.effects), reverse=True)
+    # the shorter pause shows in the corrected recording
+    fixed = parselmouth.Sound(str(practice.file(by["pauses"].fixed)))
+    plain = parselmouth.Sound(str(practice.file(by["pauses"].plain)))
+    assert fixed.duration < plain.duration - 0.2
+    # kept until another line is analysed
+    scored = fakes.scored
+    assert practice.habits_diagnosis(s.id).to_dict() == d.to_dict() and fakes.scored == scored
+    client = TestClient(create_app(practice))
+    r = client.post(f"/api/habits/{s.id}/diagnosis").json()
+    assert r["effects"][0]["habit"]["id"] in by
+    assert any(e["fixed_url"] for e in r["effects"])

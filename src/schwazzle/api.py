@@ -10,6 +10,9 @@ an attempt and gets the comparison back. Results are dataclasses with JSON-ready
                         corrected-<fixes>.wav   your voice with durations/F0 corrected
     habits/<id>/session.json                    a habits session: its lines to read
                /line-<n>.json                   what line n showed (an attempt each)
+               /diagnosis.json                  accent score and what each habit costs
+    attempts/.../habit-<id>.wav                 your line with one habit corrected
+    *.accents.json                              the accent classifier on that recording
 """
 
 import hashlib
@@ -27,8 +30,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from schwazzle import audio, habits, live, recognize, resynth, score, spectrum, tts
-from schwazzle.accent import Accent
+from schwazzle.accent import Accent, Habit
 from schwazzle.align import (
     AlignerMissing,
     Alignment,
@@ -233,6 +238,103 @@ class HabitsSession:
         }
 
 
+@dataclass(frozen=True)
+class HabitEffect:
+    """How much one habit costs you on the accent score: the score's change when it is
+    corrected in lines where it showed.
+
+    method: "resynthesis" (your recording with the habit corrected where it showed, against
+    the plain resynthesis) or "muting" (the words where it showed replaced by silence, against
+    the same number of your other words muted: how much more those words pull the score down
+    than your others; rougher). gain: the change in a line where it shows (`per_line`) times
+    the share of lines it shows in: what correcting it everywhere would be worth on average.
+    """
+
+    habit: Habit
+    state: str
+    method: str
+    gain: float
+    per_line: float
+    share: float  # of the lines where it had a chance, those where it showed
+    lines: int  # lines measured
+    plain: str = ""  # resynthesis: one measured line, as it was and corrected
+    fixed: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "habit": self.habit.to_dict(),
+            "state": self.state,
+            "method": self.method,
+            "gain": round(self.gain, 3),
+            "per_line": round(self.per_line, 3),
+            "share": round(self.share, 3),
+            "lines": self.lines,
+            "plain": self.plain,
+            "fixed": self.fixed,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any], accent: Accent) -> "HabitEffect":
+        habit = next(h for h in accent.habits if h.id == d["habit"]["id"])
+        return cls(
+            habit,
+            str(d["state"]),
+            str(d["method"]),
+            float(d["gain"]),
+            float(d["per_line"]),
+            float(d["share"]),
+            int(d["lines"]),
+            str(d["plain"]),
+            str(d["fixed"]),
+        )
+
+
+@dataclass(frozen=True)
+class Diagnosis:
+    """A habits session's accent score, and which habits move it most."""
+
+    target: str  # the accent aimed for, e.g. "American"
+    you: float  # its probability, averaged over your lines
+    reference: float  # the same for the native voice saying the same lines
+    accents: tuple[tuple[str, float], ...]  # the accents heard in you, most likely first
+    lines: tuple[int, ...]  # the lines scored
+    effects: tuple[HabitEffect, ...]  # biggest gain first
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "target": self.target,
+            "you": round(self.you, 3),
+            "reference": round(self.reference, 3),
+            "accents": [[a, round(p, 3)] for a, p in self.accents],
+            "lines": list(self.lines),
+            "effects": [e.to_dict() for e in self.effects],
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any], accent: Accent) -> "Diagnosis":
+        return cls(
+            str(d["target"]),
+            float(d["you"]),
+            float(d["reference"]),
+            tuple((str(a), float(p)) for a, p in d["accents"]),
+            tuple(int(i) for i in d["lines"]),
+            tuple(e for e in (_effect(x, accent) for x in d["effects"]) if e is not None),
+        )
+
+
+def _effect(d: dict[str, Any], accent: Accent) -> HabitEffect | None:
+    try:
+        return HabitEffect.from_dict(d, accent)
+    except StopIteration:  # a habit no longer in the accent's list
+        return None
+
+
+# The diagnosis scores at most this many of a session's lines (the latest), and measures each
+# habit on at most EFFECT_LINES of the lines where it showed most; it needs MIN_DIAGNOSIS
+# lines analysed.
+DIAGNOSIS_LINES, EFFECT_LINES, MIN_DIAGNOSIS = 20, 3, 3
+TOP_ACCENTS = 4
+
 _ORDER = {"found": 0, "checking": 1, "waiting": 2, "cleared": 3, "unavailable": 4}
 PLAN_LINES = 120  # more than anyone reads in a session
 
@@ -247,6 +349,7 @@ class Practice:
         align: Align = _align,
         recognize: Recognize | None = _recognize,
         probability: score.Probability | None = None,
+        accents: score.Distribution | None = None,
     ) -> None:
         self.data_dir = data_dir.resolve()
         self.accent = accent
@@ -256,6 +359,9 @@ class Practice:
         if probability is None and accent.scorer:
             probability = score.classifier(accent.scorer.model, accent.scorer.target)
         self._probability = probability
+        if accents is None and accent.scorer:
+            accents = score.distribution(accent.scorer.model)
+        self._accents = accents
         self._locks: dict[str, threading.Lock] = {}
         self._live: dict[str, LiveSetup] = {}
         self._locks_lock = threading.Lock()
@@ -326,8 +432,14 @@ class Practice:
         if unknown := set(fixes) - set(resynth.FIXES):
             raise ValueError(f"unknown correction: {', '.join(sorted(unknown))}")
         folder = self._attempt_folder(attempt_id)
-        dst = folder / f"corrected-{'+'.join(fixes) or 'none'}.wav"
-        with self._lock(attempt_id):
+        return self._resynthesis(folder, f"corrected-{'+'.join(fixes) or 'none'}", fixes)
+
+    def _resynthesis(
+        self, folder: Path, name: str, fixes: Iterable[str], spans: resynth.Spans | None = None
+    ) -> str:
+        """`folder`'s recording with `fixes` (within `spans`), saved once as `name`.wav."""
+        dst = folder / f"{name}.wav"
+        with self._lock(folder.name):
             if not dst.exists():
                 saved = json.loads((folder / "result.json").read_text(encoding="utf-8"))
                 ref = self.reference(saved["text"], saved["voice"]).analysis
@@ -335,7 +447,7 @@ class Practice:
                 you = analyze(wav, read_textgrid(folder / "you.TextGrid"), accent=self.accent)
                 comparison = compare(ref, you, self.accent)
                 part = dst.with_suffix(".part.wav")
-                resynth.correct(wav, you, ref, comparison, fixes, part)
+                resynth.correct(wav, you, ref, comparison, fixes, part, spans)
                 part.rename(dst)
         return str(dst.relative_to(self.data_dir))
 
@@ -533,6 +645,136 @@ class Practice:
             tuple(lines),
             tuple(standings),
         )
+
+    def habits_diagnosis(self, session_id: str) -> Diagnosis:
+        """The accent score of a habits session (the classifier on its latest lines, and on
+        the native voice saying them), and how much each habit seen so far costs on it: the
+        habits are corrected one at a time and the lines scored again (see HabitEffect).
+        Takes a minute or two; kept until more lines are analysed."""
+        if self._accents is None or self.accent.scorer is None:
+            raise ValueError("there is no accent classifier for this accent")
+        status = self.habits_status(session_id)
+        lines = [r for r in status.lines if not r.error][-DIAGNOSIS_LINES:]
+        if len(lines) < MIN_DIAGNOSIS:
+            raise ValueError(f"read at least {MIN_DIAGNOSIS} lines first")
+        folder = self._session_folder(session_id)
+        cached = folder / "diagnosis.json"
+        indices = tuple(r.index for r in lines)
+        with self._lock(session_id + ":diagnosis"):
+            if cached.exists():
+                old = Diagnosis.from_dict(json.loads(cached.read_text("utf-8")), self.accent)
+                if old.lines == indices:
+                    return old
+            result = self._diagnose(status, lines)
+            cached.write_text(json.dumps(result.to_dict()), encoding="utf-8")
+        return result
+
+    def _diagnose(self, status: HabitsSession, lines: list[LineResult]) -> Diagnosis:
+        assert self.accent.scorer is not None
+        target = self.accent.scorer.target
+        yours = [self._accents_of(self.file(r.you_audio)) for r in lines]
+        native = [self._accents_of(self.file(r.ref_audio)) for r in lines]
+        labels = sorted({k for d in yours for k in d})
+        mean = {k: float(np.mean([d.get(k, 0.0) for d in yours])) for k in labels}
+        heard = sorted(mean.items(), key=lambda kv: -kv[1])[:TOP_ACCENTS]
+        effects = []
+        for standing in status.standings:
+            if standing.state not in ("found", "checking") or not standing.hits:
+                continue
+            effect = self._habit_effect(standing, lines, target)
+            if effect is not None:
+                effects.append(effect)
+        effects.sort(key=lambda e: -e.gain)
+        return Diagnosis(
+            target,
+            mean.get(target, 0.0),
+            float(np.mean([d.get(target, 0.0) for d in native])),
+            tuple(heard),
+            tuple(r.index for r in lines),
+            tuple(effects),
+        )
+
+    def _habit_effect(
+        self, standing: habits.Standing, lines: list[LineResult], target: str
+    ) -> HabitEffect | None:
+        h = standing.habit
+        chances = {r.index: [o for o in r.observations if o.habit == h.id] for r in lines}
+        chances = {i: os for i, os in chances.items() if os}
+        hit_lines = [r for r in lines if any(o.hit for o in chances.get(r.index, []))]
+        if not hit_lines:
+            return None
+        hit_lines.sort(key=lambda r: -sum(o.hit for o in chances[r.index]))
+        method = "resynthesis" if h.kind in habits.CORRECTIONS else "muting"
+        gains: list[float] = []
+        plain = fixed = ""
+        for r in hit_lines[:EFFECT_LINES]:
+            hits = [o for o in chances[r.index] if o.hit]
+            folder = self._attempt_folder(r.attempt)
+            if method == "resynthesis":
+                whole = h.kind in habits.WHOLE_LINE
+                spans = None if whole else [o.you_time for o in hits if o.you_time]
+                base = self._resynthesis(folder, "corrected-none", [])
+                better = self._resynthesis(
+                    folder, f"habit-{h.id}", habits.CORRECTIONS[h.kind], spans
+                )
+                before = self._accents_of(self.file(base)).get(target, 0.0)
+                after = self._accents_of(self.file(better)).get(target, 0.0)
+                gains.append(after - before)
+                plain, fixed = plain or base, fixed or better
+            else:
+                gain = self._muting_gain(folder, hits, target)
+                if gain is not None:
+                    gains.append(gain)
+        if not gains:
+            return None
+        share = len(hit_lines) / len(chances)
+        per_line = float(np.mean(gains))
+        return HabitEffect(
+            h, standing.state, method, per_line * share, per_line, share, len(gains), plain, fixed
+        )
+
+    def _muting_gain(
+        self, folder: Path, hits: list[habits.Observation], target: str
+    ) -> float | None:
+        """The score with the words where a habit showed muted, minus the score with as
+        many of your other words muted (the most similar in length)."""
+        assert self._accents is not None
+        words = read_textgrid(folder / "you.TextGrid").words
+        times = [o.you_time for o in hits if o.you_time]
+        hit = [w for w in words if any(w.start <= (a + b) / 2 < w.end for a, b in times)]
+        others = [w for w in words if w not in hit]
+        if not hit or len(others) < len(hit):
+            return None
+        length = float(np.mean([w.end - w.start for w in hit]))
+        others.sort(key=lambda w: abs(w.end - w.start - length))
+        x = score.samples(folder / "you.wav")
+        muted = self._classify(score.mute(x, [(w.start, w.end) for w in hit])).get(target, 0.0)
+        control = others[: len(hit)]
+        baseline = self._classify(score.mute(x, [(w.start, w.end) for w in control]))
+        return muted - baseline.get(target, 0.0)
+
+    def _classify(self, x: np.ndarray) -> dict[str, float]:
+        """The accent classifier on samples `x`; if it can't run, an error the user can read
+        (details in the log)."""
+        assert self._accents is not None
+        try:
+            return self._accents(x)
+        except Exception as e:
+            log.exception("accent classifier failed")
+            raise ValueError(
+                "The accent classifier couldn't run on this server, so there is no score. "
+                "The details are in the server log."
+            ) from e
+
+    def _accents_of(self, wav: Path) -> dict[str, float]:
+        """The accent classifier on `wav`, cached next to it."""
+        assert self._accents is not None
+        cached = wav.with_suffix(".accents.json")
+        if cached.exists():
+            return {str(k): float(v) for k, v in json.loads(cached.read_text("utf-8")).items()}
+        result = self._classify(score.samples(wav))
+        cached.write_text(json.dumps(result), encoding="utf-8")
+        return result
 
     def _session_folder(self, session_id: str) -> Path:
         folder = self.data_dir / "habits" / session_id
