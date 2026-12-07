@@ -6,7 +6,7 @@
 const SCREENS = ["home", "gym", "drill", "check"];
 const profileKey = () => "schwazzle.profile." + accent.code;
 // your calibration's vowels and recording, to show on the chart before any live try
-const calibKey = () => "schwazzle.calibration." + accent.code;
+const calibKey = () => "schwazzle.calibration.v2." + accent.code;  // v2: measured as live tries are
 const myCalibration = () => JSON.parse(localStorage.getItem(calibKey()) || "null");
 
 function showScreen(id) {
@@ -89,7 +89,7 @@ async function streamMic(stream, { onFrames, record, profile }) {
     for (const b of me.queue) ws.send(b);
     me.queue = [];
   };
-  ws.onmessage = (e) => { if (live === me) onFrames(JSON.parse(e.data).frames); };
+  ws.onmessage = (e) => { if (live === me) { const d = JSON.parse(e.data); onFrames(d.frames, null, d.vowels || []); } };
   ws.onclose = (e) => { if (live === me) onFrames(null, e.code === 1003 ? e.reason : "The connection to the server closed."); };
 
   const send = (x) => {
@@ -187,7 +187,7 @@ async function getSetup() {
 async function openGym(kind) {
   showScreen("gym");
   gym.kind = kind;
-  gym.stroke = []; gym.last = null;
+  gym.stroke = []; gym.last = null; gym.vowel = null;
   const diph = kind === "diphthongs";
   $("gym-title").textContent = diph ? "Diphthongs" : "Vowels";
   $("gym-about").textContent = diph
@@ -226,6 +226,8 @@ function openGymTargets() {
   const t = targetsOfKind()[gym.target], m = t && mine(t);
   gym.stroke = [];
   gym.last = m ? m.points.map((z) => ({ z })) : null;
+  gym.vowel = m ? m.points : null;  // the part of the last try that was judged
+  gym.ended = null;
   gym.lastFromCalibration = !!m;
   $("gym-mine").hidden = !m;
   setStatus($("gym-status"), "");
@@ -247,11 +249,23 @@ function mine(t) { return myCalibration()?.vowels.find((v) => v.ipa === t.ipa) |
 
 // In the circle? A diphthong must start and end in its circles. null: nothing to judge.
 function verdict(t, m) {
-  if (!m || !gym.setup) return null;
+  return m && gym.setup ? judge(t, m.points).ok : null;
+}
+
+// A vowel (its F1, F2 z-scores frame by frame) against a target. A monophthong: is its middle
+// (the median) in the circle, and how much of it is. A diphthong: does it start in the start
+// circle and end in the end one (within its first and last quarter).
+function judge(t, pts) {
   const tol = gym.setup.tolerance;
-  if (t.points.length > 1 && m.points.length > 1) return near(m.points[0], t.points[0], tol) && near(m.points.at(-1), t.points.at(-1), tol);
-  const p = m.points[Math.floor(m.points.length / 2)];
-  return t.points.some((q) => near(p, q, tol));
+  if (t.points.length > 1 && pts.length > 1) {
+    const n = Math.max(1, Math.round(pts.length / 4));
+    const start = pts.slice(0, n).some((z) => near(z, t.points[0], tol));
+    const end = pts.slice(-n).some((z) => near(z, t.points.at(-1), tol));
+    return { ok: start && end, start, end };
+  }
+  const med = [0, 1].map((k) => { const v = pts.map((z) => z[k]).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; });
+  const share = pts.filter((z) => t.points.some((q) => near(z, q, tol))).length / pts.length;
+  return { ok: t.points.some((q) => near(med, q, tol)), share, middle: med };
 }
 
 function targetsOfKind() { return gym.setup.targets.filter((t) => t.diphthong === (gym.kind === "diphthongs")); }
@@ -357,12 +371,19 @@ function drawTrace() {
   if (!g || !gym.scale) return;
   const { X, Y } = gym.scale, pts = (stroke) => stroke.map((f) => `${X(f.z[1]).toFixed(1)},${Y(f.z[0]).toFixed(1)}`).join(" ");
   let s = "";
-  if (gym.last?.length) {
-    // your last try (or your calibration's), faint, ending in a hollow dot
-    const end = gym.last.at(-1).z, word = gym.lastFromCalibration ? mine(targetsOfKind()[gym.target])?.example : null;
-    if (gym.last.length > 1) s += `<polyline points="${pts(gym.last)}" fill="none" stroke="${C.you}" stroke-width="2.5" opacity=".5" stroke-linejoin="round"/>`;
-    s += `<circle cx="${X(end[1])}" cy="${Y(end[0])}" r="7" fill="${C.bg}" stroke="${C.you}" stroke-width="2.5" opacity=".8"/>`;
-    if (word) s += `<text x="${X(end[1]) + 11}" y="${Y(end[0]) + 4}" style="fill:${C.you};font-size:13px">“${esc(word)}”</text>`;
+  if (gym.last?.length && !gym.lastFromCalibration && gym.last.length > 1) {
+    // your whole last try, faint: consonants and glides included
+    s += `<polyline points="${pts(gym.last)}" fill="none" stroke="${C.you}" stroke-width="2" opacity=".25" stroke-linejoin="round"/>`;
+  }
+  if (gym.vowel?.length) {
+    // the part judged: the vowel, bold, ending in a hollow dot (a diphthong) or a hollow dot
+    // at its middle (a monophthong)
+    const t0 = targetsOfKind()[gym.target], v = gym.vowel, dip = t0?.points.length > 1;
+    const at = dip || !t0 ? v.at(-1) : judge(t0, v).middle;
+    const word = gym.lastFromCalibration ? mine(t0)?.example : null;
+    if (v.length > 1) s += `<polyline points="${v.map((z) => `${X(z[1]).toFixed(1)},${Y(z[0]).toFixed(1)}`).join(" ")}" fill="none" stroke="${C.you}" stroke-width="4" opacity=".75" stroke-linejoin="round" stroke-linecap="round"/>`;
+    s += `<circle cx="${X(at[1])}" cy="${Y(at[0])}" r="7" fill="${C.bg}" stroke="${C.you}" stroke-width="3"/>`;
+    if (word) s += `<text x="${X(at[1]) + 11}" y="${Y(at[0]) + 4}" style="fill:${C.you};font-size:13px">“${esc(word)}”</text>`;
   }
   const t = targetsOfKind()[gym.target], tol = gym.setup.tolerance, now = gym.stroke.at(-1);
   // which target circle you're in now (a diphthong's start or end), highlighted
@@ -391,39 +412,38 @@ function drawTrace() {
 
 const near = (z, p, tol) => Math.hypot(z[0] - p[0], z[1] - p[1]) <= tol;
 
-function gymFrames(frames, error) {
+function gymFrames(frames, error, vowels = []) {
   if (!frames) {
     stopLive(); gym.listening = false; gymLiveButton(false); drawTrace();
     return showError($("gym-status"), error || "The live analysis stopped.");
   }
-  const t = targetsOfKind()[gym.target], tol = gym.setup.tolerance;
   for (const f of frames) {
     if (f.z) { gym.stroke.push(f); gym.gap = 0; continue; }
     gym.gap = (gym.gap || 0) + 1;
     if (gym.stroke.length && gym.gap >= 6) {  // 0.12 s without a vowel: that try is over
-      if (gym.stroke.length >= 3) { gym.last = gym.stroke; gym.lastFromCalibration = false; summarise(t, tol); }
+      if (gym.stroke.length >= 3) gym.ended = gym.stroke;
       gym.stroke = [];
     }
+  }
+  // the server's verdict on where the vowel was (live.py, `nucleus`): that part is judged
+  for (const v of vowels) {
+    gym.last = gym.ended || gym.last;
+    gym.vowel = v.points;
+    gym.lastFromCalibration = false;
+    summarise(targetsOfKind()[gym.target]);
   }
   gym.stroke = gym.stroke.slice(-150);  // the last 3 s
   requestAnimationFrame(drawTrace);
 }
 
-// When a try ends: how much of it was on target.
-function summarise(t, tol) {
-  if (!t) return;
-  const st = gym.last, el = $("gym-status");
-  if (t.diphthong) {
-    const n = Math.max(1, Math.round(st.length / 4));
-    const start = st.slice(0, n).some((f) => near(f.z, t.points[0], tol));
-    const end = st.slice(-n).some((f) => near(f.z, t.points.at(-1), tol));
-    el.className = start && end ? "ontarget" : "";
-    el.textContent = `Last try: start ${start ? "✓ on target" : "✗ off target"}, end ${end ? "✓ on target" : "✗ off target"}.`;
-  } else {
-    const share = st.filter((f) => near(f.z, t.points[0], tol)).length / st.length;
-    el.className = share >= 0.5 ? "ontarget" : "";
-    el.textContent = `Last try: ${Math.round(share * 100)}% of the vowel on target.`;
-  }
+// When a try ends: whether its vowel was on target.
+function summarise(t) {
+  if (!t || !gym.vowel) return;
+  const j = judge(t, gym.vowel), el = $("gym-status");
+  el.className = j.ok ? "ontarget" : "";
+  el.textContent = t.points.length > 1
+    ? `Last try: start ${j.start ? "✓ in" : "✗ outside"}, end ${j.end ? "✓ in" : "✗ outside"} (bold: the vowel, without the consonants).`
+    : `Last try: ${j.ok ? "✓ in the circle" : "✗ outside the circle"}, ${Math.round(j.share * 100)}% of the vowel in it (bold: the vowel, without the consonants).`;
 }
 
 // ---------- words and phrases: one text, record, the graphs ----------

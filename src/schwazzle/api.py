@@ -279,7 +279,7 @@ class Practice:
             self._live[voice] = LiveSetup(
                 self.accent.calibration,
                 profile,
-                live.targets(examples.analysis, self.accent, profile),
+                live.targets(examples.analysis, self.accent, profile, self.file(examples.audio)),
                 examples.audio,
                 live.ON_TARGET,
             )
@@ -292,7 +292,9 @@ class Practice:
         attempt = self.attempt(self.accent.calibration, upload, voice)
         analysis = attempt.you.analysis
         profile = live.Profile.of(analysis)
-        return Calibration(profile, live.vowels(analysis, self.accent, profile), attempt.you.audio)
+        wav = self.file(attempt.you.audio)
+        mine = live.vowels(analysis, self.accent, profile, wav)
+        return Calibration(profile, mine, attempt.you.audio)
 
     def accent_score(self, attempt_id: str) -> score.AccentScore:
         """How much the accent classifier hears the target accent in an attempt, in the

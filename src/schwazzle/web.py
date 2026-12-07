@@ -155,7 +155,9 @@ def create_app(practice: Practice) -> FastAPI:
     @app.websocket("/api/live")
     async def live_stream(ws: WebSocket) -> None:
         """First message: JSON {"rate": Hz, "profile": {...} or null}. Then binary messages of
-        16-bit little-endian mono samples; each is answered with {"frames": [...]}."""
+        16-bit little-endian mono samples; each is answered with {"frames": [...], "vowels":
+        [...]}: the frames it completes, and the vowels of the stretches of voice that ended
+        in it."""
         await ws.accept()
         try:
             hello = await ws.receive_json()
@@ -170,7 +172,8 @@ def create_app(practice: Practice) -> FastAPI:
                 x = np.frombuffer(data, dtype="<i2").astype(np.float64) / 32768.0
                 frames = await run_in_threadpool(tracker.feed, x)
                 if frames:
-                    await ws.send_json({"frames": [f.to_dict() for f in frames]})
+                    vowels = [v.to_dict() for v in tracker.vowels()]
+                    await ws.send_json({"frames": [f.to_dict() for f in frames], "vowels": vowels})
         except WebSocketDisconnect:
             pass
 

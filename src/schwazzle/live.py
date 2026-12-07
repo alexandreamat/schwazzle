@@ -4,6 +4,17 @@ The browser streams the microphone in small chunks; a `Tracker` measures each ne
 with the same Praat algorithms as the full analysis (measure.py) and returns one `Frame`
 every STEP seconds: loudness, F0, and F1/F2 as Lobanov z-scores.
 
+Only your voice counts: a frame has a pitch only if it is loud enough, clearly periodic
+(harmonics-to-noise ratio, HNR, at least MIN_HNR: most noise, hiss and clatter is not) and
+within your pitch range; it has a vowel position only if that position is one a human vowel
+can have (within MAX_Z of your mean). A tone, music or another voice far from yours is left
+out.
+
+When a stretch of voice ends, `nucleus` picks out its vowel: the loud, steady middle. The
+consonants around a vowel are quieter (d, r, l, n) or unvoiced (s, t), and the glides into
+and out of them move fast; scoring only the nucleus keeps "dress" from being judged on its
+d and r.
+
 Lobanov z-scores need the speaker's vowel space: the mean and spread of their F1 and F2.
 A whole-text analysis takes them from that text's vowels. Live, there is no text, so they
 come from a `Profile`, measured once on a short calibration list of words, one per vowel
@@ -11,7 +22,9 @@ come from a `Profile`, measured once on a short calibration list of words, one p
 both speakers' vowels are normalised over the same vowels and land on the same chart.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -25,12 +38,32 @@ CONTEXT = 0.1  # s of earlier sound analysed with each new chunk (pitch needs a 
 LEVEL_WINDOW = 0.03  # s, for the loudness of a frame
 MAX_BUFFER = 2.0  # s of sound kept
 SMOOTH = 5  # frames: F1 and F2 are a trimmed mean of the last few voiced frames
-# How close to a target (z-score distance) counts as on it, live: stricter than the 0.75 SD at
-# which the full comparison notes a vowel difference, since here you are aiming for it.
-ON_TARGET = 0.5
+# How close to a target (z-score distance) counts as on it, live. Two native voices (Kokoro's
+# af_heart and am_michael) land in each other's circles 65% of the time at 0.5, 70% at 0.65,
+# 81% at 0.75; 0.65 still keeps apart the vowels Spanish speakers merge (KIT and FLEECE are
+# about 1.1 apart, LOT and STRUT 0.64).
+ON_TARGET = 0.65
 # A frame is speech if it is within this of the loudest so far, and above an absolute floor
 # (the loudest so far is meaningless while there has only been room noise).
 MIN_LEVEL_BELOW_PEAK, MIN_LEVEL = 30.0, -55.0  # dB; dB re full scale
+# Voice, not noise: harmonics-to-noise ratio (dB). 95% of vowel frames in running speech are
+# above 4 dB; noise with a spurious pitch is far below 0.
+MIN_HNR = 5.0
+# A voice has many harmonics; a whistle or a pure tone has one (which the pitch tracker can
+# read as a lower pitch). At least MIN_HARMONICS of the first ten must be within HARMONIC_DB
+# of the strongest.
+MIN_HARMONICS, HARMONIC_DB = 3, 25.0
+# A vowel position further than this (z-scores) from your mean, on F1 or F2, is no vowel of
+# yours: a mistracked formant, or not a voice.
+MAX_Z = 3.5
+# Vowels: a stretch of voice ends after GAP frames without a vowel position (0.12 s). Its
+# vowel is the run around its loudest frame within NUCLEUS_DB of it, less TRIM of it (the
+# glides into and out of the consonants).
+GAP = 6
+NUCLEUS_DB = 6.0
+# Left out of that run at its start and end: more at the start, where a voiced consonant
+# (n, m, l, r) usually is, and where the smoothing (SMOOTH) still carries it over.
+TRIM = (0.3, 0.1)
 
 
 @dataclass(frozen=True)
@@ -122,6 +155,10 @@ class Tracker:
         self._peak = -np.inf  # dB, loudest frame so far
         self._voiced_f0: list[float] = []  # for semitones without a profile
         self._recent: list[tuple[float, float]] = []  # last voiced F1, F2 (Hz)
+        self._stretch: list[tuple[Frame, tuple[float, float]]] = []  # the current stretch of
+        # voice: each frame with its own (unsmoothed) F1, F2 z-scores
+        self._gap = 0  # frames since its last vowel position
+        self._vowels: list[Vowel] = []  # ended stretches' vowels, not yet taken
 
     def feed(self, samples: np.ndarray) -> list[Frame]:
         x = np.asarray(samples, dtype=np.float64).ravel()
@@ -145,6 +182,7 @@ class Tracker:
         formant = sound.to_formant_burg(
             time_step=STEP, max_number_of_formants=5, maximum_formant=self.formant_ceiling
         )
+        harmonicity = sound.to_harmonicity_cc(time_step=STEP / 2, minimum_pitch=self.pitch_floor)
         out = []
         half = int(LEVEL_WINDOW * self.rate / 2)
         while self._next <= last:
@@ -157,22 +195,51 @@ class Tracker:
             level = db - self._peak
             f0 = pitch.get_value_at_time(t)
             speech = level > -MIN_LEVEL_BELOW_PEAK and db > MIN_LEVEL
-            f0v = float(f0) if speech and np.isfinite(f0) else None
-            z = None
+            voice = (
+                speech
+                and np.isfinite(f0)
+                and harmonicity.get_value(t) >= MIN_HNR
+                and _harmonics(seg, i, float(f0), self.rate) >= MIN_HARMONICS
+            )
+            f0v = float(f0) if voice else None
+            z = raw = None
             if f0v is not None:
                 self._voiced_f0.append(f0v)
                 f1, f2 = formant.get_value_at_time(1, t), formant.get_value_at_time(2, t)
                 if np.isfinite(f1) and np.isfinite(f2):
                     self._recent = [*self._recent[-(SMOOTH - 1) :], (float(f1), float(f2))]
                     if self.profile:
+                        raw = self.profile.z(float(f1), float(f2))
                         # the middle values only: robust to a frame where the tracker took
                         # one formant for another, without the steps a median makes
                         r = np.sort(np.array(self._recent), axis=0)
                         m = r[1:-1].mean(axis=0) if len(r) >= 3 else r.mean(axis=0)
                         z = self.profile.z(float(m[0]), float(m[1]))
+                        if max(abs(z[0]), abs(z[1])) > MAX_Z:
+                            z = None
             else:
                 self._recent = []  # a pause: the next vowel starts afresh
-            out.append(Frame(t, float(level), f0v, self._semitones(f0v), z))
+            frame = Frame(t, float(level), f0v, self._semitones(f0v), z)
+            out.append(frame)
+            self._follow(frame, raw)
+        return out
+
+    def _follow(self, frame: Frame, raw: tuple[float, float] | None) -> None:
+        """Group frames into stretches of voice; when one ends, keep its vowel."""
+        if frame.z is not None:
+            self._stretch.append((frame, raw or frame.z))
+            self._gap = 0
+            return
+        self._gap += 1
+        if self._stretch and self._gap >= GAP:
+            v = nucleus(_centred(self._stretch))
+            if v is not None:
+                self._vowels.append(v)
+            self._stretch = []
+
+    def vowels(self) -> list["Vowel"]:
+        """The vowels of the stretches of voice that have ended since the last call."""
+        out, self._vowels = self._vowels, []
         return out
 
     def _semitones(self, f0: float | None) -> float | None:
@@ -187,6 +254,77 @@ class Tracker:
             drop = int((keep - self._buf_start) * self.rate)
             self._buf = self._buf[drop:]
             self._buf_start += drop / self.rate
+
+
+@dataclass(frozen=True)
+class Vowel:
+    """The vowel of one stretch of voice: its steady part, frame by frame."""
+
+    start: float  # s
+    end: float
+    points: tuple[tuple[float, float], ...]  # F1, F2 z-scores
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "start": round(self.start, 3),
+            "end": round(self.end, 3),
+            "points": [[round(a, 2), round(b, 2)] for a, b in self.points],
+        }
+
+
+def _harmonics(x: np.ndarray, i: int, f0: float, rate: float) -> int:
+    """How many of the first ten harmonics of `f0` are strong (within HARMONIC_DB of the
+    strongest) in the sound around sample `i` (a window of three periods, at least 40 ms)."""
+    half = int(max(0.04, 3 / f0) * rate / 2)
+    chunk = x[max(0, i - half) : i + half]
+    if chunk.size < 16:
+        return 0
+    spectrum = np.abs(np.fft.rfft(chunk * np.hanning(chunk.size), 8192))
+    hz = rate / 8192
+    peaks = []
+    for k in range(1, 11):
+        if k * f0 > rate / 2 - f0:
+            break
+        lo, hi = int((k - 0.2) * f0 / hz), int((k + 0.2) * f0 / hz) + 1
+        peaks.append(spectrum[lo:hi].max())
+    if not peaks:
+        return 0
+    db = 20 * np.log10(np.array(peaks) + 1e-12)
+    return int(np.sum(db >= db.max() - HARMONIC_DB))
+
+
+def _centred(stretch: list[tuple[Frame, tuple[float, float]]]) -> list[Frame]:
+    """The stretch's frames with vowel positions smoothed around each frame (the median of it
+    and its neighbours) rather than over the frames before it, as live: once a stretch has
+    ended there is no need to lag, and a lag carries the consonant before a vowel into it."""
+    raw = np.array([r for _, r in stretch])
+    out = []
+    for i, (f, _) in enumerate(stretch):
+        m = np.median(raw[max(0, i - 1) : i + 2], axis=0)
+        out.append(Frame(f.t, f.level, f.f0, f.st, (float(m[0]), float(m[1]))))
+    return out
+
+
+def nucleus(frames: Sequence[Frame]) -> Vowel | None:
+    """The vowel of a stretch of voice: around its loudest frame, the frames within
+    NUCLEUS_DB of it, less TRIM. None if too short to judge."""
+    voiced = [f for f in frames if f.z is not None]
+    if len(voiced) < 3:
+        return None
+    levels = [f.level for f in voiced]
+    peak = int(np.argmax(levels))
+    floor = levels[peak] - NUCLEUS_DB
+    i = j = peak
+    while i > 0 and levels[i - 1] >= floor:
+        i -= 1
+    while j < len(voiced) - 1 and levels[j + 1] >= floor:
+        j += 1
+    run = voiced[i : j + 1]
+    a, b = int(len(run) * TRIM[0]), int(len(run) * TRIM[1])
+    if len(run) - a - b >= 3:
+        run = run[a : len(run) - b]
+    points = tuple(f.z for f in run if f.z is not None)
+    return Vowel(run[0].t, run[-1].t, points)
 
 
 @dataclass(frozen=True)
@@ -213,9 +351,14 @@ class Target:
         }
 
 
-def targets(analysis: Analysis, accent: Accent, profile: Profile) -> tuple[Target, ...]:
+def targets(
+    analysis: Analysis, accent: Accent, profile: Profile, wav: Path | None = None
+) -> tuple[Target, ...]:
     """Each vowel of `accent`, as the reference says it in its example word (a recording of
-    the example words, `examples_text`), in the reference's z-scores."""
+    the example words, `examples_text`), in the reference's z-scores. With the recording
+    (`wav`), measured as a live try is (`measured`), so that you and the reference are
+    measured the same way."""
+    x, rate = _samples(wav)
     out = []
     for info in dict.fromkeys(p for p in accent.phones.values() if p.vowel):
         for p in analysis.phones:
@@ -223,35 +366,94 @@ def targets(analysis: Analysis, accent: Accent, profile: Profile) -> tuple[Targe
                 continue
             if p.formants is None:
                 continue
-            out.append(_target(analysis, accent, profile, p))
+            out.append(_target(analysis, accent, profile, p, x, rate))
             break
     return tuple(out)
 
 
-def vowels(analysis: Analysis, accent: Accent, profile: Profile) -> tuple[Target, ...]:
+def vowels(
+    analysis: Analysis, accent: Accent, profile: Profile, wav: Path | None = None
+) -> tuple[Target, ...]:
     """The first of each vowel in `analysis` (e.g. your calibration recording), in the
-    speaker's own z-scores; `example` is the word it was said in."""
+    speaker's own z-scores; `example` is the word it was said in. With the recording, measured
+    as a live try is."""
+    x, rate = _samples(wav)
     out: dict[str, Target] = {}
     for p in analysis.phones:
         info = accent.phone(p.phone)
         if info.vowel and p.formants is not None and info.ipa not in out:
-            out[info.ipa] = _target(analysis, accent, profile, p)
+            out[info.ipa] = _target(analysis, accent, profile, p, x, rate)
     return tuple(out.values())
 
 
-def _target(analysis: Analysis, accent: Accent, profile: Profile, p: Phone) -> Target:
+def measured(
+    x: np.ndarray,
+    rate: float,
+    profile: Profile,
+    word: tuple[float, float],
+    vowel: tuple[float, float],
+    diphthong: bool,
+) -> tuple[tuple[float, float], ...] | None:
+    """A vowel (`vowel`, start and end in s, in `word`) of recording `x`, measured as a live
+    try: the word tracked, the nucleus that overlaps the vowel most; its median, or for a
+    diphthong the medians of its first and last quarter. None if no nucleus overlaps it."""
+    a, b = max(0, int((word[0] - 0.05) * rate)), min(x.size, int((word[1] + 0.05) * rate))
+    seg = np.concatenate([x[a:b], np.zeros(int(0.3 * rate))])
+    tracker, found, n = Tracker(rate, profile), [], int(0.05 * rate)
+    for i in range(0, seg.size, n):
+        tracker.feed(seg[i : i + n])
+        found += tracker.vowels()
+    t0 = a / rate  # the tracker's times start at the segment
+
+    def overlap(v: Vowel) -> float:
+        return min(v.end + t0, vowel[1]) - max(v.start + t0, vowel[0])
+
+    found = [v for v in found if overlap(v) > 0]
+    if not found:
+        return None
+    best = max(found, key=overlap)
+    # only its frames inside the vowel: the alignment knows where a loud m or l ends
+    times = best.start + t0 + STEP * np.arange(len(best.points))
+    inside = [z for t, z in zip(times, best.points, strict=True) if vowel[0] <= t <= vowel[1]]
+    pts = np.array(inside if len(inside) >= 2 else best.points)
+    if diphthong and len(pts) >= 2:
+        q = max(1, round(len(pts) / 4))
+        ends = (np.median(pts[:q], axis=0), np.median(pts[-q:], axis=0))
+        return tuple((float(m[0]), float(m[1])) for m in ends)
+    m = np.median(pts, axis=0)
+    return ((float(m[0]), float(m[1])),)
+
+
+def _samples(wav: Path | None) -> tuple[np.ndarray, float]:
+    if wav is None:
+        return np.zeros(0), 0.0
+    sound = parselmouth.Sound(str(wav))
+    if sound.n_channels > 1:
+        sound = sound.convert_to_mono()
+    return sound.values[0], float(sound.sampling_frequency)
+
+
+def _target(
+    analysis: Analysis, accent: Accent, profile: Profile, p: Phone, x: np.ndarray, rate: float
+) -> Target:
     info = accent.phone(p.phone)
     assert p.formants is not None
-    track = p.track if info.diphthong and p.track else (p.formants[:2],)
     word = [q for q in analysis.phones if q.word_index == p.word_index]
+    span, own = (word[0].start, word[-1].end), (p.start, p.end)
+    got = measured(x, rate, profile, span, own, info.diphthong) if rate else None
+    if got is not None:
+        points = got
+    else:  # no recording, or no vowel found live: the full analysis's measurement
+        track = p.track if info.diphthong and p.track else (p.formants[:2],)
+        points = tuple(profile.z(f1, f2) for f1, f2 in track)
     glide = info.offglide
-    split = glide and len(track) > 1 and info.ipa.endswith(glide) and len(info.ipa) > len(glide)
+    split = glide and len(points) > 1 and info.ipa.endswith(glide) and len(info.ipa) > len(glide)
     parts = (info.ipa[: -len(glide)], glide) if split and glide else (info.ipa,)
     return Target(
         info.ipa,
         p.word.lower(),
         info.diphthong,
-        tuple(profile.z(f1, f2) for f1, f2 in track),
+        points,
         word[0].start,
         word[-1].end,
         parts,
