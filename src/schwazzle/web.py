@@ -29,7 +29,6 @@ from schwazzle.api import HabitsSession, Practice, UnknownAttempt, UnknownSessio
 from schwazzle.audio import AudioError
 
 MAX_UPLOAD = 20 * 1024 * 1024  # bytes; minutes of compressed audio
-PREPARE_AHEAD = 2  # habits lines whose reference is made while you read the one before
 
 log = logging.getLogger("schwazzle")
 
@@ -296,7 +295,7 @@ def default_app() -> FastAPI:
         threading.Thread(
             target=score.warm_up, args=(chosen.scorer.model, chosen.scorer.target), daemon=True
         ).start()
-    return create_app(Practice(data, chosen, prepare_ahead=PREPARE_AHEAD))
+    return create_app(Practice(data, chosen))
 
 
 def main() -> None:

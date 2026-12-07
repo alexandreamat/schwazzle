@@ -15,7 +15,7 @@ sound and feature, resynthesise the fix. Plan and pipeline: README.md.
   Results are dataclasses with a JSON-ready `to_dict()`.
 - Nothing language-specific in Python. Accents are folders of YAML in
   `src/schwazzle/accents/<code>/` (accent.yaml, phones.yaml, repertoire.yaml, habits.yaml,
-  words.yaml), loaded by `accent.py`. Must eventually support any accent or language.
+  words.yaml, sentences.yaml), loaded by `accent.py`. Must eventually support any accent or language.
 - Transcription: modern IPA (diphthongs as vowel + j/w, e.g. FLEECE /ij/), one symbol per
   label. The recogniser's own symbols are kept separately (phones.yaml `heard`); diphthongs
   are marked by `offglide`, never inferred from the symbol. Mergers (cot–caught...) are

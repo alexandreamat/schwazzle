@@ -5,8 +5,9 @@
 - phones.yaml: the aligner's phone labels, with the IPA symbol shown, the recogniser's
   symbol, example word, vowel or not, and a diphthong's offglide;
 - repertoire.yaml: practice items in groups;
-- habits.yaml, words.yaml (optional): the speech habits the habits session looks for, and
-  the common words it gives to read (habits.py).
+- habits.yaml, words.yaml, sentences.yaml (optional): the speech habits the habits session
+  looks for, and the common words and sentences it gives to read (habits.py), besides the
+  repertoire groups habits.yaml names.
 
 The code stays language-neutral; a new accent is a new folder.
 """
@@ -268,6 +269,7 @@ def load(code: str = DEFAULT) -> Accent:
     meta, phones, rep = read("accent.yaml"), read("phones.yaml"), read("repertoire.yaml")
     habits = read("habits.yaml") if (folder / "habits.yaml").is_file() else {}
     words = read("words.yaml") if (folder / "words.yaml").is_file() else {}
+    sentences = read("sentences.yaml") if (folder / "sentences.yaml").is_file() else {}
     groups = tuple(
         Group(
             g["name"],
@@ -308,7 +310,9 @@ def load(code: str = DEFAULT) -> Accent:
         primary_stress=str(phones.get("primary_stress", "")),
         words=tuple(str(words.get("words", "")).split()),
         habits=tuple(_habit(h, habits["session"]) for h in habits.get("habits", [])),
-        session=_session(habits["session"], groups) if habits else None,
+        session=_session(habits["session"], groups, sentences.get("sentences", []))
+        if habits
+        else None,
         groups=groups,
         recognizer=Recognizer(
             str(meta["recognizer"]["model"]),
@@ -359,7 +363,7 @@ def _habit(d: dict[str, Any], session: dict[str, Any]) -> Habit:
     )
 
 
-def _session(d: dict[str, Any], groups: tuple[Group, ...]) -> Session:
+def _session(d: dict[str, Any], groups: tuple[Group, ...], own: list[str]) -> Session:
     wanted = set(d.get("sentences_from", []))
     if unknown := wanted - {g.name for g in groups}:
         raise ValueError(f"sentences_from: no repertoire group {', '.join(sorted(unknown))}")
@@ -371,6 +375,7 @@ def _session(d: dict[str, Any], groups: tuple[Group, ...]) -> Session:
         for s in re.split(r"(?<=[.?!])\s+", item.text)
         if s.strip()
     ]
+    sentences += [str(s).strip() for s in own]
     return Session(
         int(d["words_per_line"]),
         tuple(dict.fromkeys(sentences)),

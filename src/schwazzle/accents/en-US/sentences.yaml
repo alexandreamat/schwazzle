@@ -1,0 +1,173 @@
+# Sentences for the habits session, read between lines of common words (habits.py).
+# Written for schwazzle; free to use. Everyday statements (they should fall at the end) of
+# six to fourteen words, with every English sound and the hard spots for learners: th, v and
+# z, sh and the s of "measure", h, y, r, s + consonant at the start of a word, clusters at
+# the end, short and long vowel pairs, and long words whose stress has to land right.
+# Every word must be in the aligner's dictionary (tests/test_accents.py).
+sentences:
+  - The thick fog rolled over the hills before dawn.
+  - She keeps her winter boots in a box by the door.
+  - We should have asked for a bigger table near the window.
+  - His brother fixed the broken fence with three old boards.
+  - The kids were thrilled when the snow started falling.
+  - I usually leave the house a little after seven.
+  - The doctor said the bruise would heal in a week.
+  - They moved the heavy desk into the empty bedroom.
+  - A small bird was singing on the edge of the roof.
+  - Please put the cups and plates back on the top shelf.
+  - Our neighbors spent the whole weekend painting their garage.
+  - The bus was late again, so we walked to work.
+  - My grandmother grew tomatoes, beans and squash in her garden.
+  - He forgot his wallet at the restaurant last night.
+  - The museum is closed on Mondays and most holidays.
+  - Strong winds knocked down several trees along the street.
+  - She smiled and handed me a cup of hot tea.
+  - The price of gas went up again this month.
+  - We watched the sun go down behind the mountains.
+  - The teacher wrote the answer on the board in large letters.
+  - Both of them agreed that the movie was too long.
+  - This sweater is warm, but the sleeves are a bit short.
+  - The cat jumped onto the counter and knocked over a glass.
+  - I would rather stay home and read a good book.
+  - Thousands of people gathered in the square to hear the speech.
+  - The bridge was built more than a hundred years ago.
+  - Her voice was calm, even though she was clearly upset.
+  - The engine made a strange noise when we turned the key.
+  - Fresh bread smells wonderful early in the morning.
+  - They decided to visit the island during the summer.
+  - The baby finally fell asleep in the back seat.
+  - We need to measure the room before we buy a rug.
+  - Each player threw the ball as far as they could.
+  - The village is surrounded by fields of yellow flowers.
+  - He usually drinks his coffee black with no sugar.
+  - The store sells shoes, jackets and other things for hiking.
+  - A loud crash woke everyone up in the middle of the night.
+  - The library has a quiet room where you can study.
+  - She was surprised to see snow in the desert.
+  - The pilot told us to fasten our seat belts.
+  - My uncle has lived in the same house for forty years.
+  - Several students stayed after class to ask questions.
+  - The soup was too salty, so we added more water.
+  - The old clock in the hall still keeps perfect time.
+  - The river rose quickly after three days of heavy rain.
+  - I think the keys are in the pocket of my coat.
+  - The children built a castle out of sand and shells.
+  - The manager explained the new rules to the whole team.
+  - The grass is always greener on the other side.
+  - We heard thunder in the distance, but it never rained.
+  - The small boat drifted slowly toward the shore.
+  - She wears a silver ring that belonged to her mother.
+  - The farmer leads his cows to the barn every evening.
+  - A good map makes the journey much easier.
+  - The office was so cold that everyone wore a jacket.
+  - My sister studies biology at a university in the north.
+  - The dog barked at every car that drove past the house.
+  - The chef sliced the onions and threw them into the pan.
+  - We spent the afternoon cleaning out the garage.
+  - There is a vase of fresh roses on the kitchen table.
+  - The waves crashed against the rocks all night long.
+  - He spoke slowly so that everyone could understand him.
+  - The plane landed safely despite the strong wind.
+  - She keeps a diary and writes in it every night.
+  - Smoke rose from the chimney of the little cabin.
+  - The movie starts at eight, so we should leave soon.
+  - The wooden chair creaked when he sat down.
+  - The hotel gave us a room with a view of the bay.
+  - The puzzle was harder than it looked at first.
+  - I found a pair of gloves under the seat of the car.
+  - They usually eat dinner together around the table.
+  - The scientist spent years studying the behavior of whales.
+  - The road was blocked, so we took a longer route.
+  - Every spring the birds return to the same tree.
+  - The young man helped the woman carry her bags.
+  - The leather bag was worn out at the corners.
+  - The cheese was aged for more than two years.
+  - The light from the candle threw shadows on the wall.
+  - She opened the envelope and read the letter twice.
+  - The city plans to build a new school near the park.
+  - He wiped the sweat from his face with a towel.
+  - The garden looks lovely after a light rain.
+  - The truck was loaded with boxes of fruit and vegetables.
+  - Strangers often stop her to ask for directions.
+  - I left the umbrella in the hall by mistake.
+  - The question was simple, but nobody knew the answer.
+  - We should check the weather before we go hiking.
+  - The knife was sharp enough to cut through the rope.
+  - A huge crowd waited outside the stadium for the gates to open.
+  - The cook added a pinch of salt and some pepper.
+  - The frozen lake was smooth enough to skate on.
+  - She hung the picture above the fireplace.
+  - The thief escaped through an open window on the ground floor.
+  - The music was so loud that we could hardly think.
+  - The nurse gave the boy a glass of water and some pills.
+  - The workers finished the job ahead of schedule.
+  - My father taught me how to ride a bike.
+  - The ice cream melted in the heat before we could eat it.
+  - The noise from the street kept us awake all night.
+  - The judge listened carefully to both sides of the story.
+  - We usually go to the beach for a week in July.
+  - A gentle breeze moved the curtains in the bedroom.
+  - The jazz band played until well after midnight.
+  - The shop around the corner sells the best bread in town.
+  - He pushed the heavy door open with his shoulder.
+  - She measured the flour and poured it into a bowl.
+  - The photographs brought back memories of our first trip.
+  - The leaves turn red and gold in the fall.
+  - The train was crowded, so we stood the whole way.
+  - The mayor promised to repair the roads before winter.
+  - The paint was still wet, so nobody touched the wall.
+  - It took them hours to find a place to park.
+  - The soldiers marched through the village in the rain.
+  - Most of the guests had already gone home by eleven.
+  - The heavy box was too big to fit in the trunk.
+  - Her brother is an engineer who designs electric cars.
+  - The wolf howled at the moon from the top of the hill.
+  - The bakery opens at six and closes when the bread runs out.
+  - A strange smell came from the back of the refrigerator.
+  - The boys threw stones into the pond to make ripples.
+  - We had to wait in line for almost an hour.
+  - The window cleaner climbed the ladder with a bucket of water.
+  - The garden hose was tangled in the bushes.
+  - She keeps her money in a small leather purse.
+  - The final exam will cover everything we studied this year.
+  - The machine stopped working after the storm.
+  - His jokes made everyone at the table laugh.
+  - The bees buzzed around the flowers in the yard.
+  - A thin layer of dust covered the old piano.
+  - The house smelled of fresh paint and new carpet.
+  - They planted a row of young trees along the fence.
+  - The professor gave a long lecture on the history of science.
+  - I usually take a short walk after lunch.
+  - The streets were empty early on Sunday morning.
+  - The goose chased the children across the field.
+  - The blue jacket looks good with those brown shoes.
+  - He hurt his foot when he jumped off the wall.
+  - The firm hired three new workers in the spring.
+  - The girl in the third row asked a good question.
+  - The nurse took his temperature and wrote it down.
+  - The chocolate cake was gone before the end of the party.
+  - She pulled the wool blanket over her shoulders.
+  - The full moon was bright enough to read by.
+  - Their house is at the end of a narrow road.
+  - The sheep were grazing on the side of the hill.
+  - We could see the ship from the top of the cliff.
+  - The rich soil helps the crops grow quickly.
+  - The pool was closed because of the thunderstorm.
+  - That restaurant serves the best fish in the city.
+  - The hikers reached the top of the mountain at noon.
+  - He bought a newspaper and a cup of coffee at the station.
+  - The kitten slept in a basket next to the stove.
+  - The engineer checked every part of the machine twice.
+  - She speaks three languages and is learning a fourth.
+  - The vegetables taste better when they are fresh.
+  - The storm caused serious damage to the harbor.
+  - My friends and I play soccer in the park on Saturdays.
+  - The worker wore a helmet and thick gloves.
+  - We thanked the driver and got off the bus.
+  - The bread is in the oven and will be ready soon.
+  - A cold wind blew through the open window.
+  - The vase fell off the shelf and broke into pieces.
+  - The president gave a speech about the economy.
+  - The school bus stops at the corner every morning.
+  - The orange juice was cold and very sweet.
+  - He measured the wood twice before he cut it.

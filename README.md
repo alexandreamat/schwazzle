@@ -54,8 +54,8 @@ Nothing about a language is in the code. Each target accent is a folder of YAML 
 - `phones.yaml`: the aligner's sound labels, with IPA symbol, example word, the phone
   recogniser's symbol, and for a diphthong its offglide;
 - `repertoire.yaml`: the practice items;
-- `habits.yaml`, `words.yaml`: the speech habits the habits session looks for, and the common
-  words it gives to read.
+- `habits.yaml`, `words.yaml`, `sentences.yaml`: the speech habits the habits session looks
+  for, and the common words and sentences it gives to read.
 
 ### Transcription
 
@@ -113,8 +113,8 @@ The home page has four levels, in the order an accent is usually worked on, then
 
 **Find my habits** looks for patterns rather than single slips. You read line after line for
 up to ten minutes, alternating six random common words (`words.yaml`, the most frequent
-English words the aligner knows) and a sentence (from the repertoire's Harvard sentences and
-passages). The microphone streams; after a pause of a second, once the line has had enough
+English words the aligner knows) and a sentence (from `sentences.yaml`, everyday sentences
+written for schwazzle, and the repertoire's Harvard sentences and passages). The microphone streams; after a pause of a second, once the line has had enough
 voice, the next line comes (or tap Next). Each line is sent for the full analysis as soon as
 you move on, while you read the next; the native recordings of the coming lines are prepared
 ahead.
@@ -279,9 +279,6 @@ the dictionary gets a pronunciation guessed from its spelling by the g2p model (
 first time). The worker's Python is worked out from `SCHWAZZLE_MFA` (its last word `mfa`
 replaced by `python`); set `SCHWAZZLE_MFA_PYTHON` if that is wrong. Without the worker the `mfa`
 command is used: a few seconds per alignment, about a minute with an unknown word.
-
-In a habits session the native references of the next two lines are made while you read the
-current one, so a line is analysed in under half a second (plus the phone recogniser).
 
 ## Development
 

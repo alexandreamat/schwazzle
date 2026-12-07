@@ -31,8 +31,8 @@ def test_unknown_accent() -> None:
 
 @pytest.mark.parametrize("code", available())
 def test_repertoire_words_are_in_dictionary_and_cover_every_phone(code: str) -> None:
-    """Built-in items should align on the fast path (no spelling-based guessing), and
-    together contain every phone of the accent."""
+    """Built-in items, and the habits session's words and sentences, should align on the
+    fast path (no spelling-based guessing), and together contain every phone."""
     accent = load(code)
     path = MFA_DICTS / f"{accent.aligner.dictionary}.dict"
     if not path.exists():
@@ -43,12 +43,16 @@ def test_repertoire_words_are_in_dictionary_and_cover_every_phone(code: str) -> 
         pronunciations.setdefault(fields[0], fields[-1].split())
     missing: set[tuple[str, str]] = set()
     used: set[str] = set()
-    for item in accent.items:
-        for word in re.findall(r"[\w']+", item.text.lower()):
+    texts = [(item.id, item.text) for item in accent.items]
+    if accent.session:
+        texts += [("habits words", " ".join(accent.words))]
+        texts += [("habits sentence", s) for s in accent.session.sentences]
+    for source, text in texts:
+        for word in re.findall(r"[\w']+", text.lower()):
             if word in pronunciations:
                 used.update(accent.base(p) for p in pronunciations[word])
             else:
-                missing.add((item.id, word))
+                missing.add((source, word))
     assert not missing
     assert {accent.base(p) for p in accent.phones} <= used
 
