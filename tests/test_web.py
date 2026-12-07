@@ -123,6 +123,11 @@ def test_too_little_speech_is_explained(practice: Practice, tmp_path: Path) -> N
         practice.attempt("kit", wav)
 
 
+def test_more_than_the_text_is_refused(practice: Practice) -> None:
+    with pytest.raises(AttemptError, match="Say just: “and”"):
+        practice.attempt("and", SAMPLE_WAV)  # a whole sentence for one word
+
+
 def test_aligner_failure_is_explained(tmp_path: Path, fakes: Fakes) -> None:
     def fail(wav: Path, text: str, save_to: Path, accent: Accent) -> Alignment:
         if "attempts" in str(save_to):
@@ -194,11 +199,11 @@ def test_accent_score(client: TestClient, practice: Practice, fakes: Fakes) -> N
     attempt = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
     s = client.post(f"/api/attempts/{attempt.id}/score").json()
     assert 0 <= s["you"] <= 1 and s["reference"] == pytest.approx(s["you"], abs=1e-3)
-    assert set(s["fixes"]) == {"duration", "intonation", "duration+intonation"}
+    assert set(s["fixes"]) == {"duration", "intonation"}
+    assert s["score"] == 100  # the same recording as the reference: native
+    assert len(s["accents"]) == 3 and dict(s["accents"])["American"] == s["you"]
     words = read_textgrid(SAMPLE_TEXTGRID).words
     assert [w["word"] for w in s["words"]] == [w.label for w in words]
     scored = fakes.scored
     assert client.post(f"/api/attempts/{attempt.id}/score").json() == s  # cached
     assert fakes.scored == scored
-    history = client.get("/api/history").json()
-    assert [h["id"] for h in history] == [attempt.id] and history[0]["you"] == s["you"]

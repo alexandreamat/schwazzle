@@ -54,14 +54,11 @@ class ReferenceRequest(BaseModel):
 class HabitsRequest(BaseModel):
     voice: str | None = None
     mergers: list[str] = []
+    confidence: float | None = None
 
 
 class CorrectedRequest(BaseModel):
     fixes: list[str] = []
-
-
-class PathRequest(BaseModel):
-    profile: dict[str, Any]  # your voice profile, from calibration
 
 
 class SpectrumRequest(BaseModel):
@@ -131,22 +128,6 @@ def create_app(practice: Practice) -> FastAPI:
             raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
         return s.to_dict()
 
-    @app.get("/api/path")
-    def reference_path(text: str, voice: str | None = None) -> dict[str, Any]:
-        """The reference's path through the vowel chart saying `text`."""
-        return _guard(lambda: practice.reference_path(text, voice)).to_dict()
-
-    @app.post("/api/attempts/{attempt_id}/path")
-    def attempt_path(attempt_id: str, req: PathRequest) -> dict[str, Any]:
-        """Your path through the vowel chart in an attempt, in your vowel space."""
-        try:
-            profile = live.Profile.from_dict(req.profile)
-            return _guard(lambda: practice.attempt_path(attempt_id, profile)).to_dict()
-        except UnknownAttempt:
-            raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
-        except (ValueError, KeyError, TypeError) as e:
-            raise HTTPException(400, str(e)) from None
-
     @app.post("/api/attempts/{attempt_id}/score")
     def accent_score(attempt_id: str) -> dict[str, Any]:
         try:
@@ -165,7 +146,10 @@ def create_app(practice: Practice) -> FastAPI:
 
     @app.post("/api/habits")
     def habits_start(req: HabitsRequest) -> dict[str, Any]:
-        return session_dict(_guard(lambda: practice.habits_start(req.voice, req.mergers)))
+        def start() -> HabitsSession:
+            return practice.habits_start(req.voice, req.mergers, confidence=req.confidence)
+
+        return session_dict(_guard(start))
 
     @app.get("/api/habits/{session_id}")
     def habits_status(session_id: str) -> dict[str, Any]:
@@ -198,10 +182,6 @@ def create_app(practice: Practice) -> FastAPI:
             except UnknownSession:
                 raise HTTPException(404, gone) from None
         return session_dict(s)
-
-    @app.get("/api/history")
-    def history() -> list[dict[str, Any]]:
-        return practice.history()
 
     @app.get("/api/live/setup")
     def live_setup(voice: str | None = None) -> dict[str, Any]:

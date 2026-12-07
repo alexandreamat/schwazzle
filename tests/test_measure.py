@@ -45,6 +45,11 @@ def test_pitch_only_where_voiced(sample: Analysis) -> None:
     assert all(p.f0 is not None and 80 < p.f0 < 200 for p in vowels)
 
 
+def test_loudness_at_each_pitch_frame(sample: Analysis) -> None:
+    assert len(sample.loudness) == len(sample.pitch)
+    assert max(sample.loudness) == 0 and min(sample.loudness) < -10
+
+
 def test_lobanov_z_scores_over_vowels(sample: Analysis) -> None:
     z = np.array([p.formants_z for p in sample.phones if p.formants_z is not None])
     assert z.shape == (16, 3)

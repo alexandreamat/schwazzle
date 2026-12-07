@@ -51,7 +51,7 @@
   .stepper button::before { content: counter(step) ". "; }
   .stepper button[aria-current="step"] { color: var(--fg); border-top-color: var(--accent); }
   .stepper button.done { color: var(--fg); border-top-color: var(--fg); }
-  .say { font-size: 1.35rem; line-height: 1.4; margin: 12px 0 4px; }
+  .say { font-size: 1.9rem; font-weight: 600; line-height: 1.3; margin: 14px 0 10px; }
   .nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
 
   /* Errors: a calm box with what happened and what to do. */
@@ -145,12 +145,9 @@
   .settings summary { list-style: none; cursor: pointer; color: var(--muted); font-size: .9rem; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
   .settings summary::-webkit-details-marker { display: none; }
   .settings-box { position: absolute; right: 0; top: 40px; z-index: 5; width: 260px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.15); }
-  .lead { font-size: 1.05rem; margin: 0 0 12px; }
   .levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 10px; }
-  .level { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 12px; background: var(--soft); color: inherit; text-decoration: none; border: 1px solid transparent; }
+  .level { display: block; padding: 14px; border-radius: 12px; background: var(--soft); color: inherit; text-decoration: none; border: 1px solid transparent; }
   .level:hover { border-color: var(--accent); }
-  .level > b { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
-  .level.full > b { background: var(--fg); color: var(--bg); }
   .level h3 { margin: 2px 0 2px; }
   .level p { margin: 0; color: var(--muted); font-size: .92rem; }
   .drill-part { margin-top: 22px; }
@@ -173,6 +170,7 @@
   .hb-group { margin: 16px 0 0; }
   .hb-state { margin: 0 0 6px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
   .hb-state.found { color: var(--bad); }
+  .hb-state.occasional { color: var(--you); }
   .hb-list { list-style: none; margin: 0; padding: 0; }
   .hb-list li { border-top: 1px solid var(--line); padding: 8px 2px; }
   .hb-row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
@@ -200,33 +198,26 @@
 </header>
 <p class="muted" id="accent-name" style="margin:0 0 14px">Compare your pronunciation with a native reference.</p>
 
-<!-- Home: four levels, then the full check -->
+<!-- Home -->
 <section id="home" hidden>
-  <p class="lead">Start with the vowels, then the diphthongs, then words, then whole phrases.</p>
   <div class="levels">
-    <a class="level" href="#/vowels"><b>1</b><div><h3>Vowels</h3><p>Hold one vowel and steer it into the native speaker's target, live on the vowel chart.</p></div></a>
-    <a class="level" href="#/diphthongs"><b>2</b><div><h3>Diphthongs</h3><p>Move from one vowel to another along the native speaker's path, live.</p></div></a>
-    <a class="level" href="#/words"><b>3</b><div><h3>Words</h3><p>Say one word: your pitch shows as you speak, then its sounds, stress and intonation against the native speaker's.</p></div></a>
-    <a class="level" href="#/phrases"><b>4</b><div><h3>Phrases</h3><p>Rhythm and intonation of whole sentences.</p></div></a>
+    <a class="level" href="#/vowels"><h3>Vowels</h3><p>Live vowel chart</p></a>
+    <a class="level" href="#/diphthongs"><h3>Diphthongs</h3><p>Live vowel movement</p></a>
+    <a class="level" href="#/words"><h3>Words</h3><p>Sounds, stress, intonation</p></a>
+    <a class="level" href="#/phrases"><h3>Phrases</h3><p>Rhythm and intonation</p></a>
+    <a class="level" href="#/check"><h3>Full check</h3><p>Any text, every aspect</p></a>
+    <a class="level" href="#/habits"><h3>Find my habits</h3><p>Read for a few minutes</p></a>
   </div>
-  <a class="level full" href="#/check"><b>✱</b><div><h3>Full check</h3><p>Any text, every aspect of speech at once.</p></div></a>
-  <a class="level full" href="#/habits" style="margin-top:10px"><b>?</b><div><h3>Find my habits</h3><p>Read line after line for a few minutes; schwazzle finds the habits that make you sound foreign, and the ones you don't have.</p></div></a>
-  <div id="home-history" style="margin-top:14px"></div>
 </section>
 
 <!-- Habits session (habits.js) -->
 <section id="habits" hidden>
-  <a href="#/" class="back">← All levels</a>
+  <a href="#/" class="back">← Home</a>
   <h2>Find my habits</h2>
-  <div id="hb-intro" class="card">
-    <div id="hb-explain">
-    <p style="margin-top:0">Read each line aloud as it appears: a few random words, then a sentence, and so on.
-      Every line is compared with the native speaker saying it. One odd word proves nothing; a
-      habit is something you do again and again, in different words. So keep reading until each
-      habit is either found or ruled out, up to about ten minutes. You can stop any time.</p>
-    <p class="small muted">Somewhere quiet, at your normal pace. When you pause after a line, the next one comes; or tap Next.</p>
-    </div>
-    <button id="hb-start" style="width:100%">● Start reading</button>
+  <div id="hb-intro" class="row">
+    <label class="small muted">Certainty
+      <select id="hb-confidence"><option value="0.8">80%</option><option value="0.9">90%</option><option value="0.95" selected>95%</option><option value="0.99">99%</option></select></label>
+    <button id="hb-start" class="grow">● Start reading</button>
   </div>
   <div id="hb-reader" hidden>
     <p class="hb-now" id="hb-now"></p>
@@ -235,7 +226,6 @@
       <button class="grow" id="hb-advance">Next line ⏎</button>
       <button class="secondary" id="hb-stop">■ Stop</button>
     </div>
-    <label class="check small"><input type="checkbox" id="hb-auto" checked> Move on by itself when I pause</label>
     <p class="small muted" id="hb-meter"></p>
   </div>
   <div id="hb-status" class="status small"></div>
@@ -245,12 +235,10 @@
 
 <!-- Live vowel practice: vowels or diphthongs -->
 <section id="gym" hidden>
-  <a href="#/" class="back">← All levels</a>
+  <a href="#/" class="back">← Home</a>
   <h2 id="gym-title">Vowels</h2>
-  <p class="muted small" id="gym-about"></p>
   <div id="calib" class="card" hidden>
-    <h3>First, measure your vowel space</h3>
-    <p class="small">Every voice is different, so the chart is fitted to yours once. Say these words, one after another, then press Stop:</p>
+    <h3>Calibration: say these words</h3>
     <p class="say" id="calib-words"></p>
     <button id="calib-rec" style="width:100%">● Record</button>
     <div id="calib-status" class="status small"></div>
@@ -259,10 +247,10 @@
     <div class="chips" id="gym-targets"></div>
     <div class="row small" id="gym-mode" style="margin:2px 0 8px">
       <span class="muted">Judge</span>
-      <button class="chip" data-mode="sound" title="Any sound you make: its steady, loud middle is taken as the vowel. For trying vowels freely.">by sound</button>
-      <button class="chip" data-mode="word" title="Say the word: the recogniser finds where its vowel is, and only that is judged.">by word</button>
-      <span class="muted" id="gym-mode-about"></span>
+      <button class="chip" data-mode="sound">by sound</button>
+      <button class="chip" data-mode="word">by word</button>
     </div>
+    <p class="say" id="gym-say"></p>
     <div class="row">
       <button class="secondary" id="gym-hear">▶ Native</button>
       <button class="secondary" id="gym-mine" hidden>▶ Yours</button>
@@ -276,7 +264,7 @@
 
 <!-- Words and phrases: one text, one record button, the graphs for it -->
 <section id="drill" hidden>
-  <a href="#/" class="back">← All levels</a> <button class="link" id="drill-back-check" hidden>↩ Back to the full check</button>
+  <a href="#/" class="back">← Home</a> <button class="link" id="drill-back-check" hidden>↩ Back to the full check</button>
   <h2 id="drill-title">Words</h2>
   <div class="row">
     <select id="drill-item" class="grow" aria-label="Practice item"></select>
@@ -290,11 +278,9 @@
   </div>
   <div id="drill-status" class="status small"></div>
   <div id="drill-live"></div>
-  <div id="drill-vowels"></div>
   <p id="drill-progress" class="small" hidden></p>
   <div id="drill-score"></div>
   <div id="drill-panel"></div>
-  <div id="drill-history"></div>
   <p id="drill-more" hidden><button class="link" id="drill-full">See every aspect of this take →</button></p>
 </section>
 
@@ -326,14 +312,12 @@
   </div>
   <div class="card">
     <h3>Now say it yourself</h3>
-    <p class="muted small">Say the whole text, then press Stop.</p>
     <div class="row">
       <button class="grow" id="record">● Record</button>
       <button class="grow secondary" id="pick">Upload a recording</button>
     </div>
     <input type="file" id="file" accept="audio/*" capture hidden>
     <div class="take" id="take" hidden>
-      <p class="muted small" style="margin:0 0 4px">Your recording. Listen back: if you're happy with it, analyse it; if not, record again.</p>
       <audio id="take-audio" controls preload="auto"></audio>
       <button id="analyse" style="width:100%;margin-top:8px">Analyse this recording →</button>
     </div>
@@ -353,7 +337,6 @@
   <div class="card">
     <h3>Where you differ from the reference</h3>
     <p id="progress" class="small" style="margin:0 0 6px" hidden></p>
-    <p class="muted small">Under each word, one cell per aspect of speech. Coloured: differs from the reference; the darker, the bigger the difference. Tap a cell to look closer below.</p>
     <div id="map"></div>
   </div>
 
@@ -365,13 +348,10 @@
     <fieldset>
       <legend>In “You, corrected”, change your recording's:</legend>
       <label class="check"><input type="checkbox" name="fix" value="duration" checked>
-        <span><b>Duration &amp; rhythm</b> <span class="muted">— the duration of each sound</span></span></label>
+        <span>Duration &amp; rhythm</span></label>
       <label class="check"><input type="checkbox" name="fix" value="intonation" checked>
-        <span><b>Intonation</b> <span class="muted">— the F0 (pitch) contour</span></span></label>
+        <span>Intonation</span></label>
     </fieldset>
-    <p class="muted small" style="margin-bottom:0">Your recording, resynthesised with these set to the
-      reference's (PSOLA); everything else is unchanged. Switch them on one at a time to hear which
-      matters most. Formants (vowel quality) and voicing can't be modified this way.</p>
     <div id="fix-status" class="status small"></div>
   </div>
 
@@ -384,7 +364,6 @@
     <div id="panel"></div>
   </div>
   <div class="card" style="text-align:center">
-    <p style="margin:0 0 10px">Heard what to change? Say it again and see what improves.</p>
     <button data-go="2">↺ Try again</button>
   </div>
 </section>
@@ -401,12 +380,12 @@ const buffers = {}, peaks = {};  // url -> AudioBuffer (for drawing waveforms on
 
 // The aspects of speech, in the usual terms. `aspect` is what the comparison flags.
 const TABS = [
-  { group: "Segmental", about: "individual sounds", items: [
+  { group: "Segmental", items: [
     { id: "phones", name: "Phone recognition", aspect: "phones", when: (r) => r.comparison.pairs.some((p) => p.heard !== null) },
     { id: "vowels", name: "Vowel quality", aspect: "vowels", needsWord: true },
     { id: "voicing", name: "Consonant voicing", aspect: "voicing" },
   ]},
-  { group: "Prosody", about: "timing and pitch across sounds", items: [
+  { group: "Prosody", items: [
     { id: "duration", name: "Duration & rhythm", aspect: "length", also: ["sounds"] },
     { id: "intonation", name: "Intonation", aspect: "pitch" },
   ]},
@@ -416,6 +395,35 @@ const aspectsOf = (t) => [t.aspect, ...(t.also || [])];
 // ---------- basics ----------
 
 function esc(x) { return String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); }
+
+// A traced line (an F0 contour, a path on the vowel chart) drawn as a ribbon: as thick as the
+// voice is loud, thin where it fades, smoothed a little, tapering at both ends of each run.
+// `runs`: arrays of [x, y, level], level in dB below the loudest (null: unknown, mid width).
+function ribbon(runs, col, { max = 7, min = 1, opacity = 1, attrs = "" } = {}) {
+  let d = "";
+  for (const run of runs) {
+    const n = run.length;
+    if (n < 2) continue;
+    // a three-point mean, so the tracker's frame-to-frame jitter doesn't show
+    const p = run.map((_, i) => {
+      const a = run[Math.max(0, i - 1)], b = run[i], c = run[Math.min(n - 1, i + 1)];
+      return [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3];
+    });
+    const w = run.map(([, , level], i) => {
+      const loud = level === null || level === undefined ? 0.5 : Math.max(0, Math.min(1, 1 + level / 30));
+      const taper = Math.min(1, (i + 1) / 3, (n - i) / 3);
+      return (min + (max - min) * loud) * taper / 2;
+    });
+    const side = (sign) => p.map(([x, y], i) => {
+      const [x0, y0] = p[Math.max(0, i - 1)], [x1, y1] = p[Math.min(n - 1, i + 1)];
+      const len = Math.hypot(x1 - x0, y1 - y0) || 1;
+      return [x - sign * (y1 - y0) / len * w[i], y + sign * (x1 - x0) / len * w[i]];
+    });
+    const up = side(1), down = side(-1).reverse();
+    d += "M" + [...up, ...down].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join("L") + "Z";
+  }
+  return d ? `<path d="${d}" fill="${col}" fill-opacity="${opacity}" stroke="${col}" stroke-opacity="${opacity}" stroke-width="1" stroke-linejoin="round" ${attrs}/>` : "";
+}
 
 // Mergers: sounds the accent keeps apart that many native speakers say alike (accent.yaml).
 // Off by default; each is a switch in Settings, remembered in this browser, and sent with
@@ -973,7 +981,7 @@ function renderTabs() {
   const inView = pairsInView();
   const tab = tabsFor(result).find((t) => t.id === view.tab);
   if (!tab || (tab.needsWord && view.word === null)) view.tab = "duration";
-  $("tabs").innerHTML = TABS.map((g) => `<div class="tabgroup"><b>${esc(g.group)}<small>${esc(g.about)}</small></b><div>` +
+  $("tabs").innerHTML = TABS.map((g) => `<div class="tabgroup"><b>${esc(g.group)}</b><div>` +
     g.items.filter((t) => !t.when || t.when(result)).map((t) => {
       const n = inView.filter(([p]) => aspectsOf(t).some((a) => p.aspects.includes(a))).length;
       const locked = t.needsWord && view.word === null;
@@ -1002,8 +1010,8 @@ function renderPanel() {
   bindPlays(panel);
 }
 
-function header(panel, title, explain) {
-  panel.insertAdjacentHTML("beforeend", `<h3>${title}</h3><p class="explain">${explain}</p>`);
+function header(panel, title) {
+  panel.insertAdjacentHTML("beforeend", `<h3>${title}</h3>`);
 }
 
 function notesList(panel, aspect, { plays = true } = {}) {
@@ -1127,8 +1135,7 @@ function rateFactor() {
 }
 
 function duration(panel) {
-  header(panel, "Duration & rhythm",
-    "Both recordings read left to right, cut into their phones by forced alignment: the reference on top, you underneath. Each box is as wide as the phone lasts. Yours is scaled to the reference's speech rate, so only rhythm shows, not overall tempo. The lines join the start of each phone in both: where they slant, the timing drifts. Red: a phone much longer or shorter than the reference's. Tap a phone or a word to hear it.");
+  header(panel, "Duration & rhythm");
   const W = width(panel), H = view.word === null ? 56 : 90, gap = 46, m = timeMaps(), k = rateFactor(), pairs = result.comparison.pairs;
   const segsOf = (key) => pairs.map((p, i) => p[key] && {
     i, k: i, t0: p[key][0], t1: p[key][1], ipa: key === "you_time" ? p.you_ipa || p.ipa : p.ipa,
@@ -1169,8 +1176,7 @@ function duration(panel) {
 // ---------- Phone recognition: what a recogniser heard, against the expected phones ----------
 
 function phones(panel) {
-  header(panel, "Phone recognition",
-    "Forced alignment only places the phones the text expects. A phone recogniser listens without the text and transcribes what it hears, so it shows substitutions (another phone in place of the expected one), deletions (–) and insertions (+). Top row: the expected phones, as the reference says them; bottom row: what the recogniser heard in yours. Red: differs. Faded: the recogniser didn't hear the reference's phone as expected either, so yours isn't judged there. Tap a phone to hear just that phone.");
+  header(panel, "Phone recognition");
   const byWord = new Map();
   for (const [p, i] of pairsInView()) {
     if (!p.ref_time || !p.you_time) continue;
@@ -1197,8 +1203,7 @@ function extraCol(ipa, bad) {
 // ---------- Vowel quality: formant trajectories and spectral slices, one word at a time ----------
 
 function vowels(panel) {
-  header(panel, "Vowel quality",
-    "Vowel quality is described by the first two formants, F1 and F2: resonances of the vocal tract, seen as the peaks of the spectral envelope (below). F1 is higher in an open vowel, F2 in a front vowel. Pitch (F0, intonation) is a different thing. Each speaker's formants are measured against their own vowels (Lobanov normalisation, in standard deviations, SD), so a deeper or higher voice can be compared.");
+  header(panel, "Vowel quality");
   const pairs = result.comparison.pairs;
   if (view.word === null) return;  // the tab needs a word (see renderTabs)
   const vs = pairsInView().filter(([p]) => p.vowel && (p.ref_time || p.you_time));
@@ -1268,7 +1273,6 @@ function vowelDetail(panel, p, i) {
   panel.insertAdjacentHTML("beforeend", `<div class="vowel">
     <h4><span class="ipa">/${esc(p.ipa)}/</span> in “${esc(p.word)}”</h4>
     ${playButtons(i)}
-    <p class="muted small" style="margin:6px 0 0">Spectral envelope at the middle of the vowel, both speakers superimposed. Its peaks are the formants: F1 and F2 set the vowel quality (F1: how open, F2: how front), F3 colours it (lower in an r-coloured vowel). The frequency axis is scaled to each speaker's vocal-tract length, so that a deeper voice does not shift the peaks.</p>
     <div class="spectrum" id="${id}"><span class="muted small">Loading…</span></div>
   </div>`);
   const box = document.getElementById(id);
@@ -1344,8 +1348,7 @@ function bars(panel, rows, { scale, mid, band, legend }) {
 }
 
 function voicing(panel) {
-  header(panel, "Consonant voicing",
-    "Voicing: the share of each consonant's duration with vocal-fold vibration, i.e. with a periodic signal (F0 detected). Voiced and voiceless consonants (/z/ and /s/, /b/ and /p/) can distinguish words.");
+  header(panel, "Consonant voicing");
   const rows = pairsInView().filter(([p]) => !p.vowel && p.ref_voicing !== null && p.you_voicing !== null)
     .map(([p, i]) => {
       const bad = p.aspects.includes("voicing");
@@ -1365,25 +1368,28 @@ function voicing(panel) {
 // ---------- Intonation ----------
 
 function intonation(panel) {
-  header(panel, "Intonation",
-    "The F0 contour (fundamental frequency, heard as pitch) of each phrase, in semitones (st) relative to each speaker's median F0, so speakers with different voice ranges can be compared. Tap a contour to hear that word: the blue one in the reference, the orange one in your recording. Phrase by phrase; choose a word above to zoom in.");
+  header(panel, "Intonation");
   panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span><span><i style="background:var(--you)"></i>you, time-aligned to the reference</span>${ghost ? '<span><i style="background:var(--you);opacity:.45"></i>dashed: your previous take</span>' : ""}</div>`);
   const W = width(panel), H = 200, top = 10, plotH = H - 60, m = timeMaps(), L = 9;
   const ra = result.reference.analysis, ya = result.you.analysis, wins = windows();
   for (const win of wins) {
     const span = win.r1 - win.r0;
     const X = (t) => (t - win.r0) / span * W, Y = (st) => top + (L - Math.max(-L, Math.min(L, st))) / (2 * L) * plotH;
-    const line = (track, median, map) => {
-      if (!median) return "";
-      let d = "", prev = -1;
-      for (const [t, f] of track) {
+    // the contour in runs of voice: [x, y, loudness] (loudness: dB below the loudest)
+    const runsOf = (a, map) => {
+      if (!a.median_f0) return [];
+      const runs = [];
+      let prev = -1;
+      a.pitch.forEach(([t, f], i) => {
         const tt = map(t);
-        if (tt < win.r0 || tt > win.r1) { prev = -1; continue; }
-        d += `${prev < 0 || t - prev > 0.03 ? "M" : "L"}${X(tt).toFixed(1)},${Y(12 * Math.log2(f / median)).toFixed(1)}`;
+        if (tt < win.r0 || tt > win.r1) { prev = -1; return; }
+        if (prev < 0 || t - prev > 0.03) runs.push([]);
+        runs.at(-1).push([X(tt), Y(12 * Math.log2(f / a.median_f0)), a.loudness?.[i] ?? null]);
         prev = t;
-      }
-      return d;
+      });
+      return runs;
     };
+    const line = (runs) => runs.map((r) => "M" + r.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join("L")).join("");
     let s = "";
     for (const st of [-6, 0, 6]) {
       s += `<line x1="0" x2="${W}" y1="${Y(st)}" y2="${Y(st)}" stroke="${st ? C.grid : C.axis}"/>
@@ -1402,11 +1408,11 @@ function intonation(panel) {
         ${label(x0, x1, top + plotH + 38, w.word, "", 13)}</g>`;
     }
     // Your previous take of the same text, faint, to see what changed (practice screens).
-    if (ghost) s += `<path d="${line(ghost.you.analysis.pitch, ghost.you.analysis.median_f0, timeMaps(ghost).youToRef)}" fill="none" stroke="${C.you}" stroke-width="2" stroke-dasharray="5 4" opacity=".45" pointer-events="none"/>`;
+    if (ghost) s += `<path d="${line(runsOf(ghost.you.analysis, timeMaps(ghost).youToRef))}" fill="none" stroke="${C.you}" stroke-width="2" stroke-dasharray="5 4" opacity=".45" pointer-events="none"/>`;
     // Each contour is drawn twice: visibly, and as a wide invisible stroke that takes the taps.
-    for (const [who, d, col] of [["ref", line(ra.pitch, ra.median_f0, (t) => t), C.ref], ["you", line(ya.pitch, ya.median_f0, m.youToRef), C.you]]) {
-      s += `<path d="${d}" fill="none" stroke="${col}" stroke-width="3" stroke-linejoin="round" pointer-events="none"/>
-        <path class="curve" data-curve="${who}" d="${d}" fill="none" stroke="transparent" stroke-width="18" stroke-linejoin="round"><title>${who === "ref" ? "Reference" : "You"}: tap to hear this word</title></path>`;
+    for (const [who, runs, col] of [["ref", runsOf(ra, (t) => t), C.ref], ["you", runsOf(ya, m.youToRef), C.you]]) {
+      s += ribbon(runs, col, { opacity: 0.9, attrs: 'pointer-events="none"' }) +
+        `<path class="curve" data-curve="${who}" d="${line(runs)}" fill="none" stroke="transparent" stroke-width="18" stroke-linejoin="round"><title>${who === "ref" ? "Reference" : "You"}</title></path>`;
     }
     for (const [p, i] of pairsInView()) {
       if (!p.aspects.includes("pitch") || !p.ref_time) continue;

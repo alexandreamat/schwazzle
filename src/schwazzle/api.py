@@ -52,6 +52,11 @@ MAX_TEXT = 600  # characters; about a minute of speech
 # Least speech per word before aligning is worth trying. Natives average 0.25-0.3 s a word;
 # well below this, words are missing and the aligner would fail or force a nonsense fit.
 MIN_SPEECH_PER_WORD = 0.12
+# Most speech for the text before the take is refused as more than the text: per word, plus
+# a margin (a slow learner takes about twice a native's 0.3 s).
+MAX_SPEECH_PER_WORD, MAX_SPEECH_MARGIN = 1.0, 1.5
+# Or the recogniser hears this many times the sounds it hears in the reference, plus a margin.
+MAX_SOUNDS_RATIO, MAX_SOUNDS_MARGIN = 1.5, 4
 _ATTEMPT_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
 
 
@@ -218,6 +223,7 @@ class HabitsSession:
     minutes: float  # how long it runs at most
     lines: tuple[LineResult, ...]  # the lines analysed so far, in reading order
     standings: tuple[habits.Standing, ...]
+    confidence: float  # how sure, to decide a habit
 
     @property
     def finished(self) -> bool:
@@ -235,6 +241,7 @@ class HabitsSession:
             "lines": [line.to_dict(observations=False) for line in self.lines],
             "habits": [s.to_dict() for s in self.standings],
             "finished": self.finished,
+            "confidence": self.confidence,
         }
 
 
@@ -301,13 +308,15 @@ class Diagnosis:
     effects: tuple[HabitEffect, ...]  # biggest gain first
 
     def to_dict(self) -> dict[str, Any]:
+        ref = self.reference
         return {
             "target": self.target,
             "you": round(self.you, 3),
-            "reference": round(self.reference, 3),
+            "reference": round(ref, 3),
             "accents": [[a, round(p, 3)] for a, p in self.accents],
             "lines": list(self.lines),
-            "effects": [e.to_dict() for e in self.effects],
+            "effects": [e.to_dict() | {"points": score.points(e.gain, ref)} for e in self.effects],
+            "score": score.points(self.you, ref, cap=True),  # the native voice: 100
         }
 
     @classmethod
@@ -335,7 +344,7 @@ def _effect(d: dict[str, Any], accent: Accent) -> HabitEffect | None:
 DIAGNOSIS_LINES, EFFECT_LINES, MIN_DIAGNOSIS = 20, 3, 3
 TOP_ACCENTS = 4
 
-_ORDER = {"found": 0, "checking": 1, "waiting": 2, "cleared": 3, "unavailable": 4}
+_ORDER = {"found": 0, "occasional": 1, "checking": 2, "waiting": 3, "cleared": 4, "unavailable": 5}
 PLAN_LINES = 120  # more than anyone reads in a session
 
 
@@ -364,7 +373,6 @@ class Practice:
         self._accents = accents
         self._locks: dict[str, threading.Lock] = {}
         self._live: dict[str, LiveSetup] = {}
-        self._paths: dict[str, live.VowelPath] = {}  # voice + text -> the reference's
         self._locks_lock = threading.Lock()
 
     def reference(self, text: str, voice: str | None = None) -> Recording:
@@ -421,6 +429,10 @@ class Practice:
         )
         you_heard = self._heard(wav, folder / "you.heard.npz") if ref_heard is not None else None
         heard = (ref_heard, you_heard) if ref_heard is not None and you_heard is not None else None
+        if heard and len(heard[1].heard) > (
+            MAX_SOUNDS_RATIO * len(heard[0].heard) + MAX_SOUNDS_MARGIN
+        ):
+            raise AttemptError(f"That was more than the text. Say just: “{text}”.")
         comparison = compare(ref.analysis, you.analysis, accent, heard)
         result = Attempt(attempt_id, text, voice, ref, you, comparison)
         (folder / "result.json").write_text(json.dumps(result.to_dict()), encoding="utf-8")
@@ -486,40 +498,6 @@ class Practice:
             )
         return self._live[voice]
 
-    def reference_path(self, text: str, voice: str | None = None) -> live.VowelPath:
-        """The reference's path through the vowel chart saying `text` (see live.vowel_path),
-        in the reference's vowel space (its calibration words)."""
-        text, voice = self._check(text, voice)
-        key = voice + "\n" + text
-        if key not in self._paths:
-            rec = self.reference(text, voice)
-            rows = [(p.phone, p.word, p.start, p.end) for p in rec.analysis.phones]
-            profile = self.live_setup(voice).reference
-            self._paths[key] = self._path(self.file(rec.audio), rows, profile)
-        return self._paths[key]
-
-    def attempt_path(self, attempt_id: str, profile: live.Profile) -> live.VowelPath:
-        """Your path through the vowel chart in an attempt, in your vowel space (`profile`,
-        from your calibration)."""
-        folder = self._attempt_folder(attempt_id)
-        saved = json.loads((folder / "result.json").read_text(encoding="utf-8"))
-        rows = [
-            (str(r["phone"]), str(r["word"]), float(r["start"]), float(r["end"]))
-            for r in saved["you"]["analysis"]["phones"]
-        ]
-        return self._path(folder / "you.wav", rows, profile)
-
-    def _path(
-        self, wav: Path, rows: list[tuple[str, str, float, float]], profile: live.Profile
-    ) -> live.VowelPath:
-        vowels = [
-            (self.accent.phone(label).ipa, word, start, end)
-            for label, word, start, end in rows
-            if self.accent.phone(label).vowel
-        ]
-        x, rate = live.samples(wav)
-        return live.vowel_path(x, rate, profile, vowels)
-
     def listen(self, x: Any, rate: float) -> list[tuple[str, float, float]]:
         """Words mode: the sounds the phone recogniser hears in samples `x` (symbol, start,
         end in s). Empty if there is no recogniser or it failed."""
@@ -566,15 +544,20 @@ class Practice:
             ref = self._reference_score(saved["text"], saved["voice"])
             variants = {
                 "+".join(f) or "none": p(score.samples(self.file(self.corrected(attempt_id, f))))
-                for f in ([], ["duration"], ["intonation"], ["duration", "intonation"])
+                for f in ([], ["duration"], ["intonation"])
             }
             baseline = variants.pop("none")
+            heard: tuple[tuple[str, float], ...] = ()
+            if self._accents is not None:
+                d = self._accents_of(folder / "you.wav")
+                heard = tuple(sorted(d.items(), key=lambda kv: -kv[1])[:TOP_ACCENTS])
             result = score.AccentScore(
                 self.accent.scorer.target,
                 you,
                 ref,
                 {k: v - baseline for k, v in variants.items()},
                 score.word_effects(x, read_textgrid(folder / "you.TextGrid"), you, p),
+                heard,
             )
             cached.write_text(json.dumps(result.to_dict()), encoding="utf-8")
         return result
@@ -589,11 +572,18 @@ class Practice:
         return float(json.loads(cached.read_text("utf-8")))
 
     def habits_start(
-        self, voice: str | None = None, mergers: Iterable[str] = (), seed: int | None = None
+        self,
+        voice: str | None = None,
+        mergers: Iterable[str] = (),
+        seed: int | None = None,
+        confidence: float | None = None,
     ) -> HabitsSession:
         """A new habits session: the lines to read (habits.plan), and every habit waiting
-        for its first chance."""
+        for its first chance. `confidence`: how sure to be before deciding a habit
+        (default: the accent's)."""
         _, voice = self._check("x", voice)
+        if confidence is not None and not 0.5 <= confidence < 1:
+            raise ValueError("confidence must be between 0.5 and 1")
         mergers = tuple(m.id for m in self.accent.with_mergers(mergers).merged)
         lines = habits.plan(self.accent, random.Random(seed), PLAN_LINES)
         session_id = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
@@ -604,6 +594,7 @@ class Practice:
             "mergers": list(mergers),
             "plan": [line.to_dict() for line in lines],
             "started": time.time(),
+            "confidence": confidence,
         }
         (folder / "session.json").write_text(json.dumps(saved), encoding="utf-8")
         return self.habits_status(session_id)
@@ -658,12 +649,13 @@ class Practice:
                 seen.setdefault(o.habit, []).append((r.index, o))
         session = self.accent.session
         assert session is not None
+        confidence = float(saved.get("confidence") or session.confidence)
         recognised = any(r.recognised for r in lines) or (self._recognize is not None and not lines)
         standings = [
             habits.judge(
                 h,
                 seen.get(h.id, []),
-                confidence=session.confidence,
+                confidence=confidence,
                 min_items=session.min_items,
                 recognised=recognised,
             )
@@ -679,6 +671,7 @@ class Practice:
             session.minutes,
             tuple(lines),
             tuple(standings),
+            confidence,
         )
 
     def habits_diagnosis(self, session_id: str) -> Diagnosis:
@@ -714,7 +707,7 @@ class Practice:
         heard = sorted(mean.items(), key=lambda kv: -kv[1])[:TOP_ACCENTS]
         effects = []
         for standing in status.standings:
-            if standing.state not in ("found", "checking") or not standing.hits:
+            if standing.state not in ("found", "occasional", "checking") or not standing.hits:
                 continue
             effect = self._habit_effect(standing, lines, target)
             if effect is not None:
@@ -817,26 +810,6 @@ class Practice:
             raise UnknownSession(session_id)
         return folder
 
-    def history(self) -> list[dict[str, Any]]:
-        """Every scored attempt, oldest first: when, what was said, both scores."""
-        out = []
-        for f in (self.data_dir / "attempts").glob("*/*/score.json"):
-            try:
-                s = json.loads(f.read_text("utf-8"))
-                saved = json.loads((f.parent / "result.json").read_text("utf-8"))
-            except (OSError, ValueError):
-                continue
-            out.append(
-                {
-                    "id": f.parent.name,
-                    "text": saved["text"],
-                    "voice": saved["voice"],
-                    "you": s["you"],
-                    "reference": s["reference"],
-                }
-            )
-        return sorted(out, key=lambda a: a["id"])
-
     def _attempt_folder(self, attempt_id: str) -> Path:
         found = (
             list((self.data_dir / "attempts").glob(f"*/{attempt_id}/result.json"))
@@ -907,3 +880,5 @@ def _check_speech(wav: Path, text: str) -> None:
             f"I heard only about {heard:.1f} seconds of speech, too little for "
             f"{words} words. Say the whole text and record again."
         )
+    if heard > MAX_SPEECH_PER_WORD * words + MAX_SPEECH_MARGIN:
+        raise AttemptError(f"That was more than the text. Say just: “{text}”.")

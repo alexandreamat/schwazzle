@@ -18,6 +18,9 @@ rate's distribution narrower. The habit is
 
 - found when the rate is above the tolerance with `confidence` (95%),
 - cleared when it is below it with the same confidence,
+- occasional when the rate is known well enough (its `confidence` interval narrower than
+  PRECISION) but sits too near the tolerance for either: more likely above it than below;
+  cleared if more likely below,
 
 each only once it was seen in `min_items` different words or sentences, so that one word
 said oddly over and over does not make a habit. An outlier, one odd take, moves the rate a
@@ -164,8 +167,8 @@ class Example:
 class Standing:
     """What the evidence so far says about one habit.
 
-    state: waiting (no chance yet), checking, found, cleared, or unavailable (needs the phone
-    recogniser, which isn't running).
+    state: waiting (no chance yet), checking, found, occasional, cleared, or unavailable
+    (needs the phone recogniser, which isn't running).
     """
 
     habit: Habit
@@ -538,6 +541,10 @@ _LINE_KINDS = {
 # ---------- statistics ----------
 
 
+# How narrow the rate's interval must be to decide a habit that sits near its tolerance.
+PRECISION = 0.3
+
+
 def judge(
     h: Habit,
     seen: Sequence[tuple[int, Observation]],
@@ -552,7 +559,9 @@ def judge(
     hits = sum(o.hit for _, o in seen)
     items = len({o.item for _, o in seen})
     # The rate's distribution: beta(1 + hits, 1 + misses), from a flat start.
-    p = float(beta.sf(h.tolerance, 1 + hits, 1 + chances - hits))
+    a, b = 1 + hits, 1 + chances - hits
+    p = float(beta.sf(h.tolerance, a, b))
+    low, high = beta.interval(confidence, a, b)
     if h.kind in RECOGNISED and not recognised:
         state = "unavailable"
     elif not chances:
@@ -561,6 +570,8 @@ def judge(
         state = "found"
     elif items >= min_items and p <= 1 - confidence:
         state = "cleared"
+    elif items >= min_items and high - low <= PRECISION:
+        state = "occasional" if p >= 0.5 else "cleared"
     else:
         state = "checking"
     examples: list[Example] = []  # the newest hit in each word or sentence
@@ -574,4 +585,4 @@ def judge(
     return Standing(h, state, chances, hits, items, p, tuple(examples))
 
 
-DECIDED = frozenset({"found", "cleared", "unavailable"})
+DECIDED = frozenset({"found", "occasional", "cleared", "unavailable"})

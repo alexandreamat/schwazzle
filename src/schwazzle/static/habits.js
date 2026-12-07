@@ -7,22 +7,23 @@ const hb = {
   session: null,  // the latest state from the server
   index: 0,  // the line being read
   rec: null, chunks: [],  // this line's recording
-  voiced: 0, lastVoiced: null, now: 0,  // seconds of voice in this line, last voiced frame, latest frame
+  voiced: 0,  // seconds of voice in this line
   pending: 0,  // lines sent, not analysed yet
   reading: false,
   timer: null,
   diagnosis: null, diagnosing: false, diagnosisError: "",  // the accent score and what moves it
 };
 const MIN_DIAGNOSIS = 3;  // lines analysed before the score is worth working out
-// Auto-advance: move on after this long without voice, once the line has had at least
-// VOICE_PER_WORD seconds of voice for each of its words (enough that it was read).
-const PAUSE_TO_ADVANCE = 1.0, VOICE_PER_WORD = 0.12;
+// A line counts as read with at least this much voice per word (seconds), half of it on a
+// tap that may come early.
+const VOICE_PER_WORD = 0.12;
 const STATE_TEXT = {
-  found: "Found: one of your habits",
-  checking: "Still checking",
-  waiting: "No chance to check yet",
-  cleared: "Not a habit of yours",
-  unavailable: "Can't check here",
+  found: "Your habits",
+  occasional: "Occasional",
+  checking: "Checking",
+  waiting: "Not seen yet",
+  cleared: "Not yours",
+  unavailable: "Needs the phone recogniser",
 };
 const ASPECT_TEXT = {
   sounds: "sounds", vowels: "vowels", voicing: "voicing", length: "length", stress: "word stress",
@@ -49,7 +50,7 @@ $("hb-start").addEventListener("click", async () => {
   try {
     hb.session = await api("/api/habits", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ voice: $("voice").value, mergers: mergersSetting() }),
+      body: JSON.stringify({ voice: $("voice").value, mergers: mergersSetting(), confidence: Number($("hb-confidence").value) }),
     });
     hb.index = 0; hb.pending = 0;
     hb.diagnosis = null; hb.diagnosisError = "";
@@ -80,7 +81,7 @@ function beginLine() {
   $("hb-now").textContent = line.text;
   $("hb-now").classList.toggle("words", line.kind === "words");
   $("hb-next").textContent = next ? next.text : "";
-  hb.voiced = 0; hb.lastVoiced = null;
+  hb.voiced = 0;
   hb.chunks = [];
   hb.rec = new MediaRecorder(live.stream);
   const chunks = hb.chunks;
@@ -91,9 +92,9 @@ function beginLine() {
 }
 
 // Moves on to the next line, and sends the one just read (if it was read: a line with
-// hardly any voice was skipped). `late`: keep recording the old line a moment longer, as
-// a tap may come while its last word still sounds.
-function advance(late) {
+// hardly any voice was skipped). The old line records a moment longer, as the tap may come
+// while its last word still sounds.
+function advance() {
   const rec = hb.rec, chunks = hb.chunks, index = hb.index;
   if (!rec) return;
   const words = hb.session.plan[index].text.split(/\s+/).length;
@@ -104,7 +105,7 @@ function advance(late) {
   setTimeout(() => {
     rec.onstop = () => { if (read) sendLine(index, chunks, rec.mimeType); };
     rec.stop();
-  }, late ? 400 : 0);
+  }, 400);
 }
 
 async function sendLine(index, chunks, type) {
@@ -129,32 +130,25 @@ async function sendLine(index, chunks, type) {
 
 function hbFrames(frames, error) {
   if (!frames) { if (hb.reading) { showError($("hb-status"), error); hbStop(); } return; }
-  for (const f of frames) {
-    hb.now = f.t;
-    if (f.f0 !== null) { hb.voiced += 0.02; hb.lastVoiced = f.t; }
-  }
-  if (!hb.reading || !$("hb-auto").checked || hb.lastVoiced === null) return;
-  const words = hb.session.plan[hb.index].text.split(/\s+/).length;
-  if (hb.voiced >= VOICE_PER_WORD * words && hb.now - hb.lastVoiced >= PAUSE_TO_ADVANCE) advance(false);
+  for (const f of frames) if (f.f0 !== null) hb.voiced += 0.02;
 }
 
-$("hb-advance").addEventListener("click", () => { if (hb.reading) advance(true); });
+$("hb-advance").addEventListener("click", () => { if (hb.reading) advance(); });
 document.addEventListener("keydown", (e) => {
   if ($("habits").hidden || !hb.reading || e.repeat) return;
-  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); advance(true); }
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); advance(); }
 });
 $("hb-stop").addEventListener("click", () => hbStop());
 
 function hbStop() {
   if (!hb.reading) return;
   hb.reading = false;
-  if (hb.rec) advance(true);
+  if (hb.rec) advance();
   clearInterval(hb.timer);
   setTimeout(stopLive, 500);  // after the last line's recorder has stopped
   $("hb-reader").hidden = true;
   $("hb-intro").hidden = false;
   $("hb-start").textContent = "● Start a new session";
-  $("hb-explain").hidden = true;
   renderHabits();
   setTimeout(maybeDiagnose, 1500);  // once the last line is on its way
 }
@@ -209,65 +203,37 @@ function renderDiagnosis() {
   const box = $("hb-diagnosis"), d = hb.diagnosis;
   if (!hb.session) { box.innerHTML = ""; return; }
   if (hb.diagnosing) {
-    box.innerHTML = `<div class="card"><h3>Your accent score</h3><p class="muted small" style="margin:0">Scoring your lines, then correcting each habit on its own and scoring again, to see which one costs you most. This takes a minute or two…</p></div>`;
+    box.innerHTML = `<div class="card"><h3>Accent score <span class="muted small">measuring…</span></h3></div>`;
     return;
   }
   if (hb.diagnosisError) {
-    box.innerHTML = `<div class="card"><h3>Your accent score</h3><p class="small">${esc(hb.diagnosisError)}</p><button class="secondary" id="hb-diag-again">Try again</button></div>`;
+    box.innerHTML = `<div class="card"><h3>Accent score</h3><p class="small">${esc(hb.diagnosisError)}</p><button class="secondary" id="hb-diag-again">Try again</button></div>`;
     $("hb-diag-again").addEventListener("click", diagnose);
     return;
   }
-  if (!d) {
-    box.innerHTML = hb.reading ? "" : analysed() < MIN_DIAGNOSIS && hb.session.lines.length
-      ? `<p class="small muted">Read at least ${MIN_DIAGNOSIS} lines for an accent score.</p>` : "";
-    return;
-  }
+  if (!d) { box.innerHTML = ""; return; }
   palette();
-  const pct = (p) => Math.round(p * 100);
-  const heard = d.accents.filter(([a]) => a !== d.target).slice(0, 3);
-  const top = d.accents[0];
-  const headline = top[0] === d.target
-    ? `${pct(d.you)}% ${esc(d.target)}`
-    : `${pct(top[1])}% ${esc(top[0])}`;
-  let h = `<div class="card score"><h3>Your accent: <span style="color:${C.you}">${headline}</span></h3>
-    <p class="small" style="margin:0 0 4px">A speech classifier trained on 28 accents of English, over your last ${d.lines.length} lines:
-      <b>${pct(d.you)}% ${esc(d.target)}</b>${heard.length ? `; otherwise mostly ${heard.map(([a, p]) => `${esc(a)} (${pct(p)}%)`).join(", ")}` : ""}.
-      The native voice reading the same lines gets ${pct(d.reference)}% ${esc(d.target)}.</p>`;
-  const effects = d.effects;
-  if (effects.length) {
-    const most = Math.max(0.02, ...effects.map((e) => Math.abs(e.gain)));
-    h += `<h4 style="margin:14px 0 4px">What moves it most</h4>
-      <p class="small muted" style="margin:0 0 8px">Each habit corrected on its own, in your lines where it showed, then scored again. The number is how many points of ${esc(d.target)} fixing it would add, on average over your speech.</p>
-      <ul class="hb-list">${effects.filter(clear).map((e) => effectRow(e, most, d)).join("")}</ul>`;
-    const rest = effects.filter((e) => !clear(e));
-    if (!effects.some(clear)) h += `<p class="small muted">None of your habits clearly moves the score yet.</p>`;
-    if (rest.length) h += `<details class="hb-group"><summary class="small muted">No clear effect (${rest.length})</summary><ul class="hb-list">${rest.map((e) => effectRow(e, most, d)).join("")}</ul></details>`;
-  } else {
-    h += `<p class="small muted">No habit has shown up often enough yet to measure what it costs.</p>`;
+  let h = `<div class="card score"><h3>Accent score: <span style="color:${C.you}">${d.score}</span><span class="muted small"> / 100 native</span></h3>
+    ${gauge(d, null)}${accentsChart(d.accents, d.target)}`;  // score.js
+  const shown = d.effects.filter(clear);
+  if (shown.length) {
+    const most = Math.max(1, ...shown.map((e) => Math.abs(e.points)));
+    h += `<h4 style="margin:14px 0 4px">Points gained by fixing</h4><ul class="hb-list">${shown.map((e) => effectRow(e, most)).join("")}</ul>`;
   }
   box.innerHTML = h + `</div>`;
   for (const b of box.querySelectorAll("[data-whole]")) b.addEventListener("click", () => playWhole(b));
 }
 
-function effectRow(e, most, d) {
-  const pts = Math.round(e.gain * 100), w = Math.min(100, Math.abs(e.gain) / most * 100);
-  const sign = pts > 0 ? "+" : "";
-  const how = e.method === "resynthesis"
-    ? `Measured on your own voice with only its ${e.habit.kind === "stress" ? "timing and pitch" : ["range", "fall", "nucleus"].includes(e.habit.kind) ? "pitch" : "timing"} changed to the native speaker's.`
-    : "A rough estimate: the words where it showed silenced, compared with silencing your other words (the sounds themselves can't be corrected yet).";
-  const where = `${pct0(e.per_line)} points in a line where it shows; it shows in ${Math.round(e.share * 100)}% of the ${e.habit.lines === "sentences" ? "sentences" : "lines"} that could show it`;
+function effectRow(e, most) {
+  const w = Math.min(100, Math.abs(e.points) / most * 100);
   const plays = e.fixed_url
     ? `<span class="plays"><button class="y" data-whole="${esc(e.plain_url)}">▶ you</button><button class="r" data-whole="${esc(e.fixed_url)}">▶ fixed</button></span>` : "";
-  return `<li><div class="hb-row"><span class="hb-gain ${pts > 0 ? "" : "muted"}">${sign}${pts}</span><b>${esc(e.habit.name)}</b>
-    ${e.state === "found" ? "" : `<span class="chip-aspect">still checking</span>`}</div>
-    <span class="hb-p hb-wide"><i style="width:${w.toFixed(0)}%;${pts > 0 ? "" : "background:var(--muted)"}"></i></span>
-    <div class="small muted">${esc(where)}. ${esc(how)}</div>${plays}</li>`;
+  return `<li><div class="hb-row"><span class="hb-gain">+${e.points}</span><b>${esc(e.habit.name)}</b></div>
+    <span class="hb-p hb-wide"><i style="width:${w.toFixed(0)}%"></i></span>${plays}</li>`;
 }
 
-// A change of a point or more: below that, one take's chance variation is bigger.
-const clear = (e) => Math.round(e.gain * 100) >= 1;
-
-function pct0(x) { const p = Math.round(x * 100); return (p > 0 ? "+" : "") + p; }
+// A gain of a point or more: below that, one take's chance variation is bigger.
+const clear = (e) => e.points >= 1;
 
 async function playWhole(b) {
   const url = b.dataset.whole;
@@ -283,43 +249,47 @@ function renderHabits() {
   if (!s) { box.innerHTML = ""; return; }
   const by = {};
   for (const h of s.habits) (by[h.state] ||= []).push(h);
-  const decided = s.habits.filter((h) => ["found", "cleared", "unavailable"].includes(h.state)).length;
-  const done = s.lines.filter((l) => !l.error).length, failed = s.lines.length - done;
-  let head;
-  if (s.finished) head = "Every habit is decided.";
-  else if (!hb.reading && !hb.pending && s.lines.length) head = `Stopped with ${s.habits.length - decided} habit${s.habits.length - decided === 1 ? "" : "s"} still undecided: those need more reading.`;
-  else head = "Keep reading: each line adds evidence.";
-  let h = `<div class="card"><h3>${esc(head)}</h3>
-    <div class="hb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${s.habits.length}" aria-valuenow="${decided}"><i style="width:${(100 * decided / s.habits.length).toFixed(1)}%"></i></div>
-    <p class="small muted" style="margin:6px 0 0">${decided} of ${s.habits.length} habits decided · ${done} line${done === 1 ? "" : "s"} analysed${failed ? ` · ${failed} couldn't be used` : ""}</p></div>`;
-  for (const state of ["found", "checking", "waiting", "cleared", "unavailable"]) {
+  const decided = s.habits.filter((h) => ["found", "occasional", "cleared", "unavailable"].includes(h.state)).length;
+  let h = `<div class="card"><div class="hb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${s.habits.length}" aria-valuenow="${decided}"><i style="width:${(100 * decided / s.habits.length).toFixed(1)}%"></i></div>
+    <p class="small muted" style="margin:6px 0 0">${decided} of ${s.habits.length} decided</p></div>`;
+  for (const state of ["found", "occasional", "checking", "waiting", "cleared", "unavailable"]) {
     const list = by[state];
     if (!list) continue;
-    // found and still-checking habits open; the rest folded, to keep the page short
-    const open = state === "found" || state === "checking" ? " open" : "";
-    h += `<details class="hb-group"${open}><summary class="hb-state ${state}">${STATE_TEXT[state]} <span class="muted">(${list.length})</span></summary>`;
-    if (state === "unavailable") h += `<p class="small muted">These need the phone recogniser, which isn't running on this server.</p>`;
-    h += `<ul class="hb-list">${list.map((x) => habitRow(x, s)).join("")}</ul></details>`;
+    const open = ["found", "occasional", "checking"].includes(state) ? " open" : "";
+    h += `<details class="hb-group"${open}><summary class="hb-state ${state}">${STATE_TEXT[state]} <span class="muted">(${list.length})</span></summary>
+      <ul class="hb-list">${list.map((x) => habitRow(x, s)).join("")}</ul></details>`;
   }
   const lastError = [...s.lines].reverse().find((l) => l.error);
-  if (lastError) h += `<p class="small muted">Line ${lastError.index + 1} couldn't be used: ${esc(lastError.error)}</p>`;
+  if (lastError) h += `<p class="small muted">Line ${lastError.index + 1}: ${esc(lastError.error)}</p>`;
   box.innerHTML = h;
   for (const b of box.querySelectorAll("[data-ex]")) b.addEventListener("click", () => playExample(b));
+  for (const b of box.querySelectorAll("[data-practise]")) b.addEventListener("click", () => practiseHabit(b.dataset.practise));
 }
 
 function habitRow(x, s) {
-  const evidence = x.chances
-    ? `${x.hits} of ${x.chances} time${x.chances === 1 ? "" : "s"}, in ${x.items === 1 ? "1" : x.items + " different"} ${x.lines === "sentences" ? "sentence" : "word"}${x.items === 1 ? "" : "s"}`
-    : "";
   // how sure the habit is yours: 0 (surely not) to 1 (surely)
   const meter = x.chances && x.state !== "unavailable"
-    ? `<span class="hb-p" title="How likely this is a habit of yours"><i style="width:${(100 * x.p).toFixed(0)}%"></i></span>` : "";
-  const examples = x.state === "found" || x.state === "checking"
-    ? x.examples.map((e, k) => exampleChip(e, k, x.id, s)).join("") : "";
-  return `<li><div class="hb-row"><b>${esc(x.name)}</b> <span class="chip-aspect">${esc(ASPECT_TEXT[x.aspect] || x.aspect)}</span></div>
+    ? `<span class="hb-p"><i style="width:${(100 * x.p).toFixed(0)}%"></i></span><span class="small muted">${x.hits}/${x.chances}</span>` : "";
+  const shows = ["found", "occasional", "checking"].includes(x.state);
+  const examples = shows ? x.examples.map((e, k) => exampleChip(e, k, x.id, s)).join("") : "";
+  return `<li><div class="hb-row"><b>${esc(x.name)}</b> <span class="chip-aspect">${esc(ASPECT_TEXT[x.aspect] || x.aspect)}</span>
+    ${shows ? `<button class="link small" data-practise="${esc(x.id)}">Practise →</button>` : ""}</div>
     <div class="small muted">${esc(x.about)}</div>
-    ${evidence ? `<div class="small hb-ev">${meter}${esc(evidence)}</div>` : ""}
+    ${meter ? `<div class="hb-ev">${meter}</div>` : ""}
     ${examples ? `<div class="hb-ex">${examples}</div>` : ""}</li>`;
+}
+
+// The exercise for a habit: vowels and diphthongs in the vowel gym; the rest in the Words or
+// Phrases drill, on the newest word or sentence where it showed.
+function practiseHabit(id) {
+  const x = hb.session.habits.find((h) => h.id === id);
+  if (!x) return;
+  if (x.kind === "vowel") { location.hash = "#/vowels"; return; }
+  if (x.kind === "flat") { location.hash = "#/diphthongs"; return; }
+  const example = x.examples[0]?.item;
+  const kind = x.lines === "sentences" ? "phrases" : "words";
+  if (example) practise(kind, example);  // live.js
+  else location.hash = "#/" + kind;
 }
 
 function exampleChip(e, k, id, s) {

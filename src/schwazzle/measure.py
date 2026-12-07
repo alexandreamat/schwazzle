@@ -76,6 +76,7 @@ class Analysis:
     settings: Settings
     phones: tuple[Phone, ...]
     pitch: tuple[tuple[float, float], ...] = ()  # (time s, Hz) of every voiced frame
+    loudness: tuple[float, ...] = ()  # dB at each of those frames, below the loudest (0)
 
     def rows(self) -> list[dict[str, Any]]:
         """One flat record per phone, for tables, CSV and JSON."""
@@ -113,6 +114,7 @@ class Analysis:
             "settings": asdict(self.settings),
             "phones": self.rows(),
             "pitch": [[round(t, 3), round(f, 1)] for t, f in self.pitch],
+            "loudness": [round(x, 1) for x in self.loudness],
             "median_f0": _round(self.median_f0, 1),
         }
 
@@ -163,7 +165,10 @@ def analyze(
         )
     settings = Settings(pitch_floor, pitch_ceiling, formant_ceiling)
     track = tuple((float(t), float(f)) for t, f in zip(f0_t, f0, strict=True) if f > 0)
-    return Analysis(settings, tuple(lobanov(raw)), track)
+    finite = np.isfinite(db)
+    level = np.interp([t for t, _ in track], db_t[finite], db[finite]) if finite.any() else []
+    loudness = tuple(float(x) for x in np.asarray(level) - (max(level) if len(level) else 0))
+    return Analysis(settings, tuple(lobanov(raw)), track, loudness)
 
 
 def speech_time(audio: Path | parselmouth.Sound) -> float:

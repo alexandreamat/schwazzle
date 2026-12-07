@@ -37,8 +37,8 @@ you.wav ──► resynth (one feature corrected) ──► score again ──�
    artifacts; the visual target stays the main guide).
 5. **Explain** (done for duration and intonation, plus word muting): correct one feature at a
    time with step 4, re-score, and report the change as that feature's share of the accent.
-6. **Practice loop** (done): levels from vowels to phrases, live feedback, every take scored and
-   charted over time.
+6. **Practice loop** (done): levels from vowels to phrases, live feedback, every take scored
+   against the native voice.
 
 ## Where it is going
 
@@ -99,20 +99,15 @@ uv run schwazzle          # http://localhost:8000
 The home page has four levels, in the order an accent is usually worked on, then a full check:
 
 1. **Vowels**, live: pick one (e.g. /ɪ/ as in "kit"); the vowel chart (F1 down, F2 left) shows a
-   blue circle where the native speaker's vowel sits, your calibration's take on it, and while
-   you speak a dot follows your vowel. Only your voice counts (periodic, with harmonics, in
-   your pitch range). When a try ends its vowel is judged, without the consonants around it:
-   **by sound** (any sound; its loud, steady middle) or **by word** (the phone recogniser finds
-   the word's vowel, and shows what it heard).
+   green circle where the native speaker's vowel sits, and while you speak a dot follows your
+   vowel. A try that ends says how much of it was on target.
 2. **Diphthongs**, live: the seven of American English (/ij/ fleece, /ej/ face, /aj/ price,
    /oj/ choice, /ʉw/ goose, /ow/ goat, /aw/ mouth) as arrows, the native speaker's movement; your
    voice draws its path, and a try says whether it started and ended on target.
 3. **Words**: one word from any item (or your own); while you record your F0 contour is drawn
    live over the native speaker's; when you stop, the take is analysed at once and you get its
    intonation, phone recognition and duration & rhythm. Record again and the graphs redraw, the
-   previous take's contour dashed, with the count of differing sounds before and after. The
-   word on the vowel chart: the native speaker's path through it and yours (live while you
-   record), bold on each vowel, so a word like "focus" shows both its vowels.
+   previous take's contour dashed, with the count of differing sounds before and after.
 4. **Phrases**: the same loop for one sentence at a time (an item's sentences are offered
    separately), showing duration & rhythm and intonation.
 
@@ -134,15 +129,21 @@ the main pitch movement falls, and pauses between words. Each habit gets chances
 line where it could show) and hits. A beta-binomial model estimates how often it shows; it is
 **found** when that rate is above a tolerance (how often a native would differ the same way:
 25% by default, 35–45% for vowels and rhythm, set from a check where Kokoro's male voice read 24
-lines against the female one and no habit was found) with 95% confidence, **cleared** when below, each only after five different
-words or sentences, so one odd word, said again and again, is not a habit. The session stops
+lines against the female one and no habit was found) with 95% confidence (the session's
+certainty, 80–99%), **cleared** when below, each only after five different words or sentences,
+so one odd word, said again and again, is not a habit. A habit whose rate sits near the
+tolerance is decided once the rate is known well enough (its interval narrower than 0.3):
+**occasional** if more likely above, cleared if below; so with enough reading every habit
+matures. Each habit found, occasional or still checking links to its exercise: vowels and
+diphthongs in the vowel gym, the rest in the Words or Phrases drill on the newest word or
+sentence where it showed. You move to the next line with Next (or Enter). The session stops
 when every habit is decided, or at the time limit; found ones come with examples to play, yours
 next to the native speaker's. Habits that need the phone recogniser show as "can't check here"
 when it isn't running.
 
 When you stop (after at least three lines), the session is **scored and diagnosed**: the
-accent classifier on your last 20 lines gives the headline ("48% American; otherwise mostly
-Spanish (31%)"), next to the native voice on the same lines. Then each habit seen so far is
+accent classifier on your last 20 lines gives the score, with the native voice on the same
+lines as 100, and the accents it hears most. Then each habit seen so far is
 corrected on its own and the lines scored again, so the score is explained by your habits:
 
 - timing and pitch habits (weak vowels long, no lengthening, pauses, rhythm, word stress, flat
@@ -194,7 +195,9 @@ anything plays a line moves across the graphs at the point being heard. With a w
 **Practise just “word”** opens it in the Words level. After the results, **Try again** records
 the same text and says how the count of differing sounds changed. The page follows the system's
 light or dark mode. Recordings with far too little speech for the text, and aligner failures,
-come back as plain advice; technical details go to the server log.
+come back as plain advice, and so does a take with far more speech than the text (more than a
+second a word plus 1.5 s, or the recogniser hearing over 1.5 times the reference's sounds plus
+four): "Say just: …". Technical details go to the server log.
 
 **Live analysis** (live.py). The page streams the microphone to the server over a WebSocket
 (16-bit samples, about 16 kHz); the server measures each new 50 ms with the same Praat
@@ -202,7 +205,10 @@ algorithms as the full analysis and sends back a frame every 20 ms: loudness, F0
 z-scores against your calibration (a trimmed mean over the last five frames, so one frame where
 the tracker confuses two formants doesn't jump the dot). Both you and the reference voice are
 normalised over the same calibration words, so a female and a male voice saying the same vowel
-land in the same place. On target means within 0.5 standard deviations.
+land in the same place. On target means within 0.65 standard deviations. A try ends after
+0.3 s without voice; a try of several words is refused, not judged or drawn: by sound, more than
+four runs of voice or more than one over 0.7 s (a held vowel is one run); by word, more than
+three sounds beyond the word's.
 
 **Phone recognition** (mispronunciation detection). Forced alignment is told the text, so it
 only ever finds the expected phones: say "sink" for "think" and it still reports /θ/. A phone
@@ -220,19 +226,18 @@ downloaded from Hugging Face on first use, and loaded when the server starts. If
 loaded the rest of the analysis goes on without it, and the tab is hidden.
 
 **Accent score** (score.py). After each take (full check, words, phrases) a card says how much
-an accent classifier hears American English in it, next to the native voice saying the same
-text: wav2vec 2.0 fine-tuned to tell 28 accents of English apart (`ylacombe/accent-classifier`,
+an accent classifier hears American English in it, as points of the native voice saying the
+same text (native = 100, capped there), and which accents it hears most (a classification as
+well as a score): wav2vec 2.0 fine-tuned to tell 28 accents of English apart (`ylacombe/accent-classifier`,
 CC BY-NC 4.0, set per accent in `accent.yaml` with the label to aim for). Its probability for
 "American" is the score. On the owner's takes it gave 15–45%, Kokoro's voices 63–78%. Then:
 
-- **what moves it**: your recording resynthesised with its durations, its F0 contour, or both
-  set to the native speaker's, scored again, each against the plain resynthesis (resynthesis
+- **what moves it**: your recording resynthesised with its durations or its F0 contour set to
+  the native speaker's, scored again, each against the plain resynthesis (resynthesis
   alone costs a few points). The bars are the change in points; on "Glue the sheet to the dark
   blue background" intonation gave +14 and rhythm +1. Each version can be heard;
 - **which words**: each word muted in turn; a word whose removal raises the score more than
-  your typical word sounded foreign to the classifier (red), less (green);
-- **over time**: every scored take on the home page (and per text in the drills), with the
-  average of the last five, since one take's score moves a few points by chance.
+  your typical word sounded foreign to the classifier (red), less (green).
 
 Vowel quality and consonants can't be resynthesised, so their share isn't measured directly;
 the word shading is where they show. Tried and rejected: a Spanish/English/Arabic/... L1

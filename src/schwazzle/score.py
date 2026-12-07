@@ -15,7 +15,10 @@ What moves it is found by changing one thing and scoring again (a counterfactual
   effect: a word whose removal raises the score more than most sounded foreign to the
   classifier, compared with your other words.
 
-One recording's score is noisy (a few points either way); the trend over takes is what counts.
+Shown relative to the reference voice saying the same text (`relative`, `points`): the native
+voice is 100, and a change of 0.1 in probability when the native gets 0.5 is 20 points.
+
+One recording's score is noisy (a few points either way).
 """
 
 import functools
@@ -58,17 +61,23 @@ class AccentScore:
     target: str  # the accent scored, e.g. "American"
     you: float  # probability of `target` for your recording
     reference: float  # the same for the reference voice saying the same text
-    fixes: dict[str, float]  # correction ("duration", "intonation", "duration+intonation") ->
-    # its score minus the plain resynthesis's
+    fixes: dict[str, float]  # correction ("duration", "intonation") -> its score minus the
+    # plain resynthesis's
     words: tuple[WordEffect, ...]
+    accents: tuple[tuple[str, float], ...] = ()  # the accents heard in you, most likely first
 
     def to_dict(self) -> dict[str, Any]:
+        ref = self.reference
         return {
             "target": self.target,
             "you": round(self.you, 3),
-            "reference": round(self.reference, 3),
+            "reference": round(ref, 3),
             "fixes": {k: round(v, 3) for k, v in self.fixes.items()},
-            "words": [w.to_dict() for w in self.words],
+            "words": [w.to_dict() | {"points": points(w.change, ref)} for w in self.words],
+            # relative to the native voice (100)
+            "score": points(self.you, ref, cap=True),
+            "fix_points": {k: points(v, ref) for k, v in self.fixes.items()},
+            "accents": [[a, round(p, 3)] for a, p in self.accents],
         }
 
     @classmethod
@@ -81,7 +90,17 @@ class AccentScore:
             tuple(
                 WordEffect(int(w["index"]), str(w["word"]), float(w["change"])) for w in d["words"]
             ),
+            tuple((str(a), float(p)) for a, p in d.get("accents", ())),
         )
+
+
+def points(p: float, reference: float, cap: bool = False) -> int:
+    """Probability (or a change in it) `p` in points of the native voice's `reference` = 100;
+    `cap`: at most 100 (sounding more native than the native voice means sounding native)."""
+    if reference <= 0:
+        return 0
+    x = round(100 * p / reference)
+    return min(100, x) if cap else x
 
 
 def samples(wav: Path) -> np.ndarray:

@@ -3,7 +3,7 @@
 import numpy as np
 import parselmouth
 import pytest
-from conftest import SAMPLE_TEXT, SAMPLE_TEXTGRID, SAMPLE_WAV
+from conftest import SAMPLE_TEXTGRID, SAMPLE_WAV
 from fastapi.testclient import TestClient
 
 from schwazzle import live, score
@@ -77,12 +77,23 @@ def test_nucleus_leaves_out_a_quieter_consonant() -> None:
 def test_the_tracker_reports_vowels() -> None:
     sound = parselmouth.Sound(str(SAMPLE_WAV))
     x, rate = sound.values[0], sound.sampling_frequency
-    tracker, vowels = live.Tracker(rate, sample_profile()), []
-    for i in range(0, x.size, int(0.05 * rate)):
-        tracker.feed(x[i : i + int(0.05 * rate)])
-        vowels += tracker.vowels()
-    assert len(vowels) >= 3
-    assert all(v.end > v.start and len(v.points) >= 3 for v in vowels)
+
+    def tries(y: np.ndarray) -> list[live.Vowel]:
+        tracker, out = live.Tracker(rate, sample_profile()), []
+        y = np.concatenate([y, np.zeros(int(0.5 * rate))])
+        for i in range(0, y.size, int(0.05 * rate)):
+            tracker.feed(y[i : i + int(0.05 * rate)])
+            out += tracker.vowels()
+        return out
+
+    # a word on its own: its vowel
+    for w in read_textgrid(SAMPLE_TEXTGRID).words:
+        if w.label in ("always", "degree"):
+            got = tries(x[int((w.start - 0.05) * rate) : int((w.end + 0.05) * rate)])
+            assert len(got) == 1 and not got[0].rejected and len(got[0].points) >= 2
+    # the whole sentence: several words at a time, refused
+    got = tries(x)
+    assert any(v.rejected and not v.points for v in got)
 
 
 def test_by_word_judges_the_vowel_the_recogniser_places() -> None:
@@ -103,6 +114,11 @@ def test_by_word_judges_the_vowel_the_recogniser_places() -> None:
     assert wrong.vowel == "ɪ" and not wrong.expected and wrong.points
     # no vowel heard
     assert not live.by_word(frames, [("s", 0.1, 0.3)], expected).points
+    # far more sounds than the word has: several words, refused
+    four = live.Expected(expected.vowel, 0, expected.vowels, sounds=4)
+    assert not live.by_word(frames, heard, four).rejected
+    many = live.by_word(frames, heard * 2, four)
+    assert many.rejected and not many.points
 
 
 def test_tracker_in_words_mode() -> None:
@@ -135,39 +151,6 @@ def test_live_websocket_takes_an_expected_vowel(practice: Practice) -> None:
         ws.send_bytes(pcm[: rate // 2].tobytes())
         assert ws.receive_json()["frames"]
     assert practice.live_setup().words  # the stand-in recogniser is there
-
-
-def test_vowel_path_marks_the_aligned_vowels() -> None:
-    sound = parselmouth.Sound(str(SAMPLE_WAV))
-    x, rate = sound.values[0], sound.sampling_frequency
-    accent = load()
-    vowels = [
-        (accent.phone(p.label).ipa, "", p.start, p.end)
-        for p in read_textgrid(SAMPLE_TEXTGRID).phones
-        if accent.phone(p.label).vowel
-    ]
-    path = live.vowel_path(x, rate, sample_profile(), vowels)
-    assert len(path.frames) > 20 and len(path.vowels) >= len(vowels) // 2
-    times = [t for t, _, _ in path.frames]
-    assert times == sorted(times)
-    for v in path.vowels:
-        assert v.points and all(abs(a) <= live.MAX_Z and abs(b) <= live.MAX_Z for a, b in v.points)
-
-
-def test_path_endpoints(practice: Practice) -> None:
-    client = TestClient(create_app(practice))
-    ref = client.get("/api/path", params={"text": SAMPLE_TEXT})
-    assert ref.status_code == 200, ref.text
-    assert ref.json()["frames"] and ref.json()["vowels"]
-    with SAMPLE_WAV.open("rb") as f:
-        r = client.post("/api/attempt", data={"text": SAMPLE_TEXT}, files={"audio": ("a.wav", f)})
-    you = client.post(
-        f"/api/attempts/{r.json()['id']}/path", json={"profile": sample_profile().to_dict()}
-    )
-    assert you.status_code == 200, you.text
-    assert you.json()["vowels"]
-    bad = client.post(f"/api/attempts/{r.json()['id']}/path", json={"profile": {"mean": [1]}})
-    assert bad.status_code == 400
 
 
 def test_profile_round_trip_and_check() -> None:

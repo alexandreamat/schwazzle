@@ -172,6 +172,8 @@ def _seen(hits: int, misses: int, items: int) -> list[tuple[int, Observation]]:
         (0, 12, 12, "cleared"),
         (1, 19, 20, "cleared"),  # an outlier doesn't make a habit
         (4, 8, 12, "checking"),  # a third of the time: not clearly above a quarter
+        (16, 32, 20, "occasional"),  # the same, known well enough: a bit above
+        (12, 48, 20, "cleared"),  # a fifth of the time, known well enough: a bit below
     ],
 )
 def test_judge(hits: int, misses: int, items: int, state: str) -> None:
@@ -189,7 +191,10 @@ def test_recogniser_habits_need_the_recogniser() -> None:
 
 
 def test_session(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
-    s = practice.habits_start(seed=3)
+    with pytest.raises(ValueError):
+        practice.habits_start(confidence=1.5)
+    s = practice.habits_start(seed=3, confidence=0.9)
+    assert s.confidence == 0.9 and practice.habits_status(s.id).confidence == 0.9
     assert s.plan[0].kind == "words" and not s.lines and not s.finished
     assert all(h.state == "waiting" for h in s.standings)
     # the fake aligner gives the sample's words whatever the text: fine for counting
