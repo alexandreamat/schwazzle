@@ -32,9 +32,8 @@ you.wav ──► resynth (one feature corrected) ──► score again ──�
    plots: vowel chart with arrows you → target, pitch contour overlay, duration bars.
 3. **Score** (done): a pretrained accent classifier gives the headline number, the probability
    of the target accent.
-4. **Resynthesise**: pitch and duration with PSOLA (done); formants by warping the LPC filter's
-   poles to the target formants and refiltering the original excitation (not yet: expect
-   artifacts; the visual target stays the main guide).
+4. **Resynthesise** (done): pitch and duration with PSOLA; vowels by turning the LPC filter's
+   roots nearest F1 and F2 to the target formants and refiltering the original excitation.
 5. **Explain** (done for duration and intonation, plus word muting): correct one feature at a
    time with step 4, re-score, and report the change as that feature's share of the accent.
 6. **Practice loop** (done): levels from vowels to phrases, live feedback, every take scored
@@ -153,9 +152,11 @@ corrected on its own and the lines scored again, so the score is explained by yo
   pitch, no final fall, main emphasis): your recording resynthesised with only the stretches
   where the habit showed set to the native speaker's timing or pitch (whole lines for rhythm,
   pitch range and emphasis), against the plain resynthesis. You can hear both;
-- sound and vowel habits, which resynthesis can't change yet: the words where the habit showed
-  are silenced, against silencing as many of your other words; if the score rises more, those
-  words pull it down. A rougher estimate, and labelled so.
+- vowel habits (a lexical set's vowel, diphthongs said as one vowel): only those vowels moved
+  to the native speaker's, in your voice (see You, corrected), against your recording;
+- consonant and voicing habits, which resynthesis can't change: the words where the habit
+  showed are silenced, against silencing as many of your other words; if the score rises
+  more, those words pull it down. A rougher estimate, and labelled so.
 
 Each habit is measured on up to three of the lines where it showed most. Its points in such a
 line, times the share of lines it shows in, is what fixing it is worth on average; the list is
@@ -247,11 +248,14 @@ the word shading is where they show. Tried and rejected: a Spanish/English/Arabi
 classifier (`dima806/multiple_accent_classification`) that answered 98–99% one way or the other
 and flipped between takes of the same text, too coarse to follow progress.
 
-**You, corrected**: your own recording with its duration & rhythm and/or intonation
-changed to match the reference (Praat's PSOLA: the voice stays yours, only durations and F0
-change). Listen for which correction makes the biggest difference: that is the one to practise
-first. Vowel quality and voicing need the vocal-tract filter changed and are not offered yet.
-The same corrected versions break the accent score down (above).
+**You, corrected**: your own recording with its duration & rhythm, intonation and/or vowels
+changed to match the reference. Durations and F0 by Praat's PSOLA; vowels by moving F1 and F2
+in the filter that linear prediction finds in your voice, toward the reference vowel's place
+among its own vowels, scaled to yours (`resynth.py`; on Kokoro's male voice corrected toward
+the female one, vowel differences fell by a quarter to two thirds). The voice stays yours.
+Listen for which correction makes the biggest difference: that is the one to practise first.
+Consonants and voicing can't be changed this way. The same corrected versions break the accent
+score down (above).
 
 A phone browser only allows the microphone over https (or on localhost), and the live levels
 need it. Over plain http on a

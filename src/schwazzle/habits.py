@@ -74,9 +74,11 @@ KINDS = (
 RECOGNISED = frozenset({"substituted", "deleted", "inserted_before", "inserted_after"})
 # How a habit is corrected, to measure how much it costs you on the accent score
 # (api.Practice.habits_diagnosis): these by resynthesis (resynth.FIXES) of the stretches
-# where it showed, or of whole lines for WHOLE_LINE kinds. The others change the vowel or
-# consonant itself, which resynthesis can't do yet: their words are muted instead.
+# where it showed, or of whole lines for WHOLE_LINE kinds. The others change a consonant or
+# its voicing, which resynthesis can't do: their words are muted instead.
 CORRECTIONS: dict[str, tuple[str, ...]] = {
+    "vowel": ("vowels",),
+    "flat": ("vowels",),
     "longer": ("duration",),
     "shorter": ("duration",),
     "pauses": ("duration",),
