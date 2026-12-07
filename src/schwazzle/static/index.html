@@ -518,7 +518,7 @@ $("record").addEventListener("click", async () => {
     recorder.start(250);  // small slices: some Safari versions lose an unsliced recording
     $("record").textContent = "■ Stop";
     $("record").classList.add("recording");
-    setStatus($("status"), "Recording… say the whole text, then press Stop.");
+    setStatus($("status"), "");
   } catch (e) {
     showError($("status"), `${e.message} Or use Upload instead.`);
   }

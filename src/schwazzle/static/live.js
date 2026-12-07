@@ -133,17 +133,24 @@ function stopLive() {
 // A plain recording (no live analysis), for calibration.
 async function recordOnly(button, status, onDone) {
   if (live) {
-    button.disabled = true;
+    busy(button, true);
     const take = await stopLive();
-    button.textContent = "● Record"; button.classList.remove("recording"); button.disabled = false;
-    if (take) onDone(take);
+    if (take) await onDone(take);
+    busy(button, false, "● Record");
     return;
   }
   try {
     await startLive({ onFrames: () => {}, record: true });
+    setStatus(status, "");
     button.textContent = "■ Stop"; button.classList.add("recording");
-    setStatus(status, "Recording…");
   } catch (e) { showError(status, e.message); }
+}
+
+// A record button while its take is processed: disabled, saying so.
+function busy(button, on, label) {
+  button.classList.remove("recording");
+  button.disabled = on;
+  button.textContent = on ? "Processing…" : label;
 }
 
 // ---------- live vowels and diphthongs ----------
@@ -196,7 +203,6 @@ function openGymTargets() {
 function targetsOfKind() { return gym.setup.targets.filter((t) => t.diphthong === (gym.kind === "diphthongs")); }
 
 $("calib-rec").addEventListener("click", () => recordOnly($("calib-rec"), $("calib-status"), async (take) => {
-  setStatus($("calib-status"), "Measuring your vowels (a few seconds)…");
   const form = new FormData();
   form.append("audio", take.blob, take.name);
   form.append("voice", $("voice").value);
@@ -421,19 +427,18 @@ $("drill-hear").addEventListener("click", () => {
 $("drill-rec").addEventListener("click", async () => {
   const btn = $("drill-rec");
   if (live) {
-    btn.disabled = true;
+    busy(btn, true);
     const take = await stopLive();
-    btn.textContent = "● Record again"; btn.classList.remove("recording");
     if (take) await drillSubmit(take);
-    btn.disabled = false;
+    busy(btn, false, "● Record again");
     return;
   }
   if (!drill.text) return showError($("drill-status"), "Choose or type something to practise first.");
   drill.frames = [];
   try {
     await startLive({ record: true, profile: JSON.parse(localStorage.getItem(profileKey()) || "null"), onFrames: (fs) => { if (fs) { drill.frames.push(...fs); requestAnimationFrame(drawLivePitch); } } });
+    setStatus($("drill-status"), "");
     btn.textContent = "■ Stop"; btn.classList.add("recording");
-    setStatus($("drill-status"), "Recording… your pitch shows as you speak. Press Stop when done.");
     drawLivePitch();
   } catch (e) { showError($("drill-status"), e.message); }
 });
@@ -457,7 +462,6 @@ function drawLivePitch() {
 }
 
 async function drillSubmit(take) {
-  setStatus($("drill-status"), "Analysing (a few seconds)…");
   const form = new FormData();
   form.append("audio", take.blob, take.name);
   form.append("text", drill.text);
@@ -478,8 +482,8 @@ async function drillSubmit(take) {
     $("drill-live").innerHTML = "";
     setStatus($("drill-status"), "");
     renderDrill();
-    await scoreCard($("drill-score"), r, drill.prev);  // score.js
-    historyChart($("drill-history"), { text: r.text });
+    // the score takes a few more seconds and shows its own progress: the button needn't wait
+    scoreCard($("drill-score"), r, drill.prev).then(() => historyChart($("drill-history"), { text: r.text }));  // score.js
   } catch (e) { showError($("drill-status"), e.message); }
 }
 
