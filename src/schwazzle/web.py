@@ -197,9 +197,10 @@ def create_app(practice: Practice) -> FastAPI:
         return s.to_dict()
 
     @app.post("/api/attempts/{attempt_id}/score")
-    def accent_score(attempt_id: str) -> dict[str, Any]:
+    def accent_score(attempt_id: str, quick: bool = False) -> dict[str, Any]:
+        """The accent score; `quick`: without what moves it (a second or two, not a minute)."""
         try:
-            return _guard(lambda: practice.accent_score(attempt_id)).to_dict()
+            return _guard(lambda: practice.accent_score(attempt_id, quick)).to_dict()
         except UnknownAttempt:
             raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
 

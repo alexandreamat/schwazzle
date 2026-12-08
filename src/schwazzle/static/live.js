@@ -237,7 +237,7 @@ function busy(button, on, label) {
 // ---------- live vowels and diphthongs ----------
 
 let setups = {};  // voice -> live setup from the server
-const gym = { kind: "vowels", mode: "sound", setup: null, target: 0, stroke: [], last: null, vowel: null, scale: null, take: null, quiet: 0, try: 0 };
+const gym = { kind: "vowels", mode: "sound", want: null, setup: null, target: 0, stroke: [], last: null, vowel: null, scale: null, take: null, quiet: 0, try: 0 };
 
 async function getSetup() {
   const voice = $("voice").value;
@@ -262,7 +262,9 @@ async function openGym(kind) {
   } catch (e) { return showError($("gym-error"), e.message, e.code); }
   $("gym-main").hidden = false;
   const list = targetsOfKind();
-  gym.target = Math.min(gym.target, list.length - 1);
+  const wanted = list.findIndex((t) => t.ipa === gym.want);  // opened from a word (drawZoom)
+  gym.want = null;
+  gym.target = wanted >= 0 ? wanted : Math.min(gym.target, list.length - 1);
   $("gym-targets").innerHTML = list.map((t, i) =>
     `<button class="chip" data-t="${i}" aria-pressed="${i === gym.target}"><span class="ipa">/${esc(t.ipa)}/</span> ${esc(t.example)}</button>`).join("");
   for (const b of $("gym-targets").querySelectorAll("[data-t]")) {
@@ -576,7 +578,7 @@ async function drillText(text, force = false) {
   drill.text = text;
   drill.ref = drill.result = drill.prev = null;
   $("drill-say").textContent = text;
-  $("drill-panel").innerHTML = $("drill-live").innerHTML = "";
+  $("drill-panel").innerHTML = $("drill-live").innerHTML = $("drill-zoom").innerHTML = $("drill-score").innerHTML = "";
   $("drill-more").hidden = true;
   if (!text) return;
   setStatus($("drill-status"), "Preparing the native recording…");
@@ -589,12 +591,7 @@ async function drillText(text, force = false) {
   } catch (e) { showError($("drill-status"), e.message, e.code); }
 }
 
-$("drill-hear").addEventListener("click", () => {
-  if (!drill.ref) return;
-  const ph = drill.ref.analysis.phones.filter((p) => p.word_index >= 0);
-  const a = ph.length ? ph[0].start - 0.1 : 0, b = ph.length ? ph.at(-1).end + 0.1 : buffers[drill.ref.audio_url].duration;
-  playSpan(drill.ref.audio_url, a, b, $("drill-hear"), "ref");
-});
+$("drill-hear").addEventListener("click", () => { if (drill.ref) playSpoken(drill.ref, $("drill-hear"), "ref"); });
 
 $("drill-rec").addEventListener("click", async () => {
   const btn = $("drill-rec");
@@ -681,6 +678,85 @@ function renderDrill() {
   ghost = null;
   bindPlays(panel);
   $("drill-more").hidden = false;
+  drawZoom();
+  drawDrillScore();
+}
+
+// Above the graphs: the take with timing, pitch and vowels set to the native speaker's, to
+// hear next to yours; for a phrase, how native it sounds (the quick accent score: one run of
+// the classifier, no breakdown). Not for a word: on one word the classifier doesn't even hear
+// the native voice as American (2-3% for "house" and "about"), so its score is noise.
+async function drawDrillScore() {
+  const box = $("drill-score"), r = drill.result, scored = drill.kind === "phrases";
+  box.innerHTML = `<div class="card score">${scored ? `<h3>How native <span class="muted small">measuring…</span></h3><div id="drill-native"></div>` : ""}
+    <h4 style="margin:${scored ? "14px" : "0"} 0 6px">Corrected</h4>
+    <p class="small muted" style="margin:0 0 6px">Your take with its timing, pitch and vowels set to the native speaker's.</p>
+    <span class="plays"><button class="y" id="drill-p-you">▶ You</button><button class="secondary" id="drill-p-fixed">▶ You, corrected</button><button class="r" id="drill-p-ref">▶ Native</button></span>
+    <div id="drill-fix-status" class="status small"></div></div>`;
+  $("drill-p-you").addEventListener("click", () => playSpoken(r.you, $("drill-p-you"), "you"));
+  $("drill-p-ref").addEventListener("click", () => playSpoken(r.reference, $("drill-p-ref"), "ref"));
+  $("drill-p-fixed").addEventListener("click", async () => {
+    const b = $("drill-p-fixed");
+    setStatus($("drill-fix-status"), "Making it…");
+    try {
+      const { audio_url } = await api(`/api/attempts/${encodeURIComponent(r.id)}/corrected`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fixes: ["duration", "intonation", "vowels"] }),
+      });
+      setStatus($("drill-fix-status"), "");
+      if (drill.result === r) await playAll(audio_url, b, "fixed");
+    } catch (e) { showError($("drill-fix-status"), e.message, e.code); }
+  });
+  if (!scored) return;
+  try {
+    const s = await api(`/api/attempts/${encodeURIComponent(r.id)}/score?quick=true`, { method: "POST" });
+    if (drill.result !== r) return;
+    palette();
+    box.querySelector("h3").innerHTML = `How native: <span style="color:${C.you}">${s.score}</span><span class="muted small"> / 100</span>`;
+    $("drill-native").innerHTML = gauge(s, null) + accentsChart(s.accents, s.target);  // score.js
+  } catch (e) {
+    if (drill.result !== r) return;
+    box.querySelector("h3").textContent = "How native";
+    showError($("drill-native"), e.message, e.code);
+  }
+}
+
+async function playAll(url, button, who) {
+  try {
+    const buf = await decode(url);
+    playSpan(url, 0, buf.duration, button, who);
+  } catch (e) { showError($("drill-fix-status"), "Couldn't play it: " + e.message, "PLAY-ERROR"); }
+}
+
+// A recording from its first word to its last.
+function playSpoken(rec, button, who) {
+  const ph = rec.analysis.phones.filter((p) => p.word_index >= 0);
+  const a = ph.length ? ph[0].start - 0.1 : 0, b = ph.length ? ph.at(-1).end + 0.1 : buffers[rec.audio_url].duration;
+  playSpan(rec.audio_url, a, b, button, who);
+}
+
+// Zooming in: from a phrase to one of its words (Words), from a word to one of its vowels
+// (Vowels or Diphthongs).
+async function drawZoom() {
+  const box = $("drill-zoom"), r = drill.result;
+  let links;
+  if (drill.kind === "phrases") {
+    links = wordsOf(r.text).map((w) => [w, () => practise("words", w)]);
+  } else {
+    const setup = await getSetup().catch(() => null);
+    if (!setup || drill.result !== r) return;
+    const of = new Map(setup.targets.map((t) => [t.ipa, t]));
+    const vowels = [...new Set(r.comparison.pairs.filter((p) => p.vowel && of.has(p.ipa)).map((p) => p.ipa))];
+    links = vowels.map((v) => [`<span class="ipa">/${esc(v)}/</span> as in ${esc(of.get(v).example)}`, () => openTarget(of.get(v))]);
+  }
+  if (!links.length) return;
+  box.innerHTML = `<span class="muted small">${drill.kind === "phrases" ? "Practise a word" : "Practise a sound"}</span>` +
+    links.map(([label], i) => `<button class="chip" data-zoom="${i}">${drill.kind === "phrases" ? esc(label) : label} →</button>`).join("");
+  for (const b of box.querySelectorAll("[data-zoom]")) b.addEventListener("click", links[Number(b.dataset.zoom)][1]);
+}
+
+function openTarget(t) {
+  gym.want = t.ipa;
+  location.hash = t.diphthong ? "#/diphthongs" : "#/vowels";
 }
 
 $("drill-full").addEventListener("click", async () => {

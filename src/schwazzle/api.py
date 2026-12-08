@@ -518,18 +518,20 @@ class Practice:
             )
         return live.word_vowel(analysis, self.accent, profile, ipa)
 
-    def accent_score(self, attempt_id: str) -> score.AccentScore:
+    def accent_score(self, attempt_id: str, quick: bool = False) -> score.AccentScore:
         """How much the accent classifier hears the target accent in an attempt, in the
-        reference saying the same text, and what changes it (see score.py). Takes a few
-        seconds; made once, then read from the attempt's folder."""
+        reference saying the same text, and what changes it (see score.py). Takes a minute;
+        `quick`: without what changes it, a second or two. Made once, then read from the
+        attempt's folder."""
         if self._probability is None or self.accent.scorer is None:
             raise ValueError("there is no accent classifier for this accent")
         p = self._probability
         folder = self._attempt_folder(attempt_id)
-        cached = folder / "score.json"
+        cached, cached_quick = folder / "score.json", folder / "score-quick.json"
         with self._lock(attempt_id + ":score"):
-            if cached.exists():
-                return score.AccentScore.from_dict(json.loads(cached.read_text("utf-8")))
+            for f in (cached, *([cached_quick] if quick else [])):
+                if f.exists():
+                    return score.AccentScore.from_dict(json.loads(f.read_text("utf-8")))
             saved = json.loads((folder / "result.json").read_text(encoding="utf-8"))
             x = score.samples(folder / "you.wav")
             you = p(x)
@@ -537,8 +539,9 @@ class Practice:
             variants = {
                 "+".join(f) or "none": p(score.samples(self.file(self.corrected(attempt_id, f))))
                 for f in ([], *([x] for x in score.BREAKDOWN), list(score.BREAKDOWN))
+                if not quick
             }
-            baseline = variants.pop("none")
+            baseline = variants.pop("none", None)
             heard: tuple[tuple[str, float], ...] = ()
             if self._accents is not None:
                 d = self._accents_of(folder / "you.wav")
@@ -547,13 +550,15 @@ class Practice:
                 self.accent.scorer.target,
                 you,
                 ref,
-                {k: v - baseline for k, v in variants.items()},
-                score.word_effects(x, read_textgrid(folder / "you.TextGrid"), you, p),
+                {k: v - baseline for k, v in variants.items()} if baseline is not None else {},
+                ()
+                if quick
+                else score.word_effects(x, read_textgrid(folder / "you.TextGrid"), you, p),
                 heard,
                 baseline,
             )
             stored = result.to_dict()
-            cached.write_text(json.dumps(stored), encoding="utf-8")
+            (cached_quick if quick else cached).write_text(json.dumps(stored), encoding="utf-8")
             # as stored (rounded), so that it reads the same now as from the cache later
             result = score.AccentScore.from_dict(stored)
         return result

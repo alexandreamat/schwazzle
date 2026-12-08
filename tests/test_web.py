@@ -207,3 +207,15 @@ def test_accent_score(client: TestClient, practice: Practice, fakes: Fakes) -> N
     scored = fakes.scored
     assert client.post(f"/api/attempts/{attempt.id}/score").json() == s  # cached
     assert fakes.scored == scored
+
+
+def test_quick_accent_score(client: TestClient, practice: Practice, fakes: Fakes) -> None:
+    """Quick: the score and the accents heard, without what moves it (one classifier run)."""
+    attempt = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
+    before = fakes.scored
+    s = client.post(f"/api/attempts/{attempt.id}/score?quick=true").json()
+    assert s["score"] == 100 and s["fixes"] == {} and s["words"] == []
+    assert len(s["accents"]) == 3
+    assert fakes.scored - before <= 3  # you, the reference (once), the accents heard in you
+    full = client.post(f"/api/attempts/{attempt.id}/score").json()
+    assert full["fixes"]  # the full score is still made when asked

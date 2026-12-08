@@ -117,7 +117,15 @@ The home page has a card for each level, the full check and the habits session:
    as the dictionary stresses 44 of 55 words, and the item Word stress keeps only words both
    get right.
 4. **Phrases**: the same loop for one sentence at a time (an item's sentences are offered
-   separately), showing duration & rhythm and intonation.
+   separately), showing duration & rhythm and intonation, and how native the take sounds:
+   the quick accent score (one run of the classifier, a second or two; the full check's
+   breakdown of what moves it takes a minute). Not on Words: on one word the classifier
+   doesn't hear even the native voice as American (2-3% for "house" and "about", 35% for a
+   sentence), so a word's score would be noise.
+
+Words and Phrases both offer your take corrected (timing, pitch and vowels set to the
+native speaker's) next to yours and the native's, and zoom in: a phrase links to each of its
+words (Words), a word to each of its vowels (Vowels or Diphthongs, that vowel selected).
 
 **Accentometer** looks for patterns rather than single slips. You read line after line, at
 most 30 (habits.yaml, `lines`), alternating six common words (`words.yaml`, the most frequent English
