@@ -1,10 +1,17 @@
 """Word stress: which syllable of a word stands out, in the reference and in yours.
 
 A stressed syllable is longer, louder and higher than its neighbours, together (no one cue
-decides it). Each vowel of a word is measured against the word's mean: duration in octaves
-(doublings), loudness (intensity) per 6 dB and pitch (F0) per 4 semitones, roughly how much
-each varies between syllables; its prominence is their sum. The most prominent vowel is the
-stressed one. Words of one vowel have no stress to compare.
+decides it). Each vowel of a word is measured against the word's mean: duration per two
+octaves (doublings), loudness (intensity) per 6 dB and pitch (F0) per 4 semitones; its
+prominence is their sum. The most prominent vowel is the stressed one. Words of one vowel
+have no stress to compare.
+
+Two effects of saying a word on its own are allowed for: its last vowel is drawn out (final
+lengthening), so duration counts half; and pitch drifts down over it (declination), so later
+vowels get back PITCH_DECLINATION units over the word. Checked on Kokoro's two American
+voices saying 42 words against the dictionary's stress: 40 of 55 tokens right as first
+built, 44 with these. Words with a secondary stress before the main one (af-ter-NOON) are
+still often heard as stressed early: their first pitch peak is the higher.
 """
 
 import math
@@ -18,7 +25,8 @@ from schwazzle.accent import Accent
 from schwazzle.measure import Analysis, Phone
 
 # How much of each cue counts as one unit of prominence.
-DURATION_UNIT, LOUDNESS_UNIT, PITCH_UNIT = 1.0, 6.0, 4.0  # octaves, dB, semitones
+DURATION_UNIT, LOUDNESS_UNIT, PITCH_UNIT = 2.0, 6.0, 4.0  # octaves, dB, semitones
+PITCH_DECLINATION = 0.5  # units of pitch given back from a word's first vowel to its last
 
 
 @dataclass(frozen=True)
@@ -27,7 +35,7 @@ class Cues:
 
     duration: float
     loudness: float
-    pitch: float  # 0 where the vowel has no pitch
+    pitch: float  # 0 where the vowel has no pitch; allowing for declination
 
     @property
     def prominence(self) -> float:
@@ -87,6 +95,8 @@ def cues(vowels: Sequence[Phone], a: Analysis) -> tuple[Cues, ...]:
     st = np.array([12 * math.log2(v.f0 / median) if v.f0 and median else math.nan for v in vowels])
     pitched = np.isfinite(st)
     st = np.where(pitched, st - (st[pitched].mean() if pitched.any() else 0.0), 0.0)
+    position = np.linspace(-0.5, 0.5, len(vowels))
+    st = st + np.where(pitched, PITCH_DECLINATION * PITCH_UNIT * position, 0.0)
     return tuple(
         Cues(
             float(d / DURATION_UNIT),

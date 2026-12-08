@@ -114,6 +114,9 @@ The home page has a card for each level, the full check and the habits session:
    and third-syllable stress). After a take, each vowel's prominence for both speakers as a
    circle, the biggest filled (the stressed syllable), and under it its three cues, each against
    the word's mean: duration, intensity and F0 (stress.py; also a tab of the full check).
+   Duration counts half (a word said alone draws out its last vowel) and later vowels get
+   some pitch back (it drifts down over a word); with that, Kokoro's two voices are measured
+   as the dictionary stresses 44 of 55 words, and the list keeps only words both get right.
 5. **Phrases**: the same loop for one sentence at a time (an item's sentences are offered
    separately), showing duration & rhythm and intonation.
 

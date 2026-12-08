@@ -571,7 +571,10 @@ class Practice:
                 heard,
                 baseline,
             )
-            cached.write_text(json.dumps(result.to_dict()), encoding="utf-8")
+            stored = result.to_dict()
+            cached.write_text(json.dumps(stored), encoding="utf-8")
+            # as stored (rounded), so that it reads the same now as from the cache later
+            result = score.AccentScore.from_dict(stored)
         return result
 
     def _reference_score(self, text: str, voice: str) -> float:
@@ -728,7 +731,9 @@ class Practice:
                 if old.lines == indices:
                     return old
             result = self._diagnose(status, lines)
-            cached.write_text(json.dumps(result.to_dict()), encoding="utf-8")
+            stored = result.to_dict()
+            cached.write_text(json.dumps(stored), encoding="utf-8")
+            result = Diagnosis.from_dict(stored, self.accent)  # as stored, as above
         return result
 
     def _diagnose(self, status: HabitsSession, lines: list[LineResult]) -> Diagnosis:

@@ -91,9 +91,11 @@ words: >-
   skin speaking supposed sweet thus touch yesterday caught
 
 # The word stress level: words of two or more syllables, grouped by where the main stress
-# falls (first, second, third syllable), with ones learners often stress elsewhere.
+# falls (first, second, third syllable). Only words both Kokoro voices are measured to stress
+# as the dictionary does (stress.py): words with a secondary stress before the main one
+# (afternoon, understand, information) are measured as stressed early, so left out.
 stress: >-
-  comfortable vegetable interesting chocolate photograph category character purpose
-  develop banana important determine photographer technology hotel event idea computer
-  analysis career photographic economic understand engineer volunteer information
-  recommend university personality
+  category character chocolate comfortable magazine photograph purpose vegetable
+  analysis banana career computer determine develop employee event important photographer
+  technology
+  economic opportunity university
