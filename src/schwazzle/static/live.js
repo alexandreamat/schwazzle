@@ -5,6 +5,7 @@
 // and draws what comes back.
 
 const SCREENS = ["home", "gym", "drill", "check", "habits"];
+let checkCarry = null;  // a take to open the full check on (from a drill, or back to it)
 
 function showScreen(id) {
   if (id !== "habits") hbLeave();  // habits.js
@@ -19,12 +20,18 @@ function route() {
   if (h === "vowels" || h === "diphthongs") openGym(h);
   else if (h === "words" || h === "phrases") openDrill(h);
   else if (h === "habits") openHabits();  // habits.js
-  else if (h === "check") {  // each page starts afresh: no old recording or result
+  else if (h === "check") {  // each page starts afresh, unless a take is brought to it
     showScreen("check");
+    const carried = checkCarry;
+    checkCarry = null;
     result = checkResult = null;
     for (const k of Object.keys(tries)) delete tries[k];
     for (const k of Object.keys(lastOf)) delete lastOf[k];
-    go(1);
+    if (!carried) return go(1);
+    $("item").value = "own";
+    $("own").value = carried.text;
+    textChanged();
+    showResults(carried).then(() => go(3));
   } else {
     showScreen("home");
   }
@@ -552,8 +559,8 @@ const isSentence = (x) => x.split(/\s+/).length >= 3 && (x.match(/,/g) || []).le
 // The chips under the item: its words (Words), or its sentences (Phrases).
 function chipsOf(text) { return drill.kind === "words" ? wordsOf(text) : sentencesOf(text); }
 
-function openWordDrill(word) {
-  drill.fromCheck = true;
+function openWordDrill(word) {  // from the full check: its take, to go back to
+  drill.fromCheck = checkResult;
   practise("words", word);
 }
 
@@ -584,6 +591,7 @@ function openDrill(kind) {
   drill.kind = kind;
   $("drill-title").textContent = kind === "words" ? "Words" : "Phrases";
   $("drill-own").hidden = $("drill-item").value !== "own";
+  if (!drill.pendingText) drill.fromCheck = null;  // only right after coming from the full check
   $("drill-back-check").hidden = !drill.fromCheck || kind !== "words";
   if (drill.pendingText) {
     $("drill-item").value = "own";
@@ -594,7 +602,7 @@ function openDrill(kind) {
   drillItemChanged();
 }
 
-$("drill-back-check").addEventListener("click", () => { location.hash = "#/check"; });
+$("drill-back-check").addEventListener("click", () => { checkCarry = drill.fromCheck; location.hash = "#/check"; });
 
 function drillItemChanged() {
   const own = $("drill-item").value === "own";
@@ -725,8 +733,8 @@ function renderDrill() {
   const panel = $("drill-panel");
   panel.innerHTML = "";
   const parts = drill.kind === "words"
-    ? [...(result.comparison.stress?.length ? [stress] : []), intonation, ...(result.comparison.pairs.some((p) => p.heard !== null) ? [phones] : []), duration]
-    : [sentenceStress, duration, intonation];
+    ? [accentHabits, ...(result.comparison.stress?.length ? [stress] : []), intonation, ...(result.comparison.pairs.some((p) => p.heard !== null) ? [phones] : []), duration]
+    : [accentHabits, sentenceStress, duration, intonation];
   for (const draw of parts) {
     const sec = document.createElement("div");
     sec.className = "drill-part";
@@ -835,12 +843,7 @@ function openTarget(t) {
   location.hash = t.diphthong ? "#/diphthongs" : "#/vowels";
 }
 
-$("drill-full").addEventListener("click", async () => {
-  $("item").value = "own";
-  $("own").value = drill.text;
-  textChanged();
-  await showResults(drill.result);
-  drill.fromCheck = true;
+$("drill-full").addEventListener("click", () => {
+  checkCarry = drill.result;
   location.hash = "#/check";
-  go(3);
 });

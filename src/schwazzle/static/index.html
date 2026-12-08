@@ -441,6 +441,9 @@ const TABS = [
     { id: "stress", name: "Word stress", aspect: "stress", when: (r) => r.comparison.stress?.length,
       count: () => stressInView().filter((w) => w.you_top !== w.ref_top).length },
   ]},
+  { group: "Habits", items: [
+    { id: "accentHabits", name: "Accented speech habits", when: (r) => r.habits?.length, count: () => habitsShown().length },
+  ]},
 ];
 const aspectsOf = (t) => [t.aspect, ...(t.also || [])];
 
@@ -1070,7 +1073,7 @@ function renderPanel() {
   const panel = $("panel");
   panel.innerHTML = "";
   axes = [];
-  ({ phones, vowels, voicing, duration, intonation, stress })[view.tab](panel);
+  ({ phones, vowels, voicing, duration, intonation, stress, accentHabits })[view.tab](panel);
   bindPlays(panel);
 }
 
@@ -1409,6 +1412,45 @@ function bars(panel, rows, { scale, mid, band, legend }) {
   }
   if (mid !== undefined) s += `<line x1="${labelW + scale(mid) * plotW}" x2="${labelW + scale(mid) * plotW}" y1="0" y2="${y}" stroke="${C.fg}" stroke-dasharray="3 3"/>`;
   panel.insertAdjacentHTML("beforeend", `<div class="legend">${legend}</div><svg viewBox="0 0 ${W} ${y}" height="${y}">${s}</svg>`);
+}
+
+// Accented speech habits (habits.yaml, the Accentometer's) in this take: those that showed,
+// each with where (yours next to the native speaker's), and how many others were checked.
+function habitsShown() {
+  const by = new Map();
+  for (const o of result.habits || []) by.set(o.habit, [...(by.get(o.habit) || []), o]);
+  return [...by.values()].filter((os) => os.some((o) => o.hit));
+}
+
+function accentHabits(panel) {
+  header(panel, "Accented speech habits");
+  const checked = new Set((result.habits || []).map((o) => o.habit)).size, shown = habitsShown();
+  if (!shown.length) {
+    panel.insertAdjacentHTML("beforeend", `<p class="small ontarget">✓ None of the ${checked} habits checked here showed.</p>`);
+    return;
+  }
+  const hits = [];
+  const rows = shown.map((os) => {
+    const h = os.filter((o) => o.hit), x = h[0];
+    const plays = h.filter((o) => o.you_time).map((o) => {
+      hits.push(o);
+      const k = hits.length - 1;
+      return `<span class="plays"><span class="small">${esc(o.item.length > 24 ? o.item.slice(0, 22) + "…" : o.item)}${o.detail ? ` <span class="muted">${esc(o.detail)}</span>` : ""}</span>` +
+        `<button class="y" data-hit="${k}" data-who="you">▶ you</button>${o.ref_time ? `<button class="r" data-hit="${k}" data-who="ref">▶ native</button>` : ""}</span>`;
+    }).join("");
+    return `<li><div class="hb-row"><b>${esc(x.name)}</b> <span class="small muted">${h.length} of ${os.length} time${os.length === 1 ? "" : "s"}</span></div>
+      <div class="small muted">${esc(x.about)}</div>${plays ? `<div class="hb-ex">${plays}</div>` : ""}</li>`;
+  });
+  const others = checked - shown.length;
+  panel.insertAdjacentHTML("beforeend", `<ul class="hb-list">${rows.join("")}</ul>` +
+    (others ? `<p class="small muted">${others} other habit${others === 1 ? "" : "s"} checked here didn't show.</p>` : ""));
+  for (const b of panel.querySelectorAll("[data-hit]")) {
+    b.addEventListener("click", () => {
+      const o = hits[Number(b.dataset.hit)], ref = b.dataset.who === "ref", rec = ref ? result.reference : result.you;
+      const [t0, t1] = ref ? o.ref_time : o.you_time;
+      playSpan(rec.audio_url, t0 - 0.15, t1 + 0.15, b, b.dataset.who);
+    });
+  }
 }
 
 // Word stress (stress.py): each vowel of a word of two or more, for both speakers: its

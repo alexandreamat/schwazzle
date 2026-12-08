@@ -140,6 +140,11 @@ Under a word to say, its sounds in IPA with the dictionary's stressed vowel in b
 Words and Phrases both offer your take corrected (timing, pitch and vowels set to the
 native speaker's) next to yours and the native's, and zoom in: a phrase links to each of its
 words (Words), a word to each of its vowels (Vowels or Diphthongs, that vowel selected).
+Every take there, and in the full check, is also checked for the Accentometer's habits
+(habits.py `observe`, on that one take): the section Accented speech habits lists those that
+showed, each with your words and the native's to play, and how many others were checked and
+didn't show. One take can't tell a habit from a slip; the Accentometer can. The full check
+link opens on the same take, and from a word back to it.
 
 **Accentometer** looks for patterns rather than single slips. You read line after line, at
 most 30 (habits.yaml, `lines`), alternating six common words (`words.yaml`, the most frequent English

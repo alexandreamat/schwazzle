@@ -126,8 +126,11 @@ class Attempt:
     reference: Recording
     you: Recording
     comparison: Comparison
+    # the accent's habits in this take, as the Accentometer counts them: every chance
+    observations: tuple[habits.Observation, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
+        about = {h.id: h for h in self.comparison.accent.habits}
         return {
             "id": self.id,
             "text": self.text,
@@ -135,6 +138,10 @@ class Attempt:
             "reference": self.reference.to_dict(),
             "you": self.you.to_dict(),
             "comparison": self.comparison.to_dict(),
+            "habits": [
+                o.to_dict() | {"name": about[o.habit].name, "about": about[o.habit].about}
+                for o in self.observations
+            ],
         }
 
 
@@ -344,6 +351,7 @@ _ORDER = {"found": 0, "occasional": 1, "checking": 2, "waiting": 3, "cleared": 4
 # A habits session's plan starts with FIRST_LINES and grows as you read (habits_more), up
 # to PLAN_LINES, more than anyone reads in one.
 FIRST_LINES, PLAN_LINES = 6, 120
+SENTENCE_WORDS = 3  # an attempt of this many words or more counts as a sentence, for habits
 
 
 class Practice:
@@ -436,7 +444,10 @@ class Practice:
         ):
             raise AttemptError(f"That was more than the text. Say just: “{text}”.")
         comparison = compare(ref.analysis, you.analysis, accent, heard)
-        result = Attempt(attempt_id, text, voice, ref, you, comparison)
+        # a few words are read as a list of words; more, as a sentence
+        line = habits.Line("sentence" if len(text.split()) >= SENTENCE_WORDS else "words", text)
+        found = habits.observe(accent.habits, line, comparison, ref.analysis, you.analysis, accent)
+        result = Attempt(attempt_id, text, voice, ref, you, comparison, tuple(found))
         (folder / "result.json").write_text(json.dumps(result.to_dict()), encoding="utf-8")
         return result
 

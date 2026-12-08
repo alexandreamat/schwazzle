@@ -219,3 +219,13 @@ def test_quick_accent_score(client: TestClient, practice: Practice, fakes: Fakes
     assert fakes.scored - before <= 3  # you, the reference (once), the accents heard in you
     full = client.post(f"/api/attempts/{attempt.id}/score").json()
     assert full["fixes"]  # the full score is still made when asked
+
+
+def test_an_attempt_shows_the_accents_habits(client: TestClient) -> None:
+    """Every take is checked for the Accentometer's habits, not only its sessions."""
+    with SAMPLE_WAV.open("rb") as f:
+        r = client.post(
+            "/api/attempt", files={"audio": ("a.wav", f, "audio/wav")}, data={"text": SAMPLE_TEXT}
+        )
+    found = r.json()["habits"]
+    assert found and {"habit", "name", "about", "hit", "you_time"} <= found[0].keys()
