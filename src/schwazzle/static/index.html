@@ -171,6 +171,8 @@
   .hb-state { margin: 0 0 6px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
   .hb-state.found { color: var(--bad); }
   .hb-state.occasional { color: var(--you); }
+  .heard { display: inline-block; min-width: 1.6em; padding: 2px 6px; margin-right: 4px; border-radius: 6px; background: var(--chip); text-align: center; font-size: 1.1rem; }
+  .heard.judged { background: var(--you); color: var(--on-accent); font-weight: 700; }
   .hb-list { list-style: none; margin: 0; padding: 0; }
   .hb-list li { border-top: 1px solid var(--line); padding: 8px 2px; }
   .hb-row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
@@ -204,6 +206,7 @@
     <a class="level" href="#/vowels"><h3>Vowels</h3><p>Live vowel chart</p></a>
     <a class="level" href="#/diphthongs"><h3>Diphthongs</h3><p>Live vowel movement</p></a>
     <a class="level" href="#/words"><h3>Words</h3><p>Sounds, stress, intonation</p></a>
+    <a class="level" href="#/stress"><h3>Word stress</h3><p>Which syllable stands out</p></a>
     <a class="level" href="#/phrases"><h3>Phrases</h3><p>Rhythm and intonation</p></a>
     <a class="level" href="#/check"><h3>Full check</h3><p>Any text, every aspect</p></a>
     <a class="level" href="#/habits"><h3>Find my habits</h3><p>Read for a few minutes</p></a>
@@ -388,6 +391,9 @@ const TABS = [
   { group: "Prosody", items: [
     { id: "duration", name: "Duration & rhythm", aspect: "length", also: ["sounds"] },
     { id: "intonation", name: "Intonation", aspect: "pitch" },
+    // its own count: the words stressed on another syllable than the native speaker's
+    { id: "stress", name: "Word stress", aspect: "stress", when: (r) => r.comparison.stress?.length,
+      count: () => stressInView().filter((w) => w.you_top !== w.ref_top).length },
   ]},
 ];
 const aspectsOf = (t) => [t.aspect, ...(t.also || [])];
@@ -856,7 +862,7 @@ function strength(p, aspect) {
 // differs somewhere; a cell is shaded by the biggest difference in that word.
 function renderTop() {
   palette();
-  const aspects = tabsFor(result);
+  const aspects = tabsFor(result).filter((t) => !t.count);
   const byWord = new Map();
   for (const p of result.comparison.pairs) {
     const w = byWord.get(p.word_index) || byWord.set(p.word_index, {}).get(p.word_index);
@@ -983,7 +989,7 @@ function renderTabs() {
   if (!tab || (tab.needsWord && view.word === null)) view.tab = "duration";
   $("tabs").innerHTML = TABS.map((g) => `<div class="tabgroup"><b>${esc(g.group)}</b><div>` +
     g.items.filter((t) => !t.when || t.when(result)).map((t) => {
-      const n = inView.filter(([p]) => aspectsOf(t).some((a) => p.aspects.includes(a))).length;
+      const n = t.count ? t.count() : inView.filter(([p]) => aspectsOf(t).some((a) => p.aspects.includes(a))).length;
       const locked = t.needsWord && view.word === null;
       return `<button class="tab" role="tab" data-tab="${t.id}" aria-selected="${view.tab === t.id}" ${locked ? "disabled" : ""}
         title="${locked ? "Choose a word above first" : `${n} sound${n === 1 ? "" : "s"} differ${n === 1 ? "s" : ""} here`}">${esc(t.name)}${locked ? '<span class="n zero">word</span>' : `<span class="n ${n ? "" : "zero"}">${n}</span>`}</button>`;
@@ -1006,7 +1012,7 @@ function renderPanel() {
   const panel = $("panel");
   panel.innerHTML = "";
   axes = [];
-  ({ phones, vowels, voicing, duration, intonation })[view.tab](panel);
+  ({ phones, vowels, voicing, duration, intonation, stress })[view.tab](panel);
   bindPlays(panel);
 }
 
@@ -1345,6 +1351,48 @@ function bars(panel, rows, { scale, mid, band, legend }) {
   }
   if (mid !== undefined) s += `<line x1="${labelW + scale(mid) * plotW}" x2="${labelW + scale(mid) * plotW}" y1="0" y2="${y}" stroke="${C.fg}" stroke-dasharray="3 3"/>`;
   panel.insertAdjacentHTML("beforeend", `<div class="legend">${legend}</div><svg viewBox="0 0 ${W} ${y}" height="${y}">${s}</svg>`);
+}
+
+// Word stress (stress.py): each vowel of a word of two or more, for both speakers: its
+// prominence (longer, louder and higher together) as a circle, the biggest filled: the
+// stressed syllable. Under it the three cues, each against the word's mean.
+function stressInView() { return (result.comparison.stress || []).filter((w) => view.word === null || w.index === view.word); }
+
+function stress(panel) {
+  header(panel, "Word stress");
+  const ws = stressInView();
+  if (!ws.length) return panel.insertAdjacentHTML("beforeend", '<p class="muted">No word of two or more syllables here.</p>');
+  panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span><span><i style="background:var(--you)"></i>you</span></div>`);
+  for (const w of ws) panel.insertAdjacentHTML("beforeend", stressWord(w, width(panel)));
+}
+
+function stressWord(w, avail) {
+  const n = w.vowels.length, labelW = 84, colW = Math.min(130, (Math.min(avail, 760) - labelW) / n), W = labelW + colW * n;
+  const cx = (i) => labelW + colW * (i + 0.5);
+  const all = [...w.ref, ...w.you].map((c) => c.prominence), lo = Math.min(...all), hi = Math.max(...all);
+  const radius = (p) => 5 + 15 * (hi > lo ? (p - lo) / (hi - lo) : 0.5);
+  let s = "", y = 22;
+  w.vowels.forEach((v, i) => { s += `<text x="${cx(i)}" y="${y}" text-anchor="middle" class="ipa-t" style="font-size:18px;${i === w.ref_top ? "font-weight:700" : ""}">${i === w.ref_top ? "ˈ" : ""}${esc(v)}</text>`; });
+  for (const [who, cues, top, col] of [["Reference", w.ref, w.ref_top, C.ref], ["You", w.you, w.you_top, C.you]]) {
+    y += 46;
+    s += `<text x="0" y="${y + 5}" class="muted-t">${who}</text>`;
+    cues.forEach((c, i) => { s += `<circle cx="${cx(i)}" cy="${y}" r="${radius(c.prominence)}" fill="${i === top ? col : "none"}" stroke="${col}" stroke-width="2"/>`; });
+  }
+  // the cues: a pair of bars per vowel (reference, you), up for above the word's mean
+  const unit = 22;  // px per unit of prominence
+  for (const [name, key] of [["Duration", "duration"], ["Intensity", "loudness"], ["F0", "pitch"]]) {
+    y += 64;
+    s += `<text x="0" y="${y + 4}" class="muted-t">${name}</text><line x1="${labelW}" x2="${W}" y1="${y}" y2="${y}" stroke="${C.axis}"/>`;
+    for (let i = 0; i < n; i++) {
+      for (const [k, c, col] of [[-1, w.ref[i], C.ref], [1, w.you[i], C.you]]) {
+        const h = Math.max(-1.6, Math.min(1.6, c[key])) * unit;
+        s += `<rect x="${cx(i) + (k < 0 ? -13 : 2)}" y="${h > 0 ? y - h : y}" width="11" height="${Math.max(1, Math.abs(h))}" rx="2" fill="${col}"/>`;
+      }
+    }
+  }
+  return `<div class="vowel"><h4>“${esc(w.word)}”</h4>
+    <span class="plays"><button class="r" data-word="${w.index}" data-who="ref">▶ Reference</button><button class="y" data-word="${w.index}" data-who="you">▶ You</button></span>
+    <svg viewBox="0 0 ${W} ${y + 26}" height="${y + 26}" style="max-width:${W}px">${s}</svg></div>`;
 }
 
 function voicing(panel) {

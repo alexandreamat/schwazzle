@@ -21,7 +21,7 @@ function showScreen(id) {
 function route() {
   const h = location.hash.replace(/^#\/?/, "");
   if (h === "vowels" || h === "diphthongs") openGym(h);
-  else if (h === "words" || h === "phrases") openDrill(h);
+  else if (h === "words" || h === "phrases" || h === "stress") openDrill(h);
   else if (h === "habits") openHabits();  // habits.js
   else if (h === "check") {
     showScreen("check");
@@ -232,23 +232,15 @@ function openGymTargets() {
   gym.lastFromCalibration = !!m;
   $("gym-mine").hidden = !m;
   $("gym-say").textContent = t ? t.example : "";
+  gym.heard = null;
   setStatus($("gym-status"), "");
-  if (m) {
-    const el = $("gym-status");
-    el.className = verdict(t, m) ? "ontarget" : "";
-    el.textContent = `Calibration: ${where(t, judge(t, m.points))}`;
-  } else if (t && !myCalibration()) {
+  if (!m && t && !myCalibration()) {
     $("gym-status").innerHTML = `<button class="link" type="button" style="padding:0">Redo the calibration</button>`;
     $("gym-status").querySelector("button").addEventListener("click", () => $("recalibrate").click());
   }
 }
 
-// A judged vowel in a few words: in or outside the circle, or a diphthong's start and end.
-function where(t, j) {
-  return t.points.length > 1
-    ? `start ${j.start ? "✓ in" : "✗ outside"} · end ${j.end ? "✓ in" : "✗ outside"}`
-    : j.ok ? "✓ in the circle" : "✗ outside the circle";
-}
+
 
 // The same vowel in your calibration recording, if it had it.
 function mine(t) { return myCalibration()?.vowels.find((v) => v.ipa === t.ipa) || null; }
@@ -363,7 +355,7 @@ function drawGym() {
       s += `<text x="${X(f2)}" y="${Y(f1) + 7}" text-anchor="middle" class="ipa-t" style="font-size:22px;font-weight:700;fill:${C.ref}">${esc(label)}</text>`;
     });
   }
-  s += `<g id="gym-trace"></g><text id="gym-state" x="${padL + 10}" y="${padT + 22}" style="font-size:16px;font-weight:600"></text>`;
+  s += `<g id="gym-trace"></g>`;
   box.innerHTML = `<div class="legend"><span><i style="background:${C.ref}"></i>native speaker</span><span><i style="background:${C.you}"></i>you, live</span><span><i style="background:${C.you};opacity:.5"></i><span id="gym-last-name"></span></span></div>
     <svg viewBox="0 0 ${W} ${H}" height="${H}" style="max-width:${W}px">${s}</svg>`;
   drawTrace();
@@ -384,16 +376,22 @@ function drawTrace() {
     // at its middle (a monophthong)
     const t0 = targetsOfKind()[gym.target], v = gym.vowel, dip = t0?.points.length > 1;
     const at = dip || !t0 ? v.at(-1) : judge(t0, v).middle;
-    const word = gym.lastFromCalibration ? mine(t0)?.example : null;
+    // what it was: the calibration word, or in Words mode the vowel the recogniser heard
+    const word = gym.lastFromCalibration ? `“${mine(t0)?.example}”` : gym.heard?.vowel ? `[${gym.heard.vowel}]` : null;
     if (v.length > 1) s += `<polyline points="${v.map((z) => `${X(z[1]).toFixed(1)},${Y(z[0]).toFixed(1)}`).join(" ")}" fill="none" stroke="${C.you}" stroke-width="4" opacity=".75" stroke-linejoin="round" stroke-linecap="round"/>`;
     s += `<circle cx="${X(at[1])}" cy="${Y(at[0])}" r="7" fill="${C.bg}" stroke="${C.you}" stroke-width="3"/>`;
-    if (word) s += `<text x="${X(at[1]) + 11}" y="${Y(at[0]) + 4}" style="fill:${C.you};font-size:13px">“${esc(word)}”</text>`;
+    if (word) s += `<text x="${X(at[1])}" y="${Y(at[0]) - 13}" text-anchor="middle" class="ipa-t" paint-order="stroke" stroke="${C.bg}" stroke-width="5" stroke-linejoin="round" style="fill:${C.you};font-size:16px;font-weight:600">${esc(word)}</text>`;
   }
   const t = targetsOfKind()[gym.target], tol = gym.setup.tolerance, now = gym.stroke.at(-1);
-  // which target circle you're in now (a diphthong's start or end), highlighted
+  // live: the target circle you're in now (a diphthong's start or end), highlighted; after a
+  // try: the circles its vowel landed in, green
   const inside = now && t ? t.points.findIndex((p) => near(now.z, p, tol)) : -1;
+  const j = !now && t && gym.vowel?.length ? judge(t, gym.vowel) : null;
+  const landed = (i) => j && (t.points.length > 1 ? (i === 0 ? j.start : j.end) : j.ok);
   for (const c of document.querySelectorAll(".gym-target")) {
-    const on = Number(c.dataset.i) === inside;
+    const i = Number(c.dataset.i), col = landed(i) ? "#1a7f37" : C.ref, on = i === inside || landed(i);
+    c.setAttribute("fill", col);
+    c.setAttribute("stroke", col);
     c.setAttribute("fill-opacity", on ? ".35" : ".12");
     c.setAttribute("stroke-width", on ? "4" : "1.5");
   }
@@ -404,14 +402,6 @@ function drawTrace() {
   g.innerHTML = s;
   const name = document.getElementById("gym-last-name");
   if (name) name.textContent = gym.lastFromCalibration ? "you, in your calibration" : "your last try";
-  const state = document.getElementById("gym-state");
-  if (state) {
-    const [text, col] = now
-      ? inside >= 0 ? ["✓ In", "#1a7f37"] : ["Outside the circle", C.you]
-      : ["", C.muted];
-    state.textContent = text;
-    state.style.fill = col;
-  }
 }
 
 const near = (z, p, tol) => Math.hypot(z[0] - p[0], z[1] - p[1]) <= tol;
@@ -433,6 +423,7 @@ function gymFrames(frames, error, vowels = []) {
   for (const v of vowels) {
     if (v.rejected) {  // several words: not judged, not drawn
       gym.ended = null;
+      gym.heard = null;
       const el = $("gym-status");
       el.className = "";
       el.textContent = gymMode() === "word" ? `Say just “${targetsOfKind()[gym.target]?.example}”` : "One sound at a time";
@@ -466,20 +457,19 @@ for (const b of $("gym-mode").querySelectorAll("[data-mode]")) {
   });
 }
 
-// When a try ends: whether its vowel was on target, and in Words mode what was heard.
+// When a try ends, in Words mode: the sounds the recogniser heard, the vowel judged among
+// them marked (whether it landed in the circle shows on the chart).
 function summarise(t, v = {}) {
   if (!t || !gym.vowel) return;
   const el = $("gym-status");
-  const heard = v.by === "word" ? `[${(v.heard || []).join(" ")}] · ` : "";
-  if (!gym.vowel.length) {
-    el.className = "";
-    el.textContent = `${heard}no /${t.ipa}/ found`;
-    return;
-  }
-  const j = judge(t, gym.vowel);
-  const which = v.by === "word" ? (v.expected ? `[${v.vowel}] ✓ · ` : `[${v.vowel}] ✗ · `) : "";
-  el.className = j.ok && (v.by !== "word" || v.expected) ? "ontarget" : "";
-  el.textContent = heard + which + where(t, j);
+  el.className = "";
+  gym.heard = v.by === "word" ? v : null;
+  if (!gym.heard) return setStatus(el, "");
+  let marked = false;
+  el.innerHTML = (v.heard || []).map((h) => {
+    const mark = !marked && h === v.vowel && (marked = true);
+    return `<span class="heard ipa${mark ? " judged" : ""}">${esc(h)}</span>`;
+  }).join("");
 }
 
 // ---------- words and phrases: one text, record, the graphs ----------
@@ -520,6 +510,8 @@ function practise(kind, text) {
 
 function openDrill(kind) {
   showScreen("drill");
+  $("drill-item").hidden = kind === "stress";
+  if (kind === "stress") return openStress();
   const changed = drill.kind !== kind || !$("drill-item").dataset.ready;
   if (changed) {
     // each level keeps its own choice
@@ -534,6 +526,7 @@ function openDrill(kind) {
   }
   drill.kind = kind;
   $("drill-title").textContent = kind === "words" ? "Words" : "Phrases";
+  $("drill-own").hidden = $("drill-item").value !== "own";
   $("drill-back-check").hidden = !drill.fromCheck || kind !== "words";
   if (drill.pendingText) {
     $("drill-item").value = "own";
@@ -542,6 +535,26 @@ function openDrill(kind) {
     drillItemChanged();
   } else if (changed || !drill.text) drillItemChanged();
   else renderDrill();
+}
+
+// Word stress: the accent's words of two or more syllables as chips, one practised at a time.
+function openStress() {
+  if (drill.kind !== "stress") {
+    drill.state[drill.kind] = { item: $("drill-item").value, own: $("drill-own").value, text: drill.text };
+    drill.text = "";
+  }
+  drill.kind = "stress";
+  $("drill-title").textContent = "Word stress";
+  $("drill-back-check").hidden = true;
+  $("drill-own").hidden = true;
+  const list = [...accent.stress_words];
+  const want = drill.pendingText || drill.state.stress?.text || list[0];
+  drill.pendingText = null;
+  if (!list.includes(want)) list.unshift(want);
+  $("drill-words").innerHTML = list.map((w) => `<button class="chip" data-word="${esc(w)}">${esc(w)}</button>`).join("");
+  for (const b of $("drill-words").querySelectorAll("[data-word]")) b.addEventListener("click", () => { drill.state.stress = { text: b.dataset.word }; drillText(b.dataset.word); });
+  drill.state.stress = { text: want };
+  if (drill.text === want) { drillText(want); renderDrill(); } else drillText(want);
 }
 
 $("drill-back-check").addEventListener("click", () => { location.hash = "#/check"; });
@@ -663,8 +676,8 @@ function renderDrill() {
   axes = [];
   const panel = $("drill-panel");
   panel.innerHTML = "";
-  const parts = drill.kind === "words"
-    ? [intonation, ...(result.comparison.pairs.some((p) => p.heard !== null) ? [phones] : []), duration]
+  const parts = drill.kind === "stress" ? [stress, intonation]
+    : drill.kind === "words" ? [intonation, ...(result.comparison.pairs.some((p) => p.heard !== null) ? [phones] : []), duration]
     : [duration, intonation];
   for (const draw of parts) {
     const sec = document.createElement("div");

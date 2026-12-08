@@ -270,7 +270,7 @@ class Tracker:
     def _by_word(self, frames: list[Frame]) -> Vowel | None:
         assert self._expected is not None and self._listen is not None
         # the stretch with room for the consonants around it (voiceless ones have no frames)
-        if frames[0].t - 0.3 < self._buf_start:  # longer than the sound kept: several words
+        if frames[0].t < self._buf_start:  # its start no longer kept: several words
             return Vowel(frames[0].t, frames[-1].t, (), "word", rejected=True)
         a = max(0, int((frames[0].t - 0.3 - self._buf_start) * self.rate))
         b = min(self._buf.size, int((frames[-1].t + 0.2 - self._buf_start) * self.rate))

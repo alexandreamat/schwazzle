@@ -174,6 +174,7 @@ class Accent:
     merged: tuple[Merger, ...] = ()  # switched on (see `with_mergers`)
     primary_stress: str = ""  # the stress mark of a word's main stress
     words: tuple[str, ...] = ()  # common words, for the habits session
+    stress_words: tuple[str, ...] = ()  # words of two or more syllables, for word stress
     habits: tuple[Habit, ...] = ()
     session: Session | None = None
 
@@ -244,6 +245,7 @@ class Accent:
             "phones": {k: v.to_dict() for k, v in self.phones.items()},
             "mergers": [m.to_dict() for m in self.mergers],
             "merged": [m.id for m in self.merged],
+            "stress_words": list(self.stress_words),
             "groups": [
                 {"name": g.name, "about": g.about, "items": [i.to_dict() for i in g.items]}
                 for g in self.groups
@@ -307,6 +309,7 @@ def load(code: str = DEFAULT) -> Accent:
         stress_marks=str(phones.get("stress_marks", "")),
         primary_stress=str(phones.get("primary_stress", "")),
         words=tuple(str(words.get("words", "")).split()),
+        stress_words=tuple(str(words.get("stress", "")).split()),
         habits=tuple(_habit(h, habits["session"]) for h in habits.get("habits", [])),
         session=_session(habits["session"], groups) if habits else None,
         groups=groups,

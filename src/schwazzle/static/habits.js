@@ -279,15 +279,15 @@ function habitRow(x, s) {
     ${examples ? `<div class="hb-ex">${examples}</div>` : ""}</li>`;
 }
 
-// The exercise for a habit: vowels and diphthongs in the vowel gym; the rest in the Words or
-// Phrases drill, on the newest word or sentence where it showed.
+// The exercise for a habit: vowels and diphthongs in the vowel gym, word stress in its own
+// level; the rest in the Words or Phrases drill; on the newest word or sentence where it showed.
 function practiseHabit(id) {
   const x = hb.session.habits.find((h) => h.id === id);
   if (!x) return;
   if (x.kind === "vowel") { location.hash = "#/vowels"; return; }
   if (x.kind === "flat") { location.hash = "#/diphthongs"; return; }
   const example = x.examples[0]?.item;
-  const kind = x.lines === "sentences" ? "phrases" : "words";
+  const kind = x.kind === "stress" ? "stress" : x.lines === "sentences" ? "phrases" : "words";
   if (example) practise(kind, example);  // live.js
   else location.hash = "#/" + kind;
 }

@@ -96,26 +96,30 @@ uv sync
 uv run schwazzle          # http://localhost:8000
 ```
 
-The home page has four levels, in the order an accent is usually worked on, then a full check:
+The home page has a card for each level, the full check and the habits session:
 
 1. **Vowels**, live: pick one (e.g. /ɪ/ as in "kit"); the vowel chart (F1 down, F2 left) shows a
-   green circle where the native speaker's vowel sits, and while you speak a dot follows your
-   vowel. A try that ends says how much of it was on target.
+   blue circle where the native speaker's vowel sits, and while you speak a line follows your
+   vowel. When a try ends, the circle turns green if its vowel landed in it; judged by word,
+   the sounds the recogniser heard are shown, and the vowel it heard is written at your dot.
 2. **Diphthongs**, live: the seven of American English (/ij/ fleece, /ej/ face, /aj/ price,
    /oj/ choice, /ʉw/ goose, /ow/ goat, /aw/ mouth) as arrows, the native speaker's movement; your
-   voice draws its path, and a try says whether it started and ended on target.
+   voice draws its path, and the start and end circles turn green where it started and ended.
 3. **Words**: one word from any item (or your own); while you record your F0 contour is drawn
    live over the native speaker's; when you stop, the take is analysed at once and you get its
    intonation, phone recognition and duration & rhythm. Record again and the graphs redraw, the
    previous take's contour dashed, with the count of differing sounds before and after.
-4. **Phrases**: the same loop for one sentence at a time (an item's sentences are offered
+4. **Word stress**: words of two or more syllables (`words.yaml`, `stress`: first, second
+   and third-syllable stress). After a take, each vowel's prominence for both speakers as a
+   circle, the biggest filled (the stressed syllable), and under it its three cues, each against
+   the word's mean: duration, intensity and F0 (stress.py; also a tab of the full check).
+5. **Phrases**: the same loop for one sentence at a time (an item's sentences are offered
    separately), showing duration & rhythm and intonation.
 
 **Find my habits** looks for patterns rather than single slips. You read line after line for
 up to ten minutes, alternating six random common words (`words.yaml`, the most frequent
 English words the aligner knows) and a sentence (from the repertoire's Harvard sentences and
-passages). The microphone streams; after a pause of a second, once the line has had enough
-voice, the next line comes (or tap Next). Each line is sent for the full analysis as soon as
+passages). The microphone streams; tap Next (or press Enter) for the next line. Each line is sent for the full analysis as soon as
 you move on, while you read the next; the native recordings of the coming lines are prepared
 ahead.
 

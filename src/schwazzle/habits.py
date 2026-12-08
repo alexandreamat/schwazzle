@@ -364,41 +364,21 @@ def _semitones(a: Analysis, t0: float, t1: float) -> np.ndarray:
     return 12 * np.log2(f / median) if f.size else np.zeros(0)
 
 
-def _prominence(vowels: Sequence[Phone], a: Analysis) -> list[float]:
-    """How much each vowel of a word stands out: longer, louder and higher together. Each
-    measure relative to the word's mean: duration in octaves (doublings), loudness per 6 dB,
-    pitch per 4 semitones, roughly how much each varies between syllables."""
-    dur = np.log2([v.duration for v in vowels])
-    loud = np.array([v.intensity or 0.0 for v in vowels])
-    median = a.median_f0
-    st = np.array([12 * math.log2(v.f0 / median) if v.f0 and median else math.nan for v in vowels])
-    pitched = np.isfinite(st)
-    st = np.where(pitched, st - (st[pitched].mean() if pitched.any() else 0.0), 0.0)
-    score = (dur - dur.mean()) + (loud - loud.mean()) / 6 + st / 4
-    return [float(x) for x in score]
-
-
 def _stress(
     h: Habit, _t: float, line: Line, c: Comparison, ref: Analysis, you: Analysis, accent: Accent
 ) -> list[Observation]:
-    """Per word of two or more vowels: a chance where the reference's most prominent vowel
-    is the one with the main stress; a hit where yours is another."""
+    """Per word of two or more vowels (stress.py): a chance where the reference's most
+    prominent vowel is the one with the main stress in the dictionary; a hit where yours is
+    another."""
     out = []
-    ref_words, you_words = _words(ref), _words(you)
-    for w, rp in ref_words.items():
-        rv = [p for p in rp if accent.is_vowel(p.phone)]
-        yv = [p for p in you_words.get(w, []) if accent.is_vowel(p.phone)]
-        if len(rv) < 2 or len(yv) != len(rv) or not accent.primary_stress:
+    for w in c.stress:
+        if w.dictionary is None or w.ref_top != w.dictionary:
             continue
-        stressed = [i for i, p in enumerate(rv) if p.phone.endswith(accent.primary_stress)]
-        r_top = int(np.argmax(_prominence(rv, ref)))
-        if stressed != [r_top]:
-            continue
-        y_top = int(np.argmax(_prominence(yv, you)))
-        detail = f"syllable {y_top + 1} of {len(yv)}"
-        span_r, span_y = _span(rp), _span(you_words[w])
+        detail = f"syllable {w.you_top + 1} of {len(w.you)}"
         out.append(
-            Observation(h.id, rp[0].word.lower(), y_top != r_top, None, detail, span_r, span_y)
+            Observation(
+                h.id, w.word.lower(), w.you_top != w.ref_top, None, detail, w.ref_time, w.you_time
+            )
         )
     return out
 

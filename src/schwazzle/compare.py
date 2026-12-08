@@ -32,6 +32,7 @@ from schwazzle import mdd
 from schwazzle.accent import Accent, load
 from schwazzle.measure import Analysis, Phone
 from schwazzle.recognize import Heard, Recognition
+from schwazzle.stress import WordStress, word_stress
 
 # Thresholds for a note. Vowel shifts are in standard deviations of the speaker's own vowels.
 VOWEL_SHIFT = 0.75
@@ -139,6 +140,7 @@ _NO_PHONE = Phone("", "", 0, 0, 0, None, None, None, None)
 class Comparison:
     pairs: tuple[Pair, ...]
     accent: Accent
+    stress: tuple[WordStress, ...] = ()  # words of two or more vowels
 
     def top(self, n: int = 5) -> list[Pair]:
         """The phones that differ most, worst first."""
@@ -149,6 +151,7 @@ class Comparison:
         return {
             "pairs": [p.to_dict(self.accent) for p in self.pairs],
             "top": [self.pairs.index(p) for p in self.top()],
+            "stress": [w.to_dict(self.accent) for w in self.stress],
         }
 
 
@@ -232,7 +235,7 @@ def compare(
                 **recognised,
             )  # fmt: skip
         )
-    return Comparison(tuple(pairs), accent)
+    return Comparison(tuple(pairs), accent, word_stress(ref, you, accent))
 
 
 def _verdicts(
