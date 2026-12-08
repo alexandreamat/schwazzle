@@ -5,10 +5,6 @@
 // and draws what comes back.
 
 const SCREENS = ["home", "gym", "drill", "check", "habits"];
-const profileKey = () => "schwazzle.profile." + accent.code;
-// your calibration's vowels and recording, to show on the chart before any live try
-const calibKey = () => "schwazzle.calibration.v2." + accent.code;  // v2: measured as the targets are
-const myCalibration = () => JSON.parse(localStorage.getItem(calibKey()) || "null");
 
 function showScreen(id) {
   if (id !== "habits") hbLeave();  // habits.js
@@ -37,13 +33,6 @@ window.addEventListener("hashchange", route);
 
 function initLive() {
   fillDrillItems();
-  $("recalibrate").addEventListener("click", () => {
-    localStorage.removeItem(profileKey());
-    localStorage.removeItem(calibKey());
-    document.querySelector(".settings").open = false;
-    location.hash = "#/vowels";
-    route();
-  });
   route();
 }
 
@@ -238,22 +227,6 @@ function stopLive() {
   return done.finally(() => me.stream.getTracks().forEach((t) => t.stop()));
 }
 
-// A plain recording (no live analysis), for calibration.
-async function recordOnly(button, status, onDone) {
-  if (live) {
-    busy(button, true);
-    const take = await stopLive();
-    if (take) await onDone(take);
-    busy(button, false, "● Record");
-    return;
-  }
-  try {
-    await startLive({ onFrames: () => {}, record: true });
-    setStatus(status, "");
-    button.textContent = "■ Stop"; button.classList.add("recording");
-  } catch (e) { showError(status, e.message, e.code); }
-}
-
 // A record button while its take is processed: disabled, saying so.
 function busy(button, on, label) {
   button.classList.remove("recording");
@@ -264,7 +237,7 @@ function busy(button, on, label) {
 // ---------- live vowels and diphthongs ----------
 
 let setups = {};  // voice -> live setup from the server
-const gym = { kind: "vowels", setup: null, target: 0, stroke: [], last: null, vowel: null, scale: null, take: null, quiet: 0, try: 0 };
+const gym = { kind: "vowels", mode: "sound", setup: null, target: 0, stroke: [], last: null, vowel: null, scale: null, take: null, quiet: 0, try: 0 };
 
 async function getSetup() {
   const voice = $("voice").value;
@@ -275,13 +248,11 @@ async function getSetup() {
 async function openGym(kind) {
   showScreen("gym");
   gym.kind = kind;
-  gym.stroke = []; gym.last = null; gym.vowel = null; gym.take = null;
+  gym.stroke = []; gym.last = null; gym.vowel = null; gym.take = null; gym.mode = "sound";
   gymLiveButton(false);  // the microphone was stopped on leaving (showScreen)
   const diph = kind === "diphthongs";
   $("gym-title").textContent = diph ? "Diphthongs" : "Vowels";
   setStatus($("gym-error"), "");
-  const profile = JSON.parse(localStorage.getItem(profileKey()) || "null");
-  $("calib").hidden = !!profile;
   $("gym-main").hidden = true;
   try {
     setStatus($("gym-error"), "Preparing…");
@@ -289,16 +260,11 @@ async function openGym(kind) {
     await decode(gym.setup.audio_url);
     setStatus($("gym-error"), "");
   } catch (e) { return showError($("gym-error"), e.message, e.code); }
-  $("calib-words").textContent = gym.setup.calibration;
-  if (!profile) return;
   $("gym-main").hidden = false;
   const list = targetsOfKind();
   gym.target = Math.min(gym.target, list.length - 1);
-  $("gym-targets").innerHTML = list.map((t, i) => {
-    const v = verdict(t, mine(t));
-    const mark = v === null ? "" : `<span title="your calibration: ${v ? "in" : "outside"} the circle" style="color:${v ? "#1a7f37" : C.you}">${v ? " ✓" : " ✗"}</span>`;
-    return `<button class="chip" data-t="${i}" aria-pressed="${i === gym.target}"><span class="ipa">/${esc(t.ipa)}/</span> ${esc(t.example)}${mark}</button>`;
-  }).join("");
+  $("gym-targets").innerHTML = list.map((t, i) =>
+    `<button class="chip" data-t="${i}" aria-pressed="${i === gym.target}"><span class="ipa">/${esc(t.ipa)}/</span> ${esc(t.example)}</button>`).join("");
   for (const b of $("gym-targets").querySelectorAll("[data-t]")) {
     b.addEventListener("click", () => { gym.target = Number(b.dataset.t); openGymTargets(); drawGym(); });
   }
@@ -306,34 +272,18 @@ async function openGym(kind) {
   drawGym();
 }
 
-// A new target: your calibration's take on it is your first try, until you speak.
+// A new target: a clean chart.
 function openGymTargets() {
   for (const b of $("gym-targets").querySelectorAll("[data-t]")) b.setAttribute("aria-pressed", Number(b.dataset.t) === gym.target);
-  const t = targetsOfKind()[gym.target], m = t && mine(t);
-  gym.stroke = [];
-  gym.last = m ? m.points.map((z) => ({ z })) : null;
-  gym.vowel = m ? m.points : null;  // by word: where the try's vowel was
+  const t = targetsOfKind()[gym.target];
+  gym.stroke = []; gym.last = null; gym.vowel = null;
   gym.try += 1;  // a by-word result still to come is for the old target: dropped
   showGymMode();
-  gym.lastFromCalibration = !!m;
-  $("gym-mine").hidden = !m;
   $("gym-say").textContent = t ? t.example : "";
   setStatus($("gym-status"), "");
-  if (!m && t && !myCalibration()) {
-    $("gym-status").innerHTML = `<button class="link" type="button" style="padding:0">Redo the calibration</button>`;
-    $("gym-status").querySelector("button").addEventListener("click", () => $("recalibrate").click());
-  }
 }
 
 
-
-// The same vowel in your calibration recording, if it had it.
-function mine(t) { return myCalibration()?.vowels.find((v) => v.ipa === t.ipa) || null; }
-
-// In the circle? A diphthong must start and end in its circles. null: nothing to judge.
-function verdict(t, m) {
-  return m && gym.setup ? judge(t, m.points).ok : null;
-}
 
 // A vowel (its F1, F2 z-scores frame by frame) against a target. A monophthong: is its middle
 // (the median) in the circle, and how much of it is. A diphthong: does it start in the start
@@ -353,26 +303,6 @@ function judge(t, pts) {
 
 function targetsOfKind() { return gym.setup.targets.filter((t) => t.diphthong === (gym.kind === "diphthongs")); }
 
-$("calib-rec").addEventListener("click", () => recordOnly($("calib-rec"), $("calib-status"), async (take) => {
-  const form = new FormData();
-  form.append("audio", take.blob, take.name);
-  form.append("voice", $("voice").value);
-  try {
-    const c = await api("/api/live/calibrate", { method: "POST", body: form });
-    localStorage.setItem(profileKey(), JSON.stringify(c.profile));
-    localStorage.setItem(calibKey(), JSON.stringify({ vowels: c.vowels, audio_url: c.audio_url }));
-    setStatus($("calib-status"), "");
-    openGym(gym.kind);
-  } catch (e) { showError($("calib-status"), e.message, e.code); }
-}));
-
-$("gym-mine").addEventListener("click", async () => {
-  const t = targetsOfKind()[gym.target], m = t && mine(t), url = myCalibration()?.audio_url;
-  if (!m || !url) return;
-  try { await decode(url); } catch { return showError($("gym-status"), "The calibration recording is gone: redo the calibration."); }
-  playSpan(url, m.start - 0.03, m.end + 0.03, $("gym-mine"), "you");
-});
-
 $("gym-hear").addEventListener("click", () => {
   const t = targetsOfKind()[gym.target];
   if (t) playSpan(gym.setup.audio_url, t.start - 0.03, t.end + 0.03, $("gym-hear"), "ref");
@@ -383,7 +313,7 @@ $("gym-live").addEventListener("click", async () => {
   setStatus($("gym-status"), "");
   $("gym-live").disabled = true;
   try {
-    await startLive({ profile: JSON.parse(localStorage.getItem(profileKey())), onFrames: gymFrames, status: $("gym-status") });
+    await startLive({ profile: gym.setup.reference, onFrames: gymFrames, status: $("gym-status") });
     gymLiveButton(true);
   } catch (e) { showError($("gym-status"), e.message, e.code || "MIC-ERROR"); }
   $("gym-live").disabled = false;
@@ -441,7 +371,7 @@ function drawGym() {
     });
   }
   s += `<g id="gym-trace"></g>`;
-  box.innerHTML = `<div class="legend"><span><i style="background:${C.ref}"></i>native speaker</span><span><i style="background:${C.you}"></i>you, live</span><span><i style="background:${C.you};opacity:.5"></i><span id="gym-last-name"></span></span></div>
+  box.innerHTML = `<div class="legend"><span><i style="background:${C.ref}"></i>native speaker</span><span><i style="background:${C.you}"></i>you, live</span><span><i style="background:${C.you};opacity:.5"></i>your last try</span></div>
     <svg viewBox="0 0 ${W} ${H}" height="${H}" style="max-width:${W}px">${s}</svg>`;
   drawTrace();
 }
@@ -458,7 +388,7 @@ function drawTrace() {
     return out;
   }, []);
   let s = "";
-  if (gym.last?.length && !gym.lastFromCalibration && gym.last.length > 1) {
+  if (gym.last?.length > 1) {
     // your whole last try, faint: consonants and glides included
     s += ribbon(runs(gym.last), C.you, { max: 6, opacity: 0.25 });
   }
@@ -467,11 +397,8 @@ function drawTrace() {
     // at its middle (a monophthong)
     const t0 = targetsOfKind()[gym.target], v = gym.vowel, dip = t0?.points.length > 1;
     const at = dip || !t0 ? v.at(-1) : judge(t0, v).middle;
-    // what it was: the calibration word, or in Words mode the vowel the recogniser heard
-    const word = gym.lastFromCalibration ? `“${mine(t0)?.example}”` : null;
     if (v.length > 1) s += `<polyline points="${v.map((z) => `${X(z[1]).toFixed(1)},${Y(z[0]).toFixed(1)}`).join(" ")}" fill="none" stroke="${C.you}" stroke-width="4" opacity=".75" stroke-linejoin="round" stroke-linecap="round"/>`;
     s += `<circle cx="${X(at[1])}" cy="${Y(at[0])}" r="7" fill="${C.bg}" stroke="${C.you}" stroke-width="3"/>`;
-    if (word) s += `<text x="${X(at[1])}" y="${Y(at[0]) - 13}" text-anchor="middle" class="ipa-t" paint-order="stroke" stroke="${C.bg}" stroke-width="5" stroke-linejoin="round" style="fill:${C.you};font-size:16px;font-weight:600">${esc(word)}</text>`;
   }
   const t = targetsOfKind()[gym.target], tol = gym.setup.tolerance, now = gym.stroke.at(-1);
   // live: the target circle you're in now (a diphthong's start or end), highlighted; after a
@@ -491,8 +418,6 @@ function drawTrace() {
     s += `<circle cx="${X(now.z[1])}" cy="${Y(now.z[0])}" r="9" fill="${C.you}" stroke="${C.bg}" stroke-width="2"/>`;
   }
   g.innerHTML = s;
-  const name = document.getElementById("gym-last-name");
-  if (name) name.textContent = gym.lastFromCalibration ? "you, in your calibration" : "your last try";
 }
 
 const near = (z, p, tol) => Math.hypot(z[0] - p[0], z[1] - p[1]) <= tol;
@@ -516,9 +441,8 @@ function gymFrames(frames, error, code) {
 
 function endTake(take, end) {
   const status = $("gym-status");
-  if (!take.placed) return problem(status, "OFF-CHART", "I heard your voice, but not where a vowel of yours can be: redo the calibration (in Settings).");
+  if (!take.placed) return problem(status, "OFF-CHART", "I heard your voice, but not where a vowel can be. Try the reference voice nearest yours (in Settings).");
   gym.last = gym.stroke.filter((f) => f.t >= take.start - 0.05);
-  gym.lastFromCalibration = false;
   gym.vowel = null;
   gym.stroke = [];
   if (gymMode() === "word") measureTry(take.start - 0.3, end);
@@ -532,7 +456,6 @@ async function measureTry(t0, t1) {
   const form = new FormData();
   form.append("audio", heard(live, t0, t1), "try.wav");
   form.append("ipa", t.ipa);
-  form.append("profile", localStorage.getItem(profileKey()));
   form.append("voice", $("voice").value);
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), WORD_TIMEOUT);
   try {
@@ -549,8 +472,7 @@ async function measureTry(t0, t1) {
 
 // How a try's vowel is found: by sound (its steady middle, any sound) or by word (the
 // recogniser places the target vowel in the word you say).
-const gymModeKey = "schwazzle.gym-judge";
-const gymMode = () => (localStorage.getItem(gymModeKey) === "word" ? "word" : "sound");
+const gymMode = () => gym.mode;
 
 function showGymMode() {
   for (const b of $("gym-mode").querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", b.dataset.mode === gymMode());
@@ -558,7 +480,7 @@ function showGymMode() {
 
 for (const b of $("gym-mode").querySelectorAll("[data-mode]")) {
   b.addEventListener("click", () => {
-    localStorage.setItem(gymModeKey, b.dataset.mode);
+    gym.mode = b.dataset.mode;
     showGymMode();
   });
 }
@@ -708,7 +630,7 @@ $("drill-rec").addEventListener("click", async () => {
   if (!drill.text) return showError($("drill-status"), "Choose or type something to practise first.");
   drill.frames = [];
   try {
-    await startLive({ record: true, profile: JSON.parse(localStorage.getItem(profileKey()) || "null"), onFrames: (fs, error, code) => { if (fs) { drill.frames.push(...fs); drawSoon(drawLivePitch); } else showError($("drill-status"), error, code); } });
+    await startLive({ record: true, onFrames: (fs, error, code) => { if (fs) { drill.frames.push(...fs); drawSoon(drawLivePitch); } else showError($("drill-status"), error, code); } });
     setStatus($("drill-status"), "");
     btn.textContent = "■ Stop"; btn.classList.add("recording");
     drawLivePitch();

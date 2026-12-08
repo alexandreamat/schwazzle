@@ -75,7 +75,7 @@ def test_a_word_try_measures_its_vowel(practice: Practice, monkeypatch: pytest.M
     """By word: the aligner finds the word, its vowel is measured as a target is."""
     profile = sample_profile()
     it = live.Target("ɪ", "it", False, ((0.0, 0.0),), 0.0, 0.0)
-    setup = api.LiveSetup("", profile, (it,), "", live.ON_TARGET)
+    setup = api.LiveSetup(profile, (it,), "", live.ON_TARGET)
     monkeypatch.setattr(practice, "live_setup", lambda voice=None: setup)
     alignment = read_textgrid(SAMPLE_TEXTGRID)
     analysis = analyze(SAMPLE_WAV, alignment)
@@ -83,11 +83,11 @@ def test_a_word_try_measures_its_vowel(practice: Practice, monkeypatch: pytest.M
     want = next(p for p in analysis.phones if load().phone(p.phone).ipa == "ɪ" and p.formants)
     upload = practice.data_dir / "try.wav"
     parselmouth.Sound(str(SAMPLE_WAV)).extract_part(0, want.end + 0.3).save(str(upload), "WAV")
-    points = practice.word_vowel(upload, "ɪ", profile)
+    points = practice.word_vowel(upload, "ɪ")
     assert len(points) == 1
     assert np.allclose(points, live.points(want, load(), profile), atol=0.3)
     with pytest.raises(ValueError):
-        practice.word_vowel(upload, "nonsense", profile)
+        practice.word_vowel(upload, "nonsense")
 
 
 def test_live_word_endpoint(practice: Practice) -> None:
@@ -96,9 +96,9 @@ def test_live_word_endpoint(practice: Practice) -> None:
         r = client.post(
             "/api/live/word",
             files={"audio": ("try.wav", f, "audio/wav")},
-            data={"ipa": "ɪ", "profile": "{}"},
+            data={"ipa": "nonsense"},
         )
-    assert r.status_code == 400  # no profile: calibrate first
+    assert r.status_code == 400  # no such target vowel
 
 
 def test_every_recording_is_kept(practice: Practice) -> None:
@@ -148,21 +148,8 @@ def test_live_websocket(practice: Practice) -> None:
 
 def test_live_setup(practice: Practice) -> None:
     setup = practice.live_setup()
-    assert setup.calibration and setup.reference.sd[0] > 0
+    assert setup.reference.sd[0] > 0
     assert setup.tolerance > 0
-
-
-def test_calibrate_shows_your_vowels(practice: Practice) -> None:
-    client = TestClient(create_app(practice))
-    with SAMPLE_WAV.open("rb") as f:
-        r = client.post("/api/live/calibrate", files={"audio": ("rec.wav", f, "audio/wav")})
-    assert r.status_code == 200, r.text
-    body = r.json()
-    live.Profile.from_dict(body["profile"])
-    ipas = [v["ipa"] for v in body["vowels"]]
-    assert ipas and len(ipas) == len(set(ipas))  # each vowel once
-    assert all(len(v["points"]) >= 1 for v in body["vowels"])
-    assert client.get(body["audio_url"]).status_code == 200
 
 
 @pytest.mark.slow

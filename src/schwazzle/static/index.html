@@ -144,7 +144,7 @@
   .notes { margin: 12px 0 0; padding: 0; list-style: none; }
 
   /* Header, home, levels */
-  .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
   .brand { color: inherit; text-decoration: none; }
   .brand h1 { font-size: 1.7rem; letter-spacing: -.02em; }
   .wordmark { background: linear-gradient(90deg, var(--ref), #8b5cf6 55%, var(--you)); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -162,7 +162,6 @@
   .drill-part { margin-top: 22px; }
   .score h4 { font-size: 1rem; }
   #drill-words { margin-top: 10px; }
-  .back { display: inline-block; margin-bottom: 8px; color: var(--accent); text-decoration: none; }
   .ontarget { color: #1a7f37; font-weight: 600; }
   @media (prefers-color-scheme: dark) { .ontarget { color: #4ac26b; } }
   .notes li { border-top: 1px solid var(--line); padding: 8px 2px 0; }
@@ -200,12 +199,9 @@
       <label class="muted small" for="voice">Native reference voice</label>
       <select id="voice"></select>
       <div id="mergers"></div>
-      <p class="muted small" style="margin:8px 0 0">Remembered in this browser.</p>
-      <button class="link" id="recalibrate" type="button">Measure my vowel space again</button>
     </div>
   </details>
 </header>
-<p class="muted" id="accent-name" style="margin:0 0 14px">Compare your pronunciation with a native reference.</p>
 
 <!-- Home -->
 <section id="home" hidden>
@@ -222,7 +218,6 @@
 
 <!-- Habits session (habits.js) -->
 <section id="habits" hidden>
-  <a href="#/" class="back">← Home</a>
   <h2>Find my habits</h2>
   <div id="hb-intro" class="row">
     <label class="small muted">Certainty
@@ -245,14 +240,7 @@
 
 <!-- Live vowel practice: vowels or diphthongs -->
 <section id="gym" hidden>
-  <a href="#/" class="back">← Home</a>
   <h2 id="gym-title">Vowels</h2>
-  <div id="calib" class="card" hidden>
-    <h3>Calibration: say these words</h3>
-    <p class="say" id="calib-words"></p>
-    <button id="calib-rec" style="width:100%">● Record</button>
-    <div id="calib-status" class="status small"></div>
-  </div>
   <div id="gym-main" hidden>
     <div class="chips" id="gym-targets"></div>
     <div class="row small" id="gym-mode" style="margin:2px 0 8px">
@@ -263,7 +251,6 @@
     <p class="say" id="gym-say"></p>
     <div class="row">
       <button class="secondary" id="gym-hear">▶ Native</button>
-      <button class="secondary" id="gym-mine" hidden>▶ Yours</button>
       <button class="grow" id="gym-live">● Speak now</button>
     </div>
     <p id="gym-status" style="min-height:1.4em;margin:8px 0 0"></p>
@@ -274,7 +261,7 @@
 
 <!-- Words and phrases: one text, one record button, the graphs for it -->
 <section id="drill" hidden>
-  <a href="#/" class="back">← Home</a> <button class="link" id="drill-back-check" hidden>↩ Back to the full check</button>
+  <button class="link" id="drill-back-check" hidden>↩ Back to the full check</button>
   <h2 id="drill-title">Words</h2>
   <div class="row">
     <select id="drill-item" class="grow" aria-label="Practice item"></select>
@@ -474,27 +461,21 @@ function ribbon(runs, col, { max = 7, min = 1, opacity = 1, attrs = "" } = {}) {
 }
 
 // Mergers: sounds the accent keeps apart that many native speakers say alike (accent.yaml).
-// Off by default; each is a switch in Settings, remembered in this browser, and sent with
-// every attempt.
-function mergersKey() { return "schwazzle.mergers." + accent.code; }
-
-function mergersSetting() {
-  const known = new Set((accent?.mergers || []).map((m) => m.id));
-  return (JSON.parse(localStorage.getItem(mergersKey()) || "[]")).filter((id) => known.has(id));
-}
+// Off by default; each is a switch in Settings, sent with every attempt.
+let mergers = [];
+const mergersSetting = () => mergers;
 
 function showMergers() {
-  const box = $("mergers"), on = new Set(mergersSetting());
+  const box = $("mergers");
   if (!accent.mergers?.length) return;
   box.innerHTML = `<p class="muted small" style="margin:12px 0 4px">Treat as the same sound</p>` +
     accent.mergers.map((m) => {
       const symbols = m.phones.map((p) => "/" + esc(accent.phones[p]?.ipa || p) + "/").join(" = ");
-      return `<label class="small" style="display:block;margin:4px 0"><input type="checkbox" data-merger="${esc(m.id)}" ${on.has(m.id) ? "checked" : ""}>
+      return `<label class="small" style="display:block;margin:4px 0"><input type="checkbox" data-merger="${esc(m.id)}">
         ${esc(m.name)} <span class="ipa">${symbols}</span><br><span class="muted">${esc(m.about)}</span></label>`;
     }).join("");
   box.addEventListener("change", () => {
-    const ids = [...box.querySelectorAll("input[data-merger]:checked")].map((i) => i.dataset.merger);
-    localStorage.setItem(mergersKey(), JSON.stringify(ids));
+    mergers = [...box.querySelectorAll("input[data-merger]:checked")].map((i) => i.dataset.merger);
   });
 }
 function setStatus(el, text) { el.className = el.className.replace(/\balert\b/, "").trim() || "status"; el.innerHTML = esc(text); }
@@ -547,7 +528,6 @@ $("next1").addEventListener("click", () => go(2));
 
 async function init() {
   accent = await api("/api/accent");
-  $("accent-name").textContent = `Compare your pronunciation with a native ${accent.name} speaker.`;
   const select = $("item");
   for (const g of accent.groups) {
     const og = document.createElement("optgroup");
@@ -558,12 +538,9 @@ async function init() {
   select.append(new Option("Your own words…", "own"));
   for (const [id, desc] of Object.entries(accent.voices)) $("voice").append(new Option(desc, id));
   showMergers();
-  const saved = localStorage.getItem("schwazzle.voice." + accent.code);
-  if (saved && saved in accent.voices) $("voice").value = saved;
   select.addEventListener("change", textChanged);
   $("own").addEventListener("input", textChanged);
   $("voice").addEventListener("change", () => {
-    localStorage.setItem("schwazzle.voice." + accent.code, $("voice").value);  // remembered in this browser
     result = null;
     refFor = null;
     if (step === 2 && !$("check").hidden) loadReference();

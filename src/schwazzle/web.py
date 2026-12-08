@@ -268,37 +268,18 @@ def create_app(practice: Practice) -> FastAPI:
         data["audio_url"] = media_url(data.pop("audio"))
         return data
 
-    @app.post("/api/live/calibrate")
-    def calibrate(
-        audio: Annotated[UploadFile, File()], voice: Annotated[str | None, Form()] = None
-    ) -> dict[str, Any]:
-        data = kept(
-            "calibration",
-            audio,
-            {"voice": voice},
-            lambda upload: _guard(lambda: practice.calibrate(upload, voice)).to_dict(),
-            lambda d: {"profile": d["profile"]},
-        )
-        data["audio_url"] = media_url(data.pop("audio"))
-        return data
-
     @app.post("/api/live/word")
     def live_word(
         audio: Annotated[UploadFile, File()],
         ipa: Annotated[str, Form()],
-        profile: Annotated[str, Form()],
         voice: Annotated[str | None, Form()] = None,
     ) -> dict[str, Any]:
         """One try at a vowel's example word (by word): the vowel's place on the chart."""
-        try:
-            you = live.Profile.from_dict(json.loads(profile))
-        except (ValueError, KeyError, TypeError) as e:
-            raise HTTPException(400, "calibrate first") from e
         points = kept(
             "word",
             audio,
-            {"ipa": ipa, "voice": voice, "profile": you.to_dict()},
-            lambda upload: _guard(lambda: practice.word_vowel(upload, ipa, you, voice)),
+            {"ipa": ipa, "voice": voice},
+            lambda upload: _guard(lambda: practice.word_vowel(upload, ipa, voice)),
             lambda pts: {"points": [[round(a, 2), round(b, 2)] for a, b in pts]},
         )
         return {"points": [[round(a, 2), round(b, 2)] for a, b in points]}

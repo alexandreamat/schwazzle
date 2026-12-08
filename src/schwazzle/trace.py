@@ -4,7 +4,7 @@ page sent, to run questions and changes against later (a development feature).
 Under the data folder:
 - `logs/events.jsonl`: requests' times, the page's errors, freezes and slow requests.
 - `recordings/<date>/<time>-<kind>-<id>.<ext>`: each recording as it came (kind: live,
-  word, attempt, calibration, habits), and for a live session a `.json` beside it with its
+  word, attempt, habits), and for a live session a `.json` beside it with its
   timings. `recordings/index.jsonl` lists them, one line each: when, kind, file, what it was
   for (text, vowel, voice...) and what came of it (result or error). Nothing is deleted.
 """
@@ -65,7 +65,7 @@ class LiveRecord:
         self.journal = journal
         self.start = time.time()
         self.hello = {k: v for k, v in hello.items() if k != "profile"}
-        self.hello["calibrated"] = bool(hello.get("profile"))
+        self.hello["profile"] = bool(hello.get("profile"))
         self.rate = float(hello.get("rate", 16000))
         self._audio = bytearray()
         self.chunks: list[dict[str, Any]] = []

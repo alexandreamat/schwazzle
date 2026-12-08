@@ -174,9 +174,9 @@ ranked by that, and changes under a point are folded away as no clear effect. Ab
 the same split as the accent score card (below): the latest eight lines corrected whole for
 timing, pitch and vowels, and what is left.
 
-The first time, the live levels ask you to say a short list of words (accent.yaml,
-`calibration`): it measures your vowel space, so the chart fits your voice, and is kept in the
-browser (Voice menu: measure again).
+The live vowel chart opens straight away, with nothing to record first: your voice is placed
+with the reference voice's vowel space (see Live analysis), so pick the reference voice nearest
+yours in Settings. No page remembers anything between visits.
 
 **Full check** is a three-step wizard: choose a text, listen to the native speaker and record
 yourself, then the results:
@@ -217,10 +217,10 @@ four): "Say just: …". Technical details go to the server log.
 **Live analysis** (live.py). The page streams the microphone to the server over a WebSocket
 (16-bit samples, about 16 kHz); the server measures each new 50 ms with the same Praat
 algorithms as the full analysis and sends back a frame every 20 ms: loudness, F0, and F1/F2 as
-z-scores against your calibration (the median of the last five frames, so one frame where
-the tracker confuses two formants doesn't jump the dot). Both you and the reference voice are
-normalised over the same calibration words, so a female and a male voice saying the same vowel
-land in the same place. On target means within 0.65 standard deviations.
+z-scores against the reference voice's vowel space, measured on a short list of words
+(accent.yaml, `calibration`), using the median of the last five frames, so one frame where
+the tracker confuses two formants doesn't jump the dot. Your own vowel space isn't measured, so
+a voice much higher or lower than the reference's lands shifted: pick the nearest voice. On target means within 0.65 standard deviations.
 
 Two ways to practise a vowel. By sound is real time (streaming): the frames are drawn as they
 come, and nothing is detected or judged. By word is batch (record, then analyse), without a
@@ -231,7 +231,7 @@ speaker's target was (its middle third; a diphthong's onset and offset), about 0
 **Logs and recordings** (trace.py), for finding out why something was slow or wrong, and for
 trying changes on real takes: `data/logs/events.jsonl` has each request's time, and the page's
 errors, freezes and slow requests. `data/recordings/` keeps every recording the page sends
-(live sessions, by-word tries, full checks, calibrations, habits lines) as it came, by day;
+(live sessions, by-word tries, full checks, habits lines) as it came, by day;
 `index.jsonl` lists each with what it was for (text, vowel, voice) and what came of it (the
 result or the error), and a live session has its timings beside it (per 50 ms: when it came,
 how long it took, the page's round trip and drawing). Nothing is deleted: a development

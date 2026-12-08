@@ -15,9 +15,9 @@ that position is one a human vowel can have (within MAX_Z of your mean).
 
 Lobanov z-scores need the speaker's vowel space: the mean and spread of their F1 and F2.
 A whole-text analysis takes them from that text's vowels. Live, there is no text, so they
-come from a `Profile`, measured once on a short calibration list of words, one per vowel
-(accent.yaml, `calibration`). The reference voice's profile comes from the same list, so
-both speakers' vowels are normalised over the same vowels and land on the same chart.
+come from a `Profile`: the reference voice's, measured on a short list of words, one per
+vowel (accent.yaml, `calibration`). Your voice is placed with it too, so the chart fits best
+with the reference voice nearest yours.
 """
 
 from __future__ import annotations
@@ -89,12 +89,12 @@ class Profile:
             and 3000 <= ceiling <= 7000
         )
         if not ok:
-            raise ValueError("that voice profile doesn't look right; calibrate again")
+            raise ValueError("that voice profile doesn't look right")
         return cls((mean[0], mean[1]), (sd[0], sd[1]), f0, ceiling)
 
     @classmethod
     def of(cls, analysis: Analysis) -> Profile:
-        """The profile of the speaker of `analysis` (a recording of the calibration words)."""
+        """The profile of the speaker of `analysis` (a recording of the profile words)."""
         vowels = np.array([p.formants[:2] for p in analysis.phones if p.formants is not None])
         if len(vowels) < 3:
             raise ValueError("too few vowels measured; say every word of the list, clearly")
@@ -274,17 +274,6 @@ def targets(analysis: Analysis, accent: Accent, profile: Profile) -> tuple[Targe
             out.append(_target(analysis, accent, profile, p))
             break
     return tuple(out)
-
-
-def vowels(analysis: Analysis, accent: Accent, profile: Profile) -> tuple[Target, ...]:
-    """The first of each vowel in `analysis` (e.g. your calibration recording), in the
-    speaker's own z-scores; `example` is the word it was said in."""
-    out: dict[str, Target] = {}
-    for p in analysis.phones:
-        info = accent.phone(p.phone)
-        if info.vowel and p.formants is not None and info.ipa not in out:
-            out[info.ipa] = _target(analysis, accent, profile, p)
-    return tuple(out.values())
 
 
 def word_vowel(

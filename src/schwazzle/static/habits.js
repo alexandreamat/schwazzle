@@ -59,7 +59,7 @@ $("hb-start").addEventListener("click", async () => {
     hb.index = 0; hb.pending = 0; hb.growing = false;
     hb.diagnosis = null; hb.diagnosisError = "";
     prefetch(0, 3);
-    await startLive({ onFrames: hbFrames, profile: JSON.parse(localStorage.getItem(profileKey()) || "null") });
+    await startLive({ onFrames: hbFrames });
     hb.reading = true;
     $("hb-intro").hidden = true;
     $("hb-reader").hidden = false;
