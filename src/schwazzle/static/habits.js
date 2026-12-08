@@ -22,7 +22,7 @@ const AHEAD = 4;
 // tap that may come early.
 const VOICE_PER_WORD = 0.12;
 const STATE_TEXT = {
-  found: "Speech habits",
+  found: "Accented speech habits",
   occasional: "Occasional mistakes",
   checking: "Still checking",
   waiting: "Not seen",
@@ -201,7 +201,7 @@ function renderFooter() {
     : pct < 85 ? "Keep going, you're doing great" : pct < 100 ? "Almost done" : "Done";
   const queue = hb.pending ? ` · analysing ${n(hb.pending, "line", "lines")}…` : "";
   $("hb-footer").innerHTML = `<div class="hb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${Math.max(2, pct)}%"></i></div>
-    <p class="small"><b>${cheer} · ${pct}%</b><span class="muted">${n(count("found"), "speech habit", "speech habits")} found · ${n(count("occasional"), "occasional mistake", "occasional mistakes")}${queue}</span></p>`;
+    <p class="small"><b>${cheer} · ${pct}%</b><span class="muted">${n(count("found"), "accented speech habit", "accented speech habits")} found · ${n(count("occasional"), "occasional mistake", "occasional mistakes")}${queue}</span></p>`;
 }
 
 // ---------- the accent score, and which habits move it ----------
