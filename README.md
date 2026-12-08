@@ -228,10 +228,14 @@ record button: after 0.3 s without voice the page sends what it heard, the align
 example word's sounds in it, and the vowel is measured over its span exactly as the native
 speaker's target was (its middle third; a diphthong's onset and offset), about 0.1 s of work.
 
-**Logs** (trace.py), for finding out why something was slow or wrong: `data/logs/events.jsonl`
-has each request's time, and the page's errors, freezes and slow requests; `data/logs/live/`
-keeps the last 30 live sessions: the audio the server received, and per 50 ms when it came, how
-long it took, and the page's round-trip and drawing times.
+**Logs and recordings** (trace.py), for finding out why something was slow or wrong, and for
+trying changes on real takes: `data/logs/events.jsonl` has each request's time, and the page's
+errors, freezes and slow requests. `data/recordings/` keeps every recording the page sends
+(live sessions, by-word tries, full checks, calibrations, habits lines) as it came, by day;
+`index.jsonl` lists each with what it was for (text, vowel, voice) and what came of it (the
+result or the error), and a live session has its timings beside it (per 50 ms: when it came,
+how long it took, the page's round trip and drawing). Nothing is deleted: a development
+feature.
 
 **Phone recognition** (mispronunciation detection). Forced alignment is told the text, so it
 only ever finds the expected phones: say "sink" for "think" and it still reports /θ/. A phone

@@ -91,7 +91,29 @@ class SpectrumRequest(BaseModel):
 
 def create_app(practice: Practice) -> FastAPI:
     app = FastAPI(title="schwazzle")
-    journal = trace.Journal(practice.data_dir / "logs")
+    journal = trace.Journal(practice.data_dir)
+
+    def kept[T](
+        kind: str,
+        audio: UploadFile,
+        about: dict[str, Any],
+        work: Callable[[Path], T],
+        outcome: Callable[[T], dict[str, Any]],
+    ) -> T:
+        """`work` on an uploaded recording; the recording is kept with what came of it
+        (trace.py)."""
+        data = _read_upload(audio)
+        suffix = (Path(audio.filename or "").suffix.lower() or ".webm")[:6]
+        with tempfile.TemporaryDirectory() as tmp:
+            upload = Path(tmp, f"upload{suffix}")
+            upload.write_bytes(data)
+            try:
+                out = work(upload)
+            except Exception as e:
+                journal.keep(kind, data, suffix, **about, error=getattr(e, "detail", str(e)))
+                raise
+        journal.keep(kind, data, suffix, **about, **outcome(out))
+        return out
 
     @app.middleware("http")
     async def timing(request: Request, call_next: RequestResponseEndpoint) -> Response:
@@ -148,12 +170,14 @@ def create_app(practice: Practice) -> FastAPI:
         voice: Annotated[str | None, Form()] = None,
         mergers: Annotated[str, Form()] = "",  # merger ids, comma-separated
     ) -> dict[str, Any]:
-        suffix = Path(audio.filename or "").suffix.lower() or ".webm"
         merged = [m.strip() for m in mergers.split(",") if m.strip()]
-        with tempfile.TemporaryDirectory() as tmp:
-            upload = Path(tmp, f"upload{suffix[:6]}")
-            upload.write_bytes(_read_upload(audio))
-            result = _guard(lambda: practice.attempt(text, upload, voice, merged))
+        result = kept(
+            "attempt",
+            audio,
+            {"text": text, "voice": voice, "mergers": merged},
+            lambda upload: _guard(lambda: practice.attempt(text, upload, voice, merged)),
+            lambda r: {"attempt": r.id},
+        )
         return with_urls(result.to_dict(), "reference", "you")
 
     @app.post("/api/attempts/{attempt_id}/corrected")
@@ -225,14 +249,16 @@ def create_app(practice: Practice) -> FastAPI:
     def habits_line(
         session_id: str, index: int, audio: Annotated[UploadFile, File()]
     ) -> dict[str, Any]:
-        suffix = Path(audio.filename or "").suffix.lower() or ".webm"
-        with tempfile.TemporaryDirectory() as tmp:
-            upload = Path(tmp, f"upload{suffix[:6]}")
-            upload.write_bytes(_read_upload(audio))
-            try:
-                s = _guard(lambda: practice.habits_line(session_id, index, upload))
-            except UnknownSession:
-                raise HTTPException(404, gone) from None
+        try:
+            s = kept(
+                "habits",
+                audio,
+                {"session": session_id, "line": index},
+                lambda upload: _guard(lambda: practice.habits_line(session_id, index, upload)),
+                lambda s: {},
+            )
+        except UnknownSession:
+            raise HTTPException(404, gone) from None
         return session_dict(s)
 
     @app.get("/api/live/setup")
@@ -246,12 +272,13 @@ def create_app(practice: Practice) -> FastAPI:
     def calibrate(
         audio: Annotated[UploadFile, File()], voice: Annotated[str | None, Form()] = None
     ) -> dict[str, Any]:
-        with tempfile.TemporaryDirectory() as tmp:
-            upload = Path(
-                tmp, f"upload{(Path(audio.filename or '').suffix.lower() or '.webm')[:6]}"
-            )
-            upload.write_bytes(_read_upload(audio))
-            data = _guard(lambda: practice.calibrate(upload, voice)).to_dict()
+        data = kept(
+            "calibration",
+            audio,
+            {"voice": voice},
+            lambda upload: _guard(lambda: practice.calibrate(upload, voice)).to_dict(),
+            lambda d: {"profile": d["profile"]},
+        )
         data["audio_url"] = media_url(data.pop("audio"))
         return data
 
@@ -267,10 +294,13 @@ def create_app(practice: Practice) -> FastAPI:
             you = live.Profile.from_dict(json.loads(profile))
         except (ValueError, KeyError, TypeError) as e:
             raise HTTPException(400, "calibrate first") from e
-        with tempfile.TemporaryDirectory() as tmp:
-            upload = Path(tmp, f"try{(Path(audio.filename or '').suffix.lower() or '.wav')[:6]}")
-            upload.write_bytes(_read_upload(audio))
-            points = _guard(lambda: practice.word_vowel(upload, ipa, you, voice))
+        points = kept(
+            "word",
+            audio,
+            {"ipa": ipa, "voice": voice, "profile": you.to_dict()},
+            lambda upload: _guard(lambda: practice.word_vowel(upload, ipa, you, voice)),
+            lambda pts: {"points": [[round(a, 2), round(b, 2)] for a, b in pts]},
+        )
         return {"points": [[round(a, 2), round(b, 2)] for a, b in points]}
 
     @app.websocket("/api/live")

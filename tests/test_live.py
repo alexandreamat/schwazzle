@@ -1,13 +1,15 @@
 """Live practice: the tracker on streamed sound, one-word tries, voice profiles and vowel
 targets."""
 
+from typing import Any
+
 import numpy as np
 import parselmouth
 import pytest
-from conftest import SAMPLE_TEXTGRID, SAMPLE_WAV
+from conftest import SAMPLE_TEXT, SAMPLE_TEXTGRID, SAMPLE_WAV
 from fastapi.testclient import TestClient
 
-from schwazzle import api, live, score
+from schwazzle import api, live, score, trace
 from schwazzle.accent import load
 from schwazzle.align import read_textgrid
 from schwazzle.api import Practice
@@ -99,6 +101,26 @@ def test_live_word_endpoint(practice: Practice) -> None:
     assert r.status_code == 400  # no profile: calibrate first
 
 
+def test_every_recording_is_kept(practice: Practice) -> None:
+    """Each recording sent is kept as it came, with what it was for and what came of it."""
+    client = TestClient(create_app(practice))
+
+    def send(voice: str) -> Any:
+        with SAMPLE_WAV.open("rb") as f:
+            files = {"audio": ("rec.wav", f, "audio/wav")}
+            return client.post(
+                "/api/attempt", files=files, data={"text": SAMPLE_TEXT, "voice": voice}
+            )
+
+    r = send("af_heart")
+    assert r.status_code == 200, r.text
+    assert send("nobody").status_code == 400  # no such voice
+    good, failed = trace.recordings(practice.data_dir, "attempt")
+    assert good["text"] == SAMPLE_TEXT and good["attempt"] == r.json()["id"]
+    assert good["path"].read_bytes() == SAMPLE_WAV.read_bytes()
+    assert failed["error"] and "attempt" not in failed
+
+
 def test_diphthongs() -> None:
     accent = load()
     found = {p.ipa for p in accent.phones.values() if p.diphthong}
@@ -118,7 +140,9 @@ def test_live_websocket(practice: Practice) -> None:
     frames = reply["frames"]
     assert reply["n"] == 1
     # the session is kept, to see later what was heard and how fast
-    assert list((practice.data_dir / "logs" / "live").glob("*.wav"))
+    kept = list(trace.recordings(practice.data_dir, "live"))
+    assert len(kept) == 1 and kept[0]["path"].exists()
+    assert kept[0]["path"].with_suffix(".json").exists()
     assert frames and {"t", "level", "f0", "st", "z"} <= frames[0].keys()
 
 

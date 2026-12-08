@@ -1,49 +1,68 @@
-"""What happened, for finding out why something was slow or wrong: timings and errors from the
-server and the page, as JSON lines, and each live session's audio with what it was answered.
+"""What happened, for finding out why something was slow or wrong, and every recording the
+page sent, to run questions and changes against later (a development feature).
 
-Everything goes under one folder (the data folder's `logs/`): `events.jsonl` (requests,
-page reports) and `live/<time>.wav` + `.json` (the audio the server received, at the rate it
-analysed, and per chunk: when it came, how long it took, what was sent back). The last
-KEEP_LIVE sessions are kept.
+Under the data folder:
+- `logs/events.jsonl`: requests' times, the page's errors, freezes and slow requests.
+- `recordings/<date>/<time>-<kind>-<id>.<ext>`: each recording as it came (kind: live,
+  word, attempt, calibration, habits), and for a live session a `.json` beside it with its
+  timings. `recordings/index.jsonl` lists them, one line each: when, kind, file, what it was
+  for (text, vowel, voice...) and what came of it (result or error). Nothing is deleted.
 """
 
 import json
+import secrets
 import threading
 import time
 import wave
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-KEEP_LIVE = 30
 MAX_EVENTS = 5_000_000  # bytes: events.jsonl starts afresh (the old one kept as .1) past this
 
 
 class Journal:
-    """Appends events to `folder/events.jsonl`; safe from several threads."""
+    """Writes events and keeps recordings under a data folder; safe from several threads."""
 
-    def __init__(self, folder: Path) -> None:
-        self.folder = folder
+    def __init__(self, data_dir: Path) -> None:
+        self.logs = data_dir / "logs"
+        self.recordings = data_dir / "recordings"
         self._lock = threading.Lock()
 
     def write(self, kind: str, **fields: Any) -> None:
-        line = json.dumps({"t": round(time.time(), 3), "kind": kind, **fields}, default=str)
-        path = self.folder / "events.jsonl"
+        path = self.logs / "events.jsonl"
         with self._lock:
-            self.folder.mkdir(parents=True, exist_ok=True)
+            self.logs.mkdir(parents=True, exist_ok=True)
             if path.exists() and path.stat().st_size > MAX_EVENTS:
                 path.replace(path.with_suffix(".jsonl.1"))
-            with path.open("a", encoding="utf-8") as f:
-                f.write(line + "\n")
+            _append(path, {"t": round(time.time(), 3), "kind": kind, **fields})
+
+    def keep(self, kind: str, data: bytes, suffix: str, **about: Any) -> Path:
+        """Keeps a recording (`data`, a file's bytes) and lists it in the index."""
+        now = time.time()
+        folder = self.recordings / time.strftime("%Y-%m-%d", time.localtime(now))
+        name = f"{time.strftime('%H%M%S', time.localtime(now))}-{kind}-{secrets.token_hex(2)}"
+        path = folder / (name + suffix.lower()[:6])
+        with self._lock:
+            folder.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            entry = {
+                "t": round(now, 3),
+                "kind": kind,
+                "file": str(path.relative_to(self.recordings)),
+            }
+            _append(self.recordings / "index.jsonl", entry | about)
+        return path
 
     def live(self, hello: dict[str, Any]) -> "LiveRecord":
-        return LiveRecord(self.folder / "live", hello)
+        return LiveRecord(self, hello)
 
 
 class LiveRecord:
-    """One live session: the samples received and, per chunk, its timing and answer."""
+    """One live session: the samples received and, per chunk, its timing."""
 
-    def __init__(self, folder: Path, hello: dict[str, Any]) -> None:
-        self.folder = folder
+    def __init__(self, journal: Journal, hello: dict[str, Any]) -> None:
+        self.journal = journal
         self.start = time.time()
         self.hello = {k: v for k, v in hello.items() if k != "profile"}
         self.hello["calibrated"] = bool(hello.get("profile"))
@@ -72,16 +91,44 @@ class LiveRecord:
     def save(self) -> Path | None:
         if not self._audio:
             return None
-        self.folder.mkdir(parents=True, exist_ok=True)
-        stem = self.folder / time.strftime("%Y%m%d-%H%M%S", time.localtime(self.start))
-        with wave.open(str(stem.with_suffix(".wav")), "wb") as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(round(self.rate))
-            w.writeframes(bytes(self._audio))
-        summary = {"hello": self.hello, "chunks": self.chunks, "messages": self.messages}
-        stem.with_suffix(".json").write_text(json.dumps(summary), encoding="utf-8")
-        for old in sorted(self.folder.glob("*.json"))[:-KEEP_LIVE]:
-            old.unlink(missing_ok=True)
-            old.with_suffix(".wav").unlink(missing_ok=True)
-        return stem
+        path = self.journal.keep(
+            "live",
+            _wav(bytes(self._audio), round(self.rate)),
+            ".wav",
+            seconds=round(len(self._audio) / 2 / self.rate, 2),
+            **self.hello,
+        )
+        timings = {"hello": self.hello, "chunks": self.chunks, "messages": self.messages}
+        path.with_suffix(".json").write_text(json.dumps(timings), encoding="utf-8")
+        return path
+
+
+def recordings(
+    data_dir: Path, kind: str | None = None, since: float = 0.0
+) -> Iterator[dict[str, Any]]:
+    """The kept recordings (index entries, oldest first, with `path` filled in), of one
+    `kind` if given, made at or after time `since` (s since the epoch)."""
+    index = data_dir / "recordings" / "index.jsonl"
+    if not index.exists():
+        return
+    for line in index.read_text(encoding="utf-8").splitlines():
+        entry = json.loads(line)
+        if (kind is None or entry["kind"] == kind) and entry["t"] >= since:
+            yield entry | {"path": data_dir / "recordings" / entry["file"]}
+
+
+def _append(path: Path, entry: dict[str, Any]) -> None:
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(entry, default=str, ensure_ascii=False) + "\n")
+
+
+def _wav(pcm: bytes, rate: int) -> bytes:
+    import io
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm)
+    return buf.getvalue()
