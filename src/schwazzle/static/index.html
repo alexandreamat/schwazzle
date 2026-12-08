@@ -265,6 +265,9 @@
       <button class="grow" id="gym-live">● Speak now</button>
     </div>
     <p id="gym-status" style="min-height:1.4em;margin:8px 0 0"></p>
+    <div class="row" id="gym-try" hidden>
+      <span class="plays"><button class="y" id="gym-yours">▶ Your try</button><button class="secondary" id="gym-fixed">▶ Your try, corrected</button></span>
+    </div>
     <div id="gym-chart"></div>
   </div>
   <div id="gym-error" class="status"></div>
@@ -474,6 +477,13 @@ function ribbon(runs, col, { max = 7, min = 1, opacity = 1, attrs = "" } = {}) {
   return d ? `<path d="${d}" fill="${col}" fill-opacity="${opacity}" stroke="${col}" stroke-opacity="${opacity}" stroke-width="1" stroke-linejoin="round" ${attrs}/>` : "";
 }
 
+// Settings (the Settings menu) are the one thing remembered in this browser; pages are not.
+const SETTINGS_KEY = "schwazzle.settings";
+function savedSettings() { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch { return {}; } }
+function saveSettings() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ voice: $("voice").value, mergers, confidence: $("hb-confidence").value }));
+}
+
 // Mergers: sounds the accent keeps apart that many native speakers say alike (accent.yaml).
 // Off by default; each is a switch in Settings, sent with every attempt.
 let mergers = [];
@@ -485,11 +495,12 @@ function showMergers() {
   box.innerHTML = `<p class="muted small" style="margin:12px 0 4px">Treat as the same sound</p>` +
     accent.mergers.map((m) => {
       const symbols = m.phones.map((p) => "/" + esc(accent.phones[p]?.ipa || p) + "/").join(" = ");
-      return `<label class="small" style="display:block;margin:4px 0"><input type="checkbox" data-merger="${esc(m.id)}">
+      return `<label class="small" style="display:block;margin:4px 0"><input type="checkbox" data-merger="${esc(m.id)}" ${mergers.includes(m.id) ? "checked" : ""}>
         ${esc(m.name)} <span class="ipa">${symbols}</span><br><span class="muted">${esc(m.about)}</span></label>`;
     }).join("");
   box.addEventListener("change", () => {
     mergers = [...box.querySelectorAll("input[data-merger]:checked")].map((i) => i.dataset.merger);
+    saveSettings();
   });
 }
 function setStatus(el, text) { el.className = el.className.replace(/\balert\b/, "").trim() || "status"; el.innerHTML = esc(text); }
@@ -551,10 +562,16 @@ async function init() {
   }
   select.append(new Option("Your own words…", "own"));
   for (const [id, desc] of Object.entries(accent.voices)) $("voice").append(new Option(desc, id));
+  const saved = savedSettings();
+  if (saved.voice in accent.voices) $("voice").value = saved.voice;
+  mergers = (saved.mergers || []).filter((id) => (accent.mergers || []).some((m) => m.id === id));
+  if ([...$("hb-confidence").options].some((o) => o.value === saved.confidence)) $("hb-confidence").value = saved.confidence;
+  $("hb-confidence").addEventListener("change", saveSettings);
   showMergers();
   select.addEventListener("change", textChanged);
   $("own").addEventListener("input", textChanged);
   $("voice").addEventListener("change", () => {
+    saveSettings();
     result = null;
     refFor = null;
     if (step === 2 && !$("check").hidden) loadReference();

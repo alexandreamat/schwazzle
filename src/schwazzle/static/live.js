@@ -278,7 +278,8 @@ async function openGym(kind) {
 function openGymTargets() {
   for (const b of $("gym-targets").querySelectorAll("[data-t]")) b.setAttribute("aria-pressed", Number(b.dataset.t) === gym.target);
   const t = targetsOfKind()[gym.target];
-  gym.stroke = []; gym.last = null; gym.vowel = null;
+  gym.stroke = []; gym.last = null; gym.vowel = null; gym.heardTry = null;
+  $("gym-try").hidden = true;
   gym.try += 1;  // a by-word result still to come is for the old target: dropped
   showGymMode();
   $("gym-say").textContent = t ? t.example : "";
@@ -455,8 +456,8 @@ const WORD_TIMEOUT = 4000;  // ms for the server to measure a word
 async function measureTry(t0, t1) {
   const n = ++gym.try, t = targetsOfKind()[gym.target], status = $("gym-status");
   setStatus(status, "Measuring…");
-  const form = new FormData();
-  form.append("audio", heard(live, t0, t1), "try.wav");
+  const form = new FormData(), audio = heard(live, t0, t1);
+  form.append("audio", audio, "try.wav");
   form.append("ipa", t.ipa);
   form.append("voice", $("voice").value);
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), WORD_TIMEOUT);
@@ -464,6 +465,7 @@ async function measureTry(t0, t1) {
     const r = await api("/api/live/word", { method: "POST", body: form, signal: stop.signal });
     if (n !== gym.try) return;
     gym.vowel = r.points.length ? r.points : null;
+    showTry(audio, t);
     if (r.points.length) setStatus(status, "");
     else problem(status, "NO-VOWEL", `I couldn't measure the vowel of “${t.example}” in that. Say it again, a little louder.`);
   } catch (e) {
@@ -471,6 +473,45 @@ async function measureTry(t0, t1) {
   } finally { clearTimeout(timer); }
   drawSoon(drawTrace);
 }
+
+// A by-word try, to hear: as you said it, and corrected (its vowels set to the native
+// speaker's). The correction needs the whole analysis of the try, made only when asked.
+function showTry(audio, t) {
+  gym.heardTry = { audio, t, url: URL.createObjectURL(audio), fixed: null };
+  $("gym-try").hidden = false;
+}
+
+$("gym-yours").addEventListener("click", async () => {
+  const x = gym.heardTry;
+  if (!x) return;
+  try {
+    const buf = await decode(x.url);
+    playSpan(x.url, 0, buf.duration, $("gym-yours"), "you");
+  } catch (e) { showError($("gym-status"), "Couldn't play it: " + e.message, "PLAY-ERROR"); }
+});
+
+$("gym-fixed").addEventListener("click", async () => {
+  const x = gym.heardTry, b = $("gym-fixed");
+  if (!x) return;
+  try {
+    if (!x.fixed) {
+      setStatus($("gym-status"), "Making it…");
+      const form = new FormData();
+      form.append("audio", x.audio, "try.wav");
+      form.append("text", x.t.example);
+      form.append("voice", $("voice").value);
+      form.append("mergers", mergersSetting().join(","));
+      const r = await api("/api/attempt", { method: "POST", body: form });
+      const c = await api(`/api/attempts/${encodeURIComponent(r.id)}/corrected`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fixes: ["vowels"] }),
+      });
+      x.fixed = c.audio_url;
+      if (gym.heardTry === x) setStatus($("gym-status"), "");
+    }
+    const buf = await decode(x.fixed);
+    if (gym.heardTry === x) playSpan(x.fixed, 0, buf.duration, b, "fixed");
+  } catch (e) { if (gym.heardTry === x) showError($("gym-status"), e.message, e.code); }
+});
 
 // How a try's vowel is found: by sound (its steady middle, any sound) or by word (the
 // recogniser places the target vowel in the word you say).
