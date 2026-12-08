@@ -62,6 +62,7 @@
   .alert::before { content: "!"; flex: none; width: 22px; height: 22px; border-radius: 50%;
     background: var(--bad); color: var(--bg); font-weight: 700; text-align: center; line-height: 22px; }
   .alert b { display: block; }
+  .alert code { font-size: .8em; opacity: .7; margin-left: 4px; }
 
   /* Results */
   .map { display: flex; flex-wrap: wrap; gap: 10px 3px; align-items: flex-end; margin: 0 0 6px; }
@@ -185,6 +186,7 @@
 </style>
 </head>
 <body>
+<div id="crash" class="alert" hidden style="position:sticky;top:0;z-index:9;margin:0"></div>
 <header class="top">
   <a href="#/" class="brand"><h1>schwazzle</h1></a>
   <details class="settings">
@@ -383,8 +385,21 @@ function report(kind, data = {}) {
   const body = JSON.stringify({ kind, page: location.hash || "#", data });
   try { navigator.sendBeacon?.("/api/log", new Blob([body], { type: "application/json" })) || fetch("/api/log", { method: "POST", body, headers: { "Content-Type": "application/json" }, keepalive: true }); } catch { /* never in the way */ }
 }
-addEventListener("error", (e) => report("error", { message: String(e.message), at: `${e.filename}:${e.lineno}:${e.colno}`, stack: String(e.error?.stack || "").slice(0, 800) }));
-addEventListener("unhandledrejection", (e) => report("error", { message: String(e.reason?.message || e.reason), stack: String(e.reason?.stack || "").slice(0, 800) }));
+// A script error is shown, not only logged: the page may be half working after one.
+function crashed(message) {
+  const el = $("crash");
+  el.hidden = false;
+  el.innerHTML = `<div><b>Something broke on this page. Reload it to start again.</b>${esc(message)} <code>JS-ERROR</code></div>`;
+}
+addEventListener("error", (e) => { report("error", { message: String(e.message), at: `${e.filename}:${e.lineno}:${e.colno}`, stack: String(e.error?.stack || "").slice(0, 800) }); crashed(String(e.message)); });
+addEventListener("unhandledrejection", (e) => { report("error", { message: String(e.reason?.message || e.reason), stack: String(e.reason?.stack || "").slice(0, 800) }); crashed(String(e.reason?.message || e.reason)); });
+
+// A problem the user should know about, with its code (logged too): what failed, in words.
+function problem(el, code, text) {
+  report("problem", { code, text });
+  el.className = "alert";
+  el.innerHTML = `<div><b>${esc(text)}</b><code>${esc(code)}</code></div>`;
+}
 addEventListener("hashchange", () => report("route"));
 addEventListener("load", () => {
   const n = performance.getEntriesByType("navigation")[0];
@@ -480,18 +495,23 @@ function showMergers() {
   });
 }
 function setStatus(el, text) { el.className = el.className.replace(/\balert\b/, "").trim() || "status"; el.innerHTML = esc(text); }
-function showError(el, message) { el.className = "alert"; el.innerHTML = `<div><b>That didn't work</b>${esc(message)}</div>`; }
+function showError(el, message, code = "") { el.className = "alert"; el.innerHTML = `<div><b>That didn't work</b>${esc(message)}${code ? ` <code>${esc(code)}</code>` : ""}</div>`; }
 
 async function api(path, options) {
   let res;
   const start = performance.now();
+  const fail = (code, text) => Object.assign(new Error(text), { code });
   try { res = await fetch(path, options); }
-  catch { report("unreachable", { path }); throw new Error("Couldn't reach the schwazzle server. Is it still running?"); }
+  catch (e) {
+    if (e.name === "AbortError") throw fail("SERVER-TIMEOUT", "The server took too long to answer.");
+    report("unreachable", { path });
+    throw fail("NO-CONNECTION", "Couldn't reach the schwazzle server. Is it still running?");
+  }
   const body = await res.json().catch(() => ({}));
   const ms = Math.round(performance.now() - start);
   if (ms > 1000 || !res.ok) report("request", { path, ms, status: res.status });
   if (!res.ok) {
-    throw new Error(typeof body.detail === "string" ? body.detail : "Something went wrong on our side. Please try again.");
+    throw fail(`HTTP-${res.status}`, typeof body.detail === "string" ? body.detail : "Something went wrong on our side. Please try again.");
   }
   return body;
 }
@@ -592,7 +612,7 @@ async function loadReference() {
     setStatus($("ref-status"), "");
   } catch (e) {
     refFor = null;
-    showError($("ref-status"), e.message);
+    showError($("ref-status"), e.message, e.code);
   }
 }
 
@@ -699,7 +719,7 @@ async function submit(blob, name) {
     setStatus($("status"), "");
     go(3);
   } catch (e) {
-    showError($("status"), e.message);
+    showError($("status"), e.message, e.code);
   } finally {
     $("record").disabled = $("pick").disabled = $("analyse").disabled = false;
   }
@@ -957,7 +977,7 @@ async function updateCorrected() {
     if (wasPlaying) player.play().catch(() => {});
     setStatus($("fix-status"), "");
   } catch (e) {
-    showError($("fix-status"), e.message);
+    showError($("fix-status"), e.message, e.code);
   }
 }
 for (const c of document.querySelectorAll('input[name="fix"]')) c.addEventListener("change", updateCorrected);
@@ -1547,7 +1567,8 @@ for (const [id, who] of [["p-ref", "ref"], ["p-you", "you"]]) {
   for (const ev of ["pause", "ended", "emptied"]) a.addEventListener(ev, () => stopPlayhead(who));
 }
 
-init().catch((e) => showError($("status1"), "Could not load the practice list: " + e.message));
+// once every script below has run (live.js, habits.js...): init uses them
+addEventListener("DOMContentLoaded", () => init().catch((e) => showError($("status1"), "Could not load the practice list: " + e.message, e.code)));
 </script>
 <script src="/static/live.js?v=__V__"></script>
 <script src="/static/score.js?v=__V__"></script>

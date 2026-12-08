@@ -64,7 +64,8 @@ let live = null;  // { stream, ws, node, recorder, chunks }
 
 // Opens the microphone, streams it to the server (16-bit samples, about 16 kHz) and calls
 // onFrames with each batch of measured frames. With record, also keeps a recording.
-async function startLive({ onFrames, record = false, profile = null, hello = {} }) {
+// `status`: where to say what is wrong with the stream (watch, below).
+async function startLive({ onFrames, record = false, profile = null, hello = {}, status = null }) {
   stopLive();
   // Safari only starts audio from a tap: create and resume it now, before any await
   audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
@@ -72,12 +73,29 @@ async function startLive({ onFrames, record = false, profile = null, hello = {} 
   const stream = await openMic({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   try {
     await resumed;
-    return await streamMic(stream, { onFrames, record, profile, hello });
+    return await streamMic(stream, { onFrames, record, profile, hello, status });
   } catch (e) {
     stream.getTracks().forEach((t) => t.stop());
     stopLive();
     throw e;
   }
+}
+
+// Every 0.5 s while streaming: whatever keeps the analysis from working, said in `status`,
+// with a code; cleared when it is fixed.
+const SILENT_DB = -60;  // dB re full scale: below this for 2 s, the microphone gives nothing
+function watch(me, status) {
+  const now = performance.now(), up = now - me.opened > 2000;
+  let p = null;
+  if (me.ws.readyState !== 1 && up) p = ["NO-CONNECTION", "Can't reach the analysis server. Is it still running?"];
+  else if (up && !me.sent.length) p = ["NO-MIC-SOUND", "The microphone isn't sending any sound. Check the browser's microphone permission."];
+  else if (up && now - (me.lastReply || me.opened) > 2000) p = ["SERVER-TIMEOUT", "The server has stopped answering (nothing for 2 s)."];
+  else if (up && Math.max(...me.levels) < SILENT_DB) p = ["MIC-SILENT", `The microphone is silent (loudest ${Math.round(Math.max(...me.levels))} dB). Check that the right microphone is selected and not muted.`];
+  const key = p?.[0] || null;
+  if (key === me.problem) return;
+  if (p) problem(status, ...p);
+  else if (me.problem) setStatus(status, "");
+  me.problem = key;
 }
 
 function perfFlush(me) {
@@ -128,7 +146,7 @@ function heard(me, t0, t1) {
 
 let tapModule = null;  // the audio worklet is registered once per page
 
-async function streamMic(stream, { onFrames, record, profile, hello }) {
+async function streamMic(stream, { onFrames, record, profile, hello, status }) {
   const factor = Math.max(1, Math.floor(audioCtx.sampleRate / 16000)), rate = audioCtx.sampleRate / factor;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/api/live`);
@@ -137,6 +155,8 @@ async function streamMic(stream, { onFrames, record, profile, hello }) {
   // timings, sent to the server every 2 s (kept with the session's record, trace.py): the
   // round trip (from the sound being captured to its frames arriving), handling and drawing
   me.perf = { lag: [], handle: [], draw: [], timer: setInterval(() => perfFlush(me), 2000) };
+  me.opened = performance.now(); me.lastReply = 0; me.levels = []; me.problem = null;
+  if (status) me.watch = setInterval(() => watch(me, status), 500);
   ws.onopen = () => {
     ws.send(JSON.stringify({ ...hello, rate, profile, agent: navigator.userAgent }));
     for (const b of me.queue) ws.send(b);
@@ -145,11 +165,12 @@ async function streamMic(stream, { onFrames, record, profile, hello }) {
   ws.onmessage = (e) => {
     if (live !== me) return;
     const start = performance.now(), d = JSON.parse(e.data);
+    me.lastReply = start;
     if (d.n) me.perf.lag.push(start - me.sent[d.n - 1]);
     onFrames(d.frames, null, d.vowels || []);
     me.perf.handle.push(performance.now() - start);
   };
-  ws.onclose = (e) => { if (live === me) onFrames(null, e.code === 1003 ? e.reason : "The connection to the server closed."); };
+  ws.onclose = (e) => { if (live === me) onFrames(null, e.code === 1003 ? e.reason : "The connection to the server closed.", e.code === 1003 ? "BAD-REQUEST" : "CONNECTION-CLOSED"); };
 
   const send = (x) => {
     // average `factor` samples into one (a crude low-pass), then 16-bit
@@ -160,6 +181,9 @@ async function streamMic(stream, { onFrames, record, profile, hello }) {
       out[i] = Math.max(-32768, Math.min(32767, Math.round(v / factor * 32767)));
     }
     me.sent.push(performance.now());
+    let sum = 0;
+    for (const v of out) sum += v * v;
+    me.levels = [...me.levels.slice(-39), 10 * Math.log10(sum / Math.max(1, n) / 32768 ** 2 + 1e-12)];  // dB, last 2 s
     me.kept.push(out);  // the last few seconds, for by-word tries (heard)
     while (me.kept.length > 100) me.keptFrom += me.kept.shift().length;
     if (ws.readyState === 1) ws.send(out.buffer); else if (ws.readyState === 0) me.queue.push(out.buffer);
@@ -199,6 +223,7 @@ function stopLive() {
   live = null;
   if (!me) return Promise.resolve(null);
   clearInterval(me.perf.timer);
+  clearInterval(me.watch);
   perfFlush(me);
   try { me.src?.disconnect(); me.node?.disconnect(); } catch { /* already */ }
   try { me.ws.close(); } catch { /* already */ }
@@ -224,10 +249,10 @@ async function recordOnly(button, status, onDone) {
     return;
   }
   try {
-    await startLive({ onFrames: () => {}, record: true });
+    await startLive({ onFrames: () => {}, record: true, status });
     setStatus(status, "");
     button.textContent = "■ Stop"; button.classList.add("recording");
-  } catch (e) { showError(status, e.message); }
+  } catch (e) { showError(status, e.message, e.code); }
 }
 
 // A record button while its take is processed: disabled, saying so.
@@ -240,7 +265,7 @@ function busy(button, on, label) {
 // ---------- live vowels and diphthongs ----------
 
 let setups = {};  // voice -> live setup from the server
-const gym = { kind: "vowels", setup: null, target: 0, stroke: [], last: null, vowel: null, scale: null, gap: 0, try: 0 };
+const gym = { kind: "vowels", setup: null, target: 0, stroke: [], last: null, vowel: null, scale: null, take: null, quiet: 0, try: 0 };
 
 async function getSetup() {
   const voice = $("voice").value;
@@ -263,7 +288,7 @@ async function openGym(kind) {
     gym.setup = await getSetup();
     await decode(gym.setup.audio_url);
     setStatus($("gym-error"), "");
-  } catch (e) { return showError($("gym-error"), e.message); }
+  } catch (e) { return showError($("gym-error"), e.message, e.code); }
   $("calib-words").textContent = gym.setup.calibration;
   if (!profile) return;
   $("gym-main").hidden = false;
@@ -338,7 +363,7 @@ $("calib-rec").addEventListener("click", () => recordOnly($("calib-rec"), $("cal
     localStorage.setItem(calibKey(), JSON.stringify({ vowels: c.vowels, audio_url: c.audio_url }));
     setStatus($("calib-status"), "");
     openGym(gym.kind);
-  } catch (e) { showError($("calib-status"), e.message); }
+  } catch (e) { showError($("calib-status"), e.message, e.code); }
 }));
 
 $("gym-mine").addEventListener("click", async () => {
@@ -358,9 +383,9 @@ $("gym-live").addEventListener("click", async () => {
   setStatus($("gym-status"), "");
   $("gym-live").disabled = true;
   try {
-    await startLive({ profile: JSON.parse(localStorage.getItem(profileKey())), onFrames: gymFrames });
+    await startLive({ profile: JSON.parse(localStorage.getItem(profileKey())), onFrames: gymFrames, status: $("gym-status") });
     gymLiveButton(true);
-  } catch (e) { showError($("gym-status"), e.message); }
+  } catch (e) { showError($("gym-status"), e.message, e.code || "MIC-ERROR"); }
   $("gym-live").disabled = false;
   drawTrace();
 });
@@ -472,43 +497,59 @@ function drawTrace() {
 
 const near = (z, p, tol) => Math.hypot(z[0] - p[0], z[1] - p[1]) <= tol;
 
-// Live: every frame drawn as it comes (by sound). A try ends after 0.3 s without voice; by
-// word, its sound then goes to the server, which finds the word's vowel and measures it.
-function gymFrames(frames, error) {
+// Live: every frame drawn as it comes (by sound). A try is a stretch of sound (louder than
+// SOUND_DB), over after 0.3 s without; it always ends in something shown: by word, its vowel
+// measured by the server; and whichever the mode, why there was nothing to draw if so.
+const SOUND_DB = -50;
+function gymFrames(frames, error, code) {
   if (!frames) {
     stopLive(); gymLiveButton(false); drawTrace();
-    return showError($("gym-status"), error || "The live analysis stopped.");
+    return showError($("gym-status"), error || "The live analysis stopped.", code);
   }
   for (const f of frames) {
-    if (f.z) { gym.stroke.push(f); gym.gap = 0; continue; }
-    gym.gap += 1;
-    if (gym.stroke.length && gym.gap === 15) {
-      gym.last = gym.stroke;
-      gym.lastFromCalibration = false;
-      gym.vowel = null;
-      if (gymMode() === "word") measureTry(gym.stroke[0].t - 0.3, f.t);
-      gym.stroke = [];
-    }
+    if (f.z) gym.stroke.push(f);
+    const sound = f.db > SOUND_DB;
+    if (sound) { gym.take ||= { start: f.t, sound: 0, voice: 0, placed: 0 }; gym.quiet = 0; }
+    if (!gym.take) continue;
+    gym.take.sound += sound; gym.take.voice += !!f.f0; gym.take.placed += !!f.z;
+    if (!sound && ++gym.quiet === 15) { endTake(gym.take, f.t); gym.take = null; }
   }
   gym.stroke = gym.stroke.slice(-150);  // the last 3 s
   drawSoon(drawTrace);
 }
 
+function endTake(take, end) {
+  const status = $("gym-status");
+  if (take.sound < 4) return;  // under 80 ms: a click, not a try
+  if (!take.voice) return problem(status, "NO-VOICE", "I heard a sound, but no voice in it.");
+  if (!take.placed) return problem(status, "OFF-CHART", "I heard your voice, but not where a vowel of yours can be: redo the calibration (in Settings).");
+  gym.last = gym.stroke.filter((f) => f.t >= take.start - 0.05);
+  gym.lastFromCalibration = false;
+  gym.vowel = null;
+  gym.stroke = [];
+  if (gymMode() === "word") measureTry(take.start - 0.3, end);
+  else setStatus(status, "");
+}
+
+const WORD_TIMEOUT = 4000;  // ms for the server to measure a word
 async function measureTry(t0, t1) {
-  const n = ++gym.try, t = targetsOfKind()[gym.target];
+  const n = ++gym.try, t = targetsOfKind()[gym.target], status = $("gym-status");
+  setStatus(status, "Measuring…");
   const form = new FormData();
   form.append("audio", heard(live, t0, t1), "try.wav");
   form.append("ipa", t.ipa);
   form.append("profile", localStorage.getItem(profileKey()));
   form.append("voice", $("voice").value);
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), WORD_TIMEOUT);
   try {
-    const r = await api("/api/live/word", { method: "POST", body: form });
+    const r = await api("/api/live/word", { method: "POST", body: form, signal: stop.signal });
     if (n !== gym.try) return;
     gym.vowel = r.points.length ? r.points : null;
-    setStatus($("gym-status"), r.points.length ? "" : `Say “${t.example}” again, a little louder.`);
+    if (r.points.length) setStatus(status, "");
+    else problem(status, "NO-VOWEL", `I couldn't measure the vowel of “${t.example}” in that. Say it again, a little louder.`);
   } catch (e) {
-    if (n === gym.try) showError($("gym-status"), e.message);
-  }
+    if (n === gym.try) problem(status, e.code || "ERROR", e.message);
+  } finally { clearTimeout(timer); }
   drawSoon(drawTrace);
 }
 
@@ -649,7 +690,7 @@ async function drillText(text, force = false) {
     await decode(r.reference.audio_url);
     drill.ref = r.reference;
     setStatus($("drill-status"), "");
-  } catch (e) { showError($("drill-status"), e.message); }
+  } catch (e) { showError($("drill-status"), e.message, e.code); }
 }
 
 $("drill-hear").addEventListener("click", () => {
@@ -671,11 +712,11 @@ $("drill-rec").addEventListener("click", async () => {
   if (!drill.text) return showError($("drill-status"), "Choose or type something to practise first.");
   drill.frames = [];
   try {
-    await startLive({ record: true, profile: JSON.parse(localStorage.getItem(profileKey()) || "null"), onFrames: (fs, error) => { if (fs) { drill.frames.push(...fs); drawSoon(drawLivePitch); } else showError($("drill-status"), error); } });
+    await startLive({ record: true, profile: JSON.parse(localStorage.getItem(profileKey()) || "null"), status: $("drill-status"), onFrames: (fs, error, code) => { if (fs) { drill.frames.push(...fs); drawSoon(drawLivePitch); } else showError($("drill-status"), error, code); } });
     setStatus($("drill-status"), "");
     btn.textContent = "■ Stop"; btn.classList.add("recording");
     drawLivePitch();
-  } catch (e) { showError($("drill-status"), e.message); }
+  } catch (e) { showError($("drill-status"), e.message, e.code); }
 });
 
 // While recording: your F0 contour as you speak, over the native speaker's (faint), both in
@@ -686,8 +727,11 @@ function drawLivePitch() {
   const ra = drill.ref?.analysis, mine = drill.frames.filter((f) => f.st !== null);
   const refPts = ra?.median_f0 ? ra.pitch.map(([t, f]) => [t, 12 * Math.log2(f / ra.median_f0)]) : [];
   const t0you = mine.length ? mine[0].t : 0, t0ref = refPts.length ? refPts[0][0] : 0;
-  const end = Math.max(2, (drill.frames.at(-1)?.t || 0) - t0you + 0.3, refPts.length ? refPts.at(-1)[0] - t0ref + 0.3 : 0);
-  const X = (t) => t / end * W, Y = (st) => top + (L - Math.max(-L, Math.min(L, st))) / (2 * L) * plotH;
+  // A fixed time scale: the native speaker's line and half as long again. Yours grows from the
+  // left at the same speed, from your first voiced sound; past the right edge it scrolls.
+  const span = Math.max(2, 1.5 * (refPts.length ? refPts.at(-1)[0] - t0ref : 0));
+  const shift = Math.max(0, (mine.length ? mine.at(-1).t - t0you : 0) - span + 0.2);
+  const X = (t) => (t - shift) / span * W, Y = (st) => top + (L - Math.max(-L, Math.min(L, st))) / (2 * L) * plotH;
   // [t, st, loudness] in runs of voice, for ribbon()
   const runs = (pts) => { const out = []; let prev = -1; for (const [t, st, level] of pts) { if (prev < 0 || t - prev > 0.05) out.push([]); out.at(-1).push([X(t), Y(st), level]); prev = t; } return out; };
   let s = `<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="${C.axis}"/><text x="${W}" y="${Y(0) - 3}" text-anchor="end" class="muted-t">your usual pitch</text>`;
@@ -720,7 +764,7 @@ async function drillSubmit(take) {
     renderDrill();
     // the score takes a few more seconds and shows its own progress: the button needn't wait
     scoreCard($("drill-score"), r, drill.prev);  // score.js
-  } catch (e) { showError($("drill-status"), e.message); }
+  } catch (e) { showError($("drill-status"), e.message, e.code); }
 }
 
 // The graphs that matter at this level, drawn by the same code as the full check's tabs.

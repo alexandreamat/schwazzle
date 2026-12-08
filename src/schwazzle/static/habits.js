@@ -59,7 +59,7 @@ $("hb-start").addEventListener("click", async () => {
     hb.index = 0; hb.pending = 0; hb.growing = false;
     hb.diagnosis = null; hb.diagnosisError = "";
     prefetch(0, 3);
-    await startLive({ onFrames: hbFrames, profile: JSON.parse(localStorage.getItem(profileKey()) || "null") });
+    await startLive({ onFrames: hbFrames, profile: JSON.parse(localStorage.getItem(profileKey()) || "null"), status: $("hb-status") });
     hb.reading = true;
     $("hb-intro").hidden = true;
     $("hb-reader").hidden = false;
@@ -69,7 +69,7 @@ $("hb-start").addEventListener("click", async () => {
     renderHabits();
   } catch (e) {
     hb.session = null;
-    showError($("hb-status"), e.message);
+    showError($("hb-status"), e.message, e.code);
   } finally { btn.disabled = false; }
 });
 
@@ -146,7 +146,7 @@ async function sendLine(index, chunks, type) {
     const s = await api(`/api/habits/${hb.session.id}/lines/${index}`, { method: "POST", body: form });
     if (s.id === hb.session.id) adopt(s);
   } catch (e) {
-    showError($("hb-status"), e.message);
+    showError($("hb-status"), e.message, e.code);
   } finally {
     hb.pending--;
     renderHabits();

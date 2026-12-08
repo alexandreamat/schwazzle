@@ -117,6 +117,7 @@ class Frame:
     f0: float | None  # Hz; None: unvoiced or silent
     st: float | None  # semitones from the speaker's median F0
     z: tuple[float, float] | None  # F1, F2 as z-scores (smoothed); None: no vowel here
+    db: float = -120.0  # loudness, dB re full scale: tells a silent microphone from a quiet try
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -125,6 +126,7 @@ class Frame:
             "f0": None if self.f0 is None else round(self.f0, 1),
             "st": None if self.st is None else round(self.st, 2),
             "z": None if self.z is None else [round(self.z[0], 2), round(self.z[1], 2)],
+            "db": round(self.db, 1),
         }
 
 
@@ -203,7 +205,7 @@ class Tracker:
                     self._recent = [*self._recent[-(SMOOTH - 1) :], (float(f1), float(f2))]
                     m = np.median(self._recent, axis=0)
                     z = _bounded(self.profile.z(float(m[0]), float(m[1])))
-            out.append(Frame(t, float(level), f0v, self._semitones(f0v), z))
+            out.append(Frame(t, float(level), f0v, self._semitones(f0v), z, float(db)))
         return out
 
     def _semitones(self, f0: float | None) -> float | None:
