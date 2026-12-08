@@ -32,11 +32,12 @@ you.wav ──► resynth (one feature corrected) ──► score again ──�
    plots: vowel chart with arrows you → target, pitch contour overlay, duration bars.
 3. **Score** (done): a pretrained accent classifier gives the headline number, the probability
    of the target accent.
-4. **Resynthesise**: pitch and duration with PSOLA (done); formants by warping the LPC filter's
-   poles to the target formants and refiltering the original excitation (not yet: expect
-   artifacts; the visual target stays the main guide).
-5. **Explain** (done for duration and intonation, plus word muting): correct one feature at a
-   time with step 4, re-score, and report the change as that feature's share of the accent.
+4. **Resynthesise** (done): pitch and duration with PSOLA; vowels by turning the LPC filter's
+   roots nearest F1 and F2 to the target formants and refiltering the original excitation.
+5. **Explain** (done): correct one feature at a time with step 4 (duration, intonation,
+   vowels, then all three), re-score, and report the change as that feature's share of the
+   accent; what all three leave is the share of consonants and voice quality. Plus word
+   muting, and per habit in the habits session.
 6. **Practice loop** (done): levels from vowels to phrases, live feedback, every take scored
    against the native voice.
 
@@ -54,8 +55,8 @@ Nothing about a language is in the code. Each target accent is a folder of YAML 
 - `phones.yaml`: the aligner's sound labels, with IPA symbol, example word, the phone
   recogniser's symbol, and for a diphthong its offglide;
 - `repertoire.yaml`: the practice items;
-- `habits.yaml`, `words.yaml`: the speech habits the habits session looks for, and the common
-  words it gives to read.
+- `habits.yaml`, `words.yaml`, `sentences.yaml`: the speech habits the habits session looks
+  for, and the common words and sentences it gives to read.
 
 ### Transcription
 
@@ -117,11 +118,15 @@ The home page has a card for each level, the full check and the habits session:
    separately), showing duration & rhythm and intonation.
 
 **Find my habits** looks for patterns rather than single slips. You read line after line for
-up to ten minutes, alternating six random common words (`words.yaml`, the most frequent
-English words the aligner knows) and a sentence (from the repertoire's Harvard sentences and
-passages). The microphone streams; tap Next (or press Enter) for the next line. Each line is sent for the full analysis as soon as
-you move on, while you read the next; the native recordings of the coming lines are prepared
-ahead.
+up to ten minutes, alternating six common words (`words.yaml`, the most frequent English
+words the aligner knows) and a sentence (from `sentences.yaml`, everyday sentences written for
+schwazzle, and the repertoire's Harvard sentences and passages). The lines are chosen as you
+go: from the dictionary's pronunciations, each candidate line is worth the chances it would
+give the habits still undecided, most for those with the fewest chances so far, per syllable
+(so per second of reading); the best of a random draw is read next. The microphone streams;
+tap Next (or press Enter) for the next line. Each line is sent for the full analysis as soon
+as you move on, while you read the next; the native recordings of the coming lines are
+prepared ahead.
 
 The habits are defined per accent in `habits.yaml`, across every aspect measured elsewhere:
 sounds the phone recogniser heard differently (th, r, v, z, sh/ch, y, h, ng, dropped final
@@ -154,14 +159,17 @@ corrected on its own and the lines scored again, so the score is explained by yo
   pitch, no final fall, main emphasis): your recording resynthesised with only the stretches
   where the habit showed set to the native speaker's timing or pitch (whole lines for rhythm,
   pitch range and emphasis), against the plain resynthesis. You can hear both;
-- sound and vowel habits, which resynthesis can't change yet: the words where the habit showed
-  are silenced, against silencing as many of your other words; if the score rises more, those
-  words pull it down. A rougher estimate, and labelled so.
+- vowel habits (a lexical set's vowel, diphthongs said as one vowel): only those vowels moved
+  to the native speaker's, in your voice (see You, corrected), against your recording;
+- consonant and voicing habits, which resynthesis can't change: the words where the habit
+  showed are silenced, against silencing as many of your other words; if the score rises
+  more, those words pull it down. A rougher estimate, and labelled so.
 
 Each habit is measured on up to three of the lines where it showed most. Its points in such a
 line, times the share of lines it shows in, is what fixing it is worth on average; the list is
-ranked by that, and changes under a point are folded away as no clear effect. Next: choosing
-lines that settle undecided habits faster.
+ranked by that, and changes under a point are folded away as no clear effect. Above the list,
+the same split as the accent score card (below): the latest eight lines corrected whole for
+timing, pitch and vowels, and what is left.
 
 The first time, the live levels ask you to say a short list of words (accent.yaml,
 `calibration`): it measures your vowel space, so the chart fits your voice, and is kept in the
@@ -236,23 +244,30 @@ well as a score): wav2vec 2.0 fine-tuned to tell 28 accents of English apart (`y
 CC BY-NC 4.0, set per accent in `accent.yaml` with the label to aim for). Its probability for
 "American" is the score. On the owner's takes it gave 15–45%, Kokoro's voices 63–78%. Then:
 
-- **what moves it**: your recording resynthesised with its durations or its F0 contour set to
-  the native speaker's, scored again, each against the plain resynthesis (resynthesis
-  alone costs a few points). The bars are the change in points; on "Glue the sheet to the dark
-  blue background" intonation gave +14 and rhythm +1. Each version can be heard;
+- **where the missing points are**: the points between you and the native voice, split into
+  what timing, pitch and vowels set to the native speaker's win back together, and what is
+  left after them: consonants and voice quality, which resynthesis can't change;
+- **what moves it**: your recording resynthesised with its durations, its F0 contour or its
+  vowels set to the native speaker's, and all three, scored again, each against the plain
+  resynthesis (resynthesis alone costs a few points). The bars are the change in points; on
+  "Glue the sheet to the dark blue background" intonation gave +14 and rhythm +1. Each version
+  can be heard;
 - **which words**: each word muted in turn; a word whose removal raises the score more than
   your typical word sounded foreign to the classifier (red), less (green).
 
-Vowel quality and consonants can't be resynthesised, so their share isn't measured directly;
-the word shading is where they show. Tried and rejected: a Spanish/English/Arabic/... L1
+Consonants can't be resynthesised, so their share is only what is left; the word shading is
+where they show. Tried and rejected: a Spanish/English/Arabic/... L1
 classifier (`dima806/multiple_accent_classification`) that answered 98–99% one way or the other
 and flipped between takes of the same text, too coarse to follow progress.
 
-**You, corrected**: your own recording with its duration & rhythm and/or intonation
-changed to match the reference (Praat's PSOLA: the voice stays yours, only durations and F0
-change). Listen for which correction makes the biggest difference: that is the one to practise
-first. Vowel quality and voicing need the vocal-tract filter changed and are not offered yet.
-The same corrected versions break the accent score down (above).
+**You, corrected**: your own recording with its duration & rhythm, intonation and/or vowels
+changed to match the reference. Durations and F0 by Praat's PSOLA; vowels by moving F1 and F2
+in the filter that linear prediction finds in your voice, toward the reference vowel's place
+among its own vowels, scaled to yours (`resynth.py`; on Kokoro's male voice corrected toward
+the female one, vowel differences fell by a quarter to two thirds). The voice stays yours.
+Listen for which correction makes the biggest difference: that is the one to practise first.
+Consonants and voicing can't be changed this way. The same corrected versions break the accent
+score down (above).
 
 A phone browser only allows the microphone over https (or on localhost), and the live levels
 need it. Over plain http on a
@@ -276,9 +291,13 @@ Without conda, micromamba (a small stand-alone conda, `brew install micromamba` 
 does the same: replace `conda` with `micromamba` above, set
 `MAMBA_ROOT_PREFIX=~/micromamba`, and use `SCHWAZZLE_MFA="micromamba run -n mfa mfa"`.
 
-Model names come from the accent's `accent.yaml`. One alignment takes a few seconds once the
-aligner is warm. A word missing from the dictionary switches to a slower mode (about a minute)
-in which the g2p model guesses its pronunciation from the spelling.
+Model names come from the accent's `accent.yaml`. The server starts a worker
+(`src/schwazzle/mfa/worker.py`) with the Python of MFA's environment: it loads the models once
+(about 10 s) and then aligns a recording in a few hundredths of a second. A word missing from
+the dictionary gets a pronunciation guessed from its spelling by the g2p model (about 2 s, the
+first time). The worker's Python is worked out from `SCHWAZZLE_MFA` (its last word `mfa`
+replaced by `python`); set `SCHWAZZLE_MFA_PYTHON` if that is wrong. Without the worker the `mfa`
+command is used: a few seconds per alignment, about a minute with an unknown word.
 
 ## Development
 

@@ -170,11 +170,11 @@ def test_corrected_endpoint(client: TestClient) -> None:
             "/api/attempt", data={"text": SAMPLE_TEXT}, files={"audio": ("r.wav", f)}
         ).json()
     url = f"/api/attempts/{attempt['id']}/corrected"
-    r = client.post(url, json={"fixes": ["intonation", "duration"]})
+    r = client.post(url, json={"fixes": ["intonation", "duration", "vowels"]})
     assert r.status_code == 200, r.text
     audio = client.get(r.json()["audio_url"])
     assert audio.status_code == 200 and audio.content[:4] == b"RIFF"
-    assert client.post(url, json={"fixes": ["vowels"]}).status_code == 400
+    assert client.post(url, json={"fixes": ["voicing"]}).status_code == 400
     missing = client.post("/api/attempts/20000101-000000-abcdef/corrected", json={"fixes": []})
     assert missing.status_code == 404
     assert client.post("/api/attempts/..%2F..%2Fx/corrected", json={}).status_code == 404
@@ -199,8 +199,8 @@ def test_accent_score(client: TestClient, practice: Practice, fakes: Fakes) -> N
     attempt = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
     s = client.post(f"/api/attempts/{attempt.id}/score").json()
     assert 0 <= s["you"] <= 1 and s["reference"] == pytest.approx(s["you"], abs=1e-3)
-    assert set(s["fixes"]) == {"duration", "intonation"}
-    assert s["score"] == 100  # the same recording as the reference: native
+    assert set(s["fixes"]) == {"duration", "intonation", "vowels", "duration+intonation+vowels"}
+    assert s["score"] == 100 and s["gap"] is None  # the same recording as the reference
     assert len(s["accents"]) == 3 and dict(s["accents"])["American"] == s["you"]
     words = read_textgrid(SAMPLE_TEXTGRID).words
     assert [w["word"] for w in s["words"]] == [w.label for w in words]

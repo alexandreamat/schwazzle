@@ -98,4 +98,5 @@ def practice(tmp_path: Path, fakes: Fakes) -> Practice:
         recognize=fakes.recognize,
         probability=fakes.probability,
         accents=fakes.accents,
+        pronunciations={},  # habits lines at random
     )

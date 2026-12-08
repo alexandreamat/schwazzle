@@ -52,6 +52,7 @@ markers = ["slow: runs Montreal Forced Aligner or the phone recogniser"]
 [tool.mypy]
 strict = true
 files = ["src", "tests"]
+exclude = ["src/schwazzle/mfa/"]  # runs with MFA's Python, where MFA is installed
 
 [[tool.mypy.overrides]]
 module = ["parselmouth.*", "scipy.*", "matplotlib.*", "kokoro_onnx.*", "imageio_ffmpeg.*"]

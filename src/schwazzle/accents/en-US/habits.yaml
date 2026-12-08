@@ -14,7 +14,7 @@
 
 session:
   words_per_line: 6
-  sentences_from: [Harvard sentences, Passages]  # repertoire groups, split into sentences
+  sentences_from: [Harvard sentences, Passages]  # repertoire groups, split; and sentences.yaml
   minutes: 10  # stop after this long, decided or not
   confidence: 0.95  # how sure, for found or cleared
   min_items: 5

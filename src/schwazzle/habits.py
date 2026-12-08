@@ -38,9 +38,10 @@ Prosodic measures, per line:
 
 import math
 import random
-from collections.abc import Iterable, Sequence
+import re
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 from scipy.stats import beta
@@ -73,9 +74,11 @@ KINDS = (
 RECOGNISED = frozenset({"substituted", "deleted", "inserted_before", "inserted_after"})
 # How a habit is corrected, to measure how much it costs you on the accent score
 # (api.Practice.habits_diagnosis): these by resynthesis (resynth.FIXES) of the stretches
-# where it showed, or of whole lines for WHOLE_LINE kinds. The others change the vowel or
-# consonant itself, which resynthesis can't do yet: their words are muted instead.
+# where it showed, or of whole lines for WHOLE_LINE kinds. The others change a consonant or
+# its voicing, which resynthesis can't do: their words are muted instead.
 CORRECTIONS: dict[str, tuple[str, ...]] = {
+    "vowel": ("vowels",),
+    "flat": ("vowels",),
     "longer": ("duration",),
     "shorter": ("duration",),
     "pauses": ("duration",),
@@ -200,30 +203,141 @@ class Standing:
 # ---------- material ----------
 
 
+type Pronunciations = Mapping[str, Sequence[str]]  # word -> phone labels (the aligner's)
+
+# Line choice: words drawn at random as candidates for a word line, sentences for a
+# sentence line, and the most chances that count for one habit in one line (so a line
+# serves several habits rather than one).
+WORD_CANDIDATES, SENTENCE_CANDIDATES, LINE_CAP = 60, 20, 3
+
+
 def plan(accent: Accent, rng: random.Random, n: int) -> list[Line]:
-    """`n` lines to read, alternating random common words and sentences. Words don't repeat
-    until all have been used; sentences come in a shuffled order, then again."""
+    """`n` random lines to read, alternating common words and sentences (extend with no
+    standings)."""
+    return extend(accent, [], rng, n)
+
+
+def extend(
+    accent: Accent,
+    lines: Sequence[Line],
+    rng: random.Random,
+    n: int,
+    standings: Iterable[Standing] = (),
+    pronunciations: Pronunciations | None = None,
+) -> list[Line]:
+    """`n` more lines after `lines`, alternating common words and sentences. Words don't
+    repeat until all have been used, nor sentences. With `standings` and the words'
+    `pronunciations`, the lines are chosen to give chances to the habits still undecided,
+    most to those with the fewest chances so far, for the time it takes to read them;
+    otherwise at random."""
     session = accent.session
     if session is None or not accent.words or not session.sentences:
         raise ValueError(f"the habits session isn't set up for {accent.name}")
-    words: list[str] = []
-    sentences: list[str] = []
-    out = []
-    for i in range(n):
-        if i % 2 == 0:
-            line = []
-            for _ in range(session.words_per_line):
-                if not words:
-                    words = list(accent.words)
-                    rng.shuffle(words)
-                line.append(words.pop())
-            out.append(Line("words", ", ".join(line)))
+    need = {s.habit.id: _need(s) for s in standings}
+    habits = [h for h in accent.habits if need.get(h.id, 0) > 0]
+    guided = bool(habits and pronunciations)
+    lines = list(lines)
+    out: list[Line] = []
+    for _ in range(n):
+        done = lines + out
+        if len(done) % 2 == 0:
+            used = {w for x in done if x.kind == "words" for w in x.text.split(", ")}
+            pool = [w for w in accent.words if w not in used]
+            if len(pool) < session.words_per_line:
+                pool = list(accent.words)
+            if not guided:
+                words = rng.sample(pool, session.words_per_line)
+            else:
+                assert pronunciations is not None
+                candidates = rng.sample(pool, min(WORD_CANDIDATES, len(pool)))
+                words = []
+                for _ in range(session.words_per_line):
+                    best = max(
+                        candidates,
+                        key=lambda w: _value(
+                            Line("words", ", ".join([*words, w])), habits, need, pronunciations,
+                            accent,
+                        ) + rng.random() * 1e-6,
+                    )  # fmt: skip
+                    words.append(best)
+                    candidates.remove(best)
+            out.append(Line("words", ", ".join(words)))
         else:
-            if not sentences:
-                sentences = list(session.sentences)
-                rng.shuffle(sentences)
-            out.append(Line("sentence", sentences.pop()))
+            used = {x.text for x in done if x.kind == "sentence"}
+            pool = [t for t in session.sentences if t not in used] or list(session.sentences)
+            if not guided:
+                out.append(Line("sentence", rng.choice(pool)))
+                continue
+            assert pronunciations is not None
+            drawn = rng.sample(pool, min(SENTENCE_CANDIDATES, len(pool)))
+            out.append(
+                max(
+                    (Line("sentence", t) for t in drawn),
+                    key=lambda x: (
+                        _value(x, habits, need, pronunciations, accent) + rng.random() * 1e-6
+                    ),
+                )
+            )
     return out
+
+
+def _need(s: Standing) -> float:
+    """How much a habit wants more chances: none once decided, then less with each one."""
+    return 0.0 if s.state in DECIDED else 1 / math.sqrt(1 + s.chances)
+
+
+def _value(
+    line: Line,
+    habits: Sequence[Habit],
+    need: Mapping[str, float],
+    pronunciations: Pronunciations,
+    accent: Accent,
+) -> float:
+    """What reading `line` is worth: chances for the habits that need them, per syllable
+    (vowel), about the time it takes to say."""
+    sounds = _pronounce(line.text, pronunciations)
+    total = sum(
+        need[h.id] * min(LINE_CAP, expected_chances(h, line, sounds, accent)) for h in habits
+    )
+    return total / max(1, sum(accent.is_vowel(p.phone) for p in sounds))
+
+
+@dataclass(frozen=True)
+class _Sound:
+    """A sound of a line not yet read, from the dictionary: enough for selectors."""
+
+    phone: str
+    word_index: int
+
+
+def _pronounce(text: str, pronunciations: Pronunciations) -> list[_Sound]:
+    """The sounds of `text`, word by word; a word the dictionary lacks has none."""
+    words = re.findall(r"[\w']+", text.lower())
+    return [_Sound(p, i) for i, w in enumerate(words) for p in pronunciations.get(w, ())]
+
+
+def expected_chances(h: Habit, line: Line, sounds: Sequence[_Sound], accent: Accent) -> int:
+    """About how many chances habit `h` would get from reading `line`, whose dictionary
+    pronunciation is `sounds`: an estimate, as the reference may say a word otherwise, and
+    some chances depend on the recordings (a clear stress, a voiced sound...)."""
+    if h.lines != "all" and (h.lines == "words") != (line.kind == "words"):
+        return 0
+    vowels = [p for p in sounds if accent.is_vowel(p.phone)]
+    n_words = len({p.word_index for p in sounds})
+    match h.kind:
+        case "stress":
+            per_word: dict[int, int] = {}
+            for p in vowels:
+                per_word[p.word_index] = per_word.get(p.word_index, 0) + 1
+            return sum(n >= 2 for n in per_word.values())
+        case "rhythm":
+            return int(len(vowels) >= MIN_VOWELS)
+        case "range" | "fall" | "nucleus":
+            return int(bool(vowels))
+        case "pauses":
+            return max(0, n_words - 1)
+    where = _Positions(sounds, accent)
+    return sum(where.selects(h.select, p) for p in sounds)
 
 
 # ---------- chances and hits ----------
@@ -239,7 +353,7 @@ def observe(
 ) -> list[Observation]:
     """Every chance for every habit in one line, with its outcome."""
     out: list[Observation] = []
-    where = _Positions(ref, accent)
+    where = _Positions(ref.phones, accent)
     for h in habits:
         if h.lines != "all" and (h.lines == "words") != (line.kind == "words"):
             continue
@@ -300,21 +414,28 @@ def _sound(h: Habit, threshold: float, p: Pair) -> Observation | None:
     return Observation(h.id, p.word.lower(), hit, value, detail, (r.start, r.end), (y.start, y.end))
 
 
+class _Placed(Protocol):
+    @property
+    def phone(self) -> str: ...
+    @property
+    def word_index(self) -> int: ...
+
+
 class _Positions:
-    """Where each of the reference's phones sits in its word, for selectors."""
+    """Where each phone of a line sits in its word, for selectors."""
 
-    def __init__(self, ref: Analysis, accent: Accent) -> None:
+    def __init__(self, phones: Sequence[_Placed], accent: Accent) -> None:
         self.accent = accent
-        self.index = {id(p): i for i, p in enumerate(ref.phones)}
-        self.phones = ref.phones
+        self.index = {id(p): i for i, p in enumerate(phones)}
+        self.phones = phones
 
-    def _neighbour(self, p: Phone, step: int) -> Phone | None:
+    def _neighbour(self, p: _Placed, step: int) -> _Placed | None:
         i = self.index[id(p)] + step
         if 0 <= i < len(self.phones) and self.phones[i].word_index == p.word_index:
             return self.phones[i]
         return None
 
-    def selects(self, s: Selector, p: Phone) -> bool:
+    def selects(self, s: Selector, p: _Placed) -> bool:
         a = self.accent
         if s.phones and not any(_label_matches(spec, p.phone, a) for spec in s.phones):
             return False

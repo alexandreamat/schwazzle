@@ -15,13 +15,14 @@ sound and feature, resynthesise the fix. Plan and pipeline: README.md.
   Results are dataclasses with a JSON-ready `to_dict()`.
 - Nothing language-specific in Python. Accents are folders of YAML in
   `src/schwazzle/accents/<code>/` (accent.yaml, phones.yaml, repertoire.yaml, habits.yaml,
-  words.yaml), loaded by `accent.py`. Must eventually support any accent or language.
+  words.yaml, sentences.yaml), loaded by `accent.py`. Must eventually support any accent or language.
 - Transcription: modern IPA (diphthongs as vowel + j/w, e.g. FLEECE /ij/), one symbol per
   label. The recogniser's own symbols are kept separately (phones.yaml `heard`); diphthongs
   are marked by `offglide`, never inferred from the symbol. Mergers (cot–caught...) are
   settings in accent.yaml, off by default; the owner wants splits kept apart by default.
 - Montreal Forced Aligner is an external command (own conda env), never a Python import.
-  Command from `$SCHWAZZLE_MFA`, default `mfa`.
+  Command from `$SCHWAZZLE_MFA`, default `mfa`. `mfa/worker.py` runs under MFA's own Python
+  (kalpy, models loaded once); align.py falls back to the command if it can't start.
 - Reference voice: Kokoro via kokoro-onnx; model files from GitHub releases into
   `$SCHWAZZLE_MODELS`.
 - Phone recogniser (mispronunciation detection): a wav2vec 2.0 CTC model from Hugging Face,
@@ -32,7 +33,7 @@ sound and feature, resynthesise the fix. Plan and pipeline: README.md.
 
 ```
 uv run ruff check --fix && uv run ruff format && uv run mypy && uv run pytest -q
-uv run pytest -m slow   # real aligner, about a minute
+uv run pytest -m slow   # real aligner, about 20 s
 ```
 
 mypy is strict. Test audio is CMU ARCTIC; keep its licence file next to it.

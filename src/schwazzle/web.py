@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from schwazzle import accent, live, recognize, score
+from schwazzle import accent, align, live, recognize, score
 from schwazzle.align import AlignerMissing, AlignmentError
 from schwazzle.api import HabitsSession, Practice, UnknownAttempt, UnknownSession
 from schwazzle.audio import AudioError
@@ -49,6 +49,10 @@ SETUP_PROBLEM = (
 class ReferenceRequest(BaseModel):
     text: str
     voice: str | None = None
+
+
+class MoreLines(BaseModel):
+    upto: int  # the plan's length wanted
 
 
 class HabitsRequest(BaseModel):
@@ -155,6 +159,14 @@ def create_app(practice: Practice) -> FastAPI:
     def habits_status(session_id: str) -> dict[str, Any]:
         try:
             return session_dict(_guard(lambda: practice.habits_status(session_id)))
+        except UnknownSession:
+            raise HTTPException(404, gone) from None
+
+    @app.post("/api/habits/{session_id}/plan")
+    def habits_more(session_id: str, req: MoreLines) -> dict[str, Any]:
+        """More lines for the session, chosen for the habits still undecided."""
+        try:
+            return session_dict(_guard(lambda: practice.habits_more(session_id, req.upto)))
         except UnknownSession:
             raise HTTPException(404, gone) from None
 
@@ -282,6 +294,11 @@ def default_app() -> FastAPI:
     data = Path(os.environ.get("SCHWAZZLE_DATA", "data"))
     chosen = accent.load(os.environ.get("SCHWAZZLE_ACCENT", accent.DEFAULT))
     # load the models now, not on the first attempt
+    threading.Thread(
+        target=align.warm_up,
+        args=(chosen.aligner.acoustic_model, chosen.aligner.dictionary, chosen.aligner.g2p_model),
+        daemon=True,
+    ).start()
     if chosen.recognizer:
         threading.Thread(
             target=recognize.warm_up, args=(chosen.recognizer.model,), daemon=True
