@@ -97,6 +97,15 @@ uv sync
 uv run schwazzle          # http://localhost:8000
 ```
 
+**Private access** (access.py). Reached through a tunnel (e.g. `cloudflared tunnel --url
+http://localhost:8000`), the app lets in only those with a key, once `data/access.json`
+exists: each person has a link, `/access/<key>`, which sets a cookie kept 400 days (HttpOnly,
+Secure over https); without it every page, request and the live socket are refused. This
+computer itself, not through the tunnel, needs no key. Keys are stored hashed with the
+person they belong to, and every log line and recording says whose it is (`who`). A key is
+made with `access.add(data_dir, person)`; to take one away, delete its line from
+access.json.
+
 The home page has a card for each level, the full check and the habits session:
 
 1. **Vowels**, live: pick one (e.g. /ɪ/ as in "kit"); the vowel chart (F1 down, F2 left) shows a

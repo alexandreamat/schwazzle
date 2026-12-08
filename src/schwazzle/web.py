@@ -35,7 +35,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.base import RequestResponseEndpoint
 
-from schwazzle import accent, align, live, recognize, score, stress, trace
+from schwazzle import accent, access, align, live, recognize, score, stress, trace
 from schwazzle.align import AlignerMissing, AlignmentError
 from schwazzle.api import HabitsSession, Practice, UnknownAttempt, UnknownSession
 from schwazzle.audio import AudioError
@@ -91,6 +91,7 @@ class SpectrumRequest(BaseModel):
 
 def create_app(practice: Practice) -> FastAPI:
     app = FastAPI(title="schwazzle")
+    app.add_middleware(access.Gate, data_dir=practice.data_dir)
     journal = trace.Journal(practice.data_dir)
 
     def kept[T](

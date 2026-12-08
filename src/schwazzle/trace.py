@@ -7,6 +7,8 @@ Under the data folder:
   word, attempt, habits), and for a live session a `.json` beside it with its
   timings. `recordings/index.jsonl` lists them, one line each: when, kind, file, what it was
   for (text, vowel, voice...) and what came of it (result or error). Nothing is deleted.
+
+Each entry says who it came from (`who`, set per request by access.py), when known.
 """
 
 import json
@@ -15,10 +17,12 @@ import threading
 import time
 import wave
 from collections.abc import Iterator
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
 MAX_EVENTS = 5_000_000  # bytes: events.jsonl starts afresh (the old one kept as .1) past this
+who: ContextVar[str | None] = ContextVar("who", default=None)  # the person behind a request
 
 
 class Journal:
@@ -35,7 +39,7 @@ class Journal:
             self.logs.mkdir(parents=True, exist_ok=True)
             if path.exists() and path.stat().st_size > MAX_EVENTS:
                 path.replace(path.with_suffix(".jsonl.1"))
-            _append(path, {"t": round(time.time(), 3), "kind": kind, **fields})
+            _append(path, {"t": round(time.time(), 3), "kind": kind, **_who(), **fields})
 
     def keep(self, kind: str, data: bytes, suffix: str, **about: Any) -> Path:
         """Keeps a recording (`data`, a file's bytes) and lists it in the index."""
@@ -50,6 +54,7 @@ class Journal:
                 "t": round(now, 3),
                 "kind": kind,
                 "file": str(path.relative_to(self.recordings)),
+                **_who(),
             }
             _append(self.recordings / "index.jsonl", entry | about)
         return path
@@ -115,6 +120,11 @@ def recordings(
         entry = json.loads(line)
         if (kind is None or entry["kind"] == kind) and entry["t"] >= since:
             yield entry | {"path": data_dir / "recordings" / entry["file"]}
+
+
+def _who() -> dict[str, str]:
+    person = who.get()
+    return {"who": person} if person else {}
 
 
 def _append(path: Path, entry: dict[str, Any]) -> None:
