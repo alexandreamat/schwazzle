@@ -214,3 +214,25 @@ def test_real_accent_classifier() -> None:
     except OSError as e:
         pytest.skip(f"accent classifier unavailable: {e}")
     assert 0 <= a < s <= 1 and s > 0.5
+
+
+def test_live_is_fast_and_steady() -> None:
+    """Fed as the page sends it (50 ms at a time), the analysis keeps well ahead of real time,
+    and the vowel position moves smoothly from frame to frame within a run of voice."""
+    import time
+
+    sound = parselmouth.Sound(str(SAMPLE_WAV))
+    x, rate = sound.values[0], sound.sampling_frequency
+    tracker, frames, n = live.Tracker(rate, sample_profile()), [], int(0.05 * rate)
+    started = time.perf_counter()
+    for i in range(0, x.size, n):
+        frames += tracker.feed(x[i : i + n])
+    spent = time.perf_counter() - started
+    assert spent < 0.5 * sound.duration  # at most half of real time
+    voiced = [f for f in frames if f.z is not None]
+    steps = [
+        float(np.hypot(b.z[0] - a.z[0], b.z[1] - a.z[1]))  # type: ignore[index]
+        for a, b in zip(voiced, voiced[1:], strict=False)
+        if b.t - a.t < 1.5 * live.STEP
+    ]
+    assert steps and max(steps) < 1.5  # z-scores per 20 ms frame (a glide moves about 1)

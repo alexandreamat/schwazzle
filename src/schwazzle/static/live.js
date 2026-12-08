@@ -366,10 +366,16 @@ function drawTrace() {
   const g = document.getElementById("gym-trace");
   if (!g || !gym.scale) return;
   const { X, Y } = gym.scale;
+  // a try's frames in runs of voice, split at every gap (a consonant): never a line across one
+  const runs = (frames) => frames.reduce((out, f, i) => {
+    if (!i || f.t - frames[i - 1].t > 0.03) out.push([]);
+    out.at(-1).push([X(f.z[1]), Y(f.z[0]), f.level]);
+    return out;
+  }, []);
   let s = "";
   if (gym.last?.length && !gym.lastFromCalibration && gym.last.length > 1) {
     // your whole last try, faint: consonants and glides included
-    s += ribbon([gym.last.map((f) => [X(f.z[1]), Y(f.z[0]), f.level])], C.you, { max: 6, opacity: 0.25 });
+    s += ribbon(runs(gym.last), C.you, { max: 6, opacity: 0.25 });
   }
   if (gym.vowel?.length) {
     // the part judged: the vowel, bold, ending in a hollow dot (a diphthong) or a hollow dot
@@ -396,7 +402,7 @@ function drawTrace() {
     c.setAttribute("stroke-width", on ? "4" : "1.5");
   }
   if (gym.stroke.length) {
-    s += ribbon([gym.stroke.map((f) => [X(f.z[1]), Y(f.z[0]), f.level])], C.you, { max: 8 });
+    s += ribbon(runs(gym.stroke), C.you, { max: 8 });
     s += `<circle cx="${X(now.z[1])}" cy="${Y(now.z[0])}" r="9" fill="${C.you}" stroke="${C.bg}" stroke-width="2"/>`;
   }
   g.innerHTML = s;

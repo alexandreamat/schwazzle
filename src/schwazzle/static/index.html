@@ -51,7 +51,9 @@
   .stepper button::before { content: counter(step) ". "; }
   .stepper button[aria-current="step"] { color: var(--fg); border-top-color: var(--accent); }
   .stepper button.done { color: var(--fg); border-top-color: var(--fg); }
-  .say { font-size: 1.9rem; font-weight: 600; line-height: 1.3; margin: 14px 0 10px; }
+  /* the text to say: centred in its own box, the first thing the eye finds */
+  .say { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 128px; box-sizing: border-box; padding: 18px 20px; margin: 14px 0 12px; border-radius: 14px; background: var(--soft); border: 2px solid var(--line); font-size: 2.2rem; font-weight: 600; line-height: 1.3; }
+  .say:empty { display: none; }
   .nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
 
   /* Errors: a calm box with what happened and what to do. */

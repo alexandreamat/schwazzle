@@ -40,6 +40,9 @@ CONTEXT = 0.1  # s of earlier sound analysed with each new chunk (pitch needs a 
 LEVEL_WINDOW = 0.03  # s, for the loudness of a frame
 MAX_BUFFER = 4.0  # s of sound kept
 SMOOTH = 5  # frames: F1 and F2 are a trimmed mean of the last few voiced frames
+# No vowel position until a run of voice has this many frames: its first ones, alone, are
+# the consonant's transition and an unsmoothed reading, and made the dot jump.
+SETTLE = 3
 # How close to a target (z-score distance) counts as on it, live. Two native voices (Kokoro's
 # af_heart and am_michael) land in each other's circles 65% of the time at 0.5, 70% at 0.65,
 # 81% at 0.75; 0.65 still keeps apart the vowels Spanish speakers merge (KIT and FLEECE are
@@ -228,7 +231,7 @@ class Tracker:
                 f1, f2 = formant.get_value_at_time(1, t), formant.get_value_at_time(2, t)
                 if np.isfinite(f1) and np.isfinite(f2):
                     self._recent = [*self._recent[-(SMOOTH - 1) :], (float(f1), float(f2))]
-                    if self.profile:
+                    if self.profile and len(self._recent) >= SETTLE:
                         raw = self.profile.z(float(f1), float(f2))
                         # the middle values only: robust to a frame where the tracker took
                         # one formant for another, without the steps a median makes
