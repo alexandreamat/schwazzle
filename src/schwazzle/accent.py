@@ -125,7 +125,7 @@ class Session:
 
     words_per_line: int
     sentences: tuple[str, ...]
-    minutes: float
+    lines: int
     confidence: float
     min_items: int
 
@@ -379,7 +379,7 @@ def _session(d: dict[str, Any], groups: tuple[Group, ...], own: list[str]) -> Se
     return Session(
         int(d["words_per_line"]),
         tuple(dict.fromkeys(sentences)),
-        float(d["minutes"]),
+        int(d["lines"]),
         float(d["confidence"]),
         int(d["min_items"]),
     )

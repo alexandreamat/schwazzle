@@ -170,8 +170,20 @@
   .hb-now { font-size: 1.7rem; line-height: 1.35; margin: 18px 0 6px; min-height: 2.7em; }
   .hb-now.words { word-spacing: .25em; }
   .hb-next { font-size: 1.1rem; color: var(--muted); margin: 0 0 16px; min-height: 1.5em; }
+  .hb-intro { display: flex; justify-content: center; margin: 48px 0; }
+  .hb-intro button { font-size: 1.3rem; padding: 20px 40px; border-radius: 16px; }
+  /* the progress, at the bottom of the screen: a bar that keeps moving, and a word of encouragement */
+  .hb-footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: var(--bg); border-top: 1px solid var(--line); }
+  .hb-footer > * { max-width: 888px; margin: 0 auto; }
+  .hb-footer p { margin: 6px auto 0; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  #habits:has(.hb-footer:not([hidden])) { padding-bottom: 90px; }
   .hb-bar, .hb-p { display: block; height: 8px; border-radius: 4px; background: var(--meter); overflow: hidden; }
-  .hb-bar i, .hb-p i { display: block; height: 100%; background: var(--accent); }
+  .hb-bar { height: 12px; border-radius: 6px; }
+  .hb-bar i, .hb-p i { display: block; height: 100%; background: var(--accent); transition: width .6s; }
+  .hb-bar i { background: repeating-linear-gradient(-45deg, var(--accent) 0 10px, color-mix(in srgb, var(--accent) 75%, white) 10px 20px);
+    background-size: 28.28px 100%; animation: hb-move 1s linear infinite; }
+  @keyframes hb-move { to { background-position: 28.28px 0; } }
   .hb-p { display: inline-block; width: 60px; height: 6px; margin-right: 8px; vertical-align: middle; }
   .hb-p i { background: var(--you); }
   .hb-group { margin: 16px 0 0; }
@@ -199,6 +211,8 @@
       <label class="muted small" for="voice">Native reference voice</label>
       <select id="voice"></select>
       <div id="mergers"></div>
+      <label class="muted small" for="hb-confidence" style="display:block;margin-top:12px">Accentometer certainty</label>
+      <select id="hb-confidence"><option value="0.8">80%</option><option value="0.9">90%</option><option value="0.95" selected>95%</option><option value="0.99">99%</option></select>
     </div>
   </details>
 </header>
@@ -211,18 +225,14 @@
     <a class="level" href="#/words"><span class="icon">🔤</span><h3>Words</h3><p>Sounds, stress, intonation</p></a>
     <a class="level" href="#/phrases"><span class="icon">🎵</span><h3>Phrases</h3><p>Rhythm and intonation</p></a>
     <a class="level" href="#/check"><span class="icon">🔍</span><h3>Full check</h3><p>Any text, every aspect</p></a>
-    <a class="level" href="#/habits"><span class="icon">🧭</span><h3>Find my habits</h3><p>Read for a few minutes</p></a>
+    <a class="level" href="#/habits"><span class="icon">🧭</span><h3>Accentometer</h3><p>Read until it knows your habits</p></a>
   </div>
 </section>
 
-<!-- Habits session (habits.js) -->
+<!-- Accentometer: the habits session (habits.js) -->
 <section id="habits" hidden>
-  <h2>Find my habits</h2>
-  <div id="hb-intro" class="row">
-    <label class="small muted">Certainty
-      <select id="hb-confidence"><option value="0.8">80%</option><option value="0.9">90%</option><option value="0.95" selected>95%</option><option value="0.99">99%</option></select></label>
-    <button id="hb-start" class="grow">● Start reading</button>
-  </div>
+  <h2>Accentometer</h2>
+  <div id="hb-intro" class="hb-intro"><button id="hb-start">● Start reading</button></div>
   <div id="hb-reader" hidden>
     <p class="hb-now" id="hb-now"></p>
     <p class="hb-next" id="hb-next" aria-label="Next line"></p>
@@ -230,11 +240,11 @@
       <button class="grow" id="hb-advance">Next line ⏎</button>
       <button class="secondary" id="hb-stop">■ Stop</button>
     </div>
-    <p class="small muted" id="hb-meter"></p>
   </div>
   <div id="hb-status" class="status small"></div>
   <div id="hb-diagnosis"></div>
   <div id="hb-progress"></div>
+  <div id="hb-footer" class="hb-footer" hidden></div>
 </section>
 
 <!-- Live vowel practice: vowels or diphthongs -->

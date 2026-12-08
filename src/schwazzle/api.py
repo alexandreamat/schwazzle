@@ -18,6 +18,7 @@ an attempt and gets the comparison back. Results are dataclasses with JSON-ready
 import hashlib
 import json
 import logging
+import math
 import random
 import re
 import secrets
@@ -199,15 +200,22 @@ class HabitsSession:
     mergers: tuple[str, ...]
     plan: tuple[habits.Line, ...]
     started: float  # time.time()
-    minutes: float  # how long it runs at most
+    length: int  # lines in a session at most
     lines: tuple[LineResult, ...]  # the lines analysed so far, in reading order
     standings: tuple[habits.Standing, ...]
     confidence: float  # how sure, to decide a habit
 
     @property
     def finished(self) -> bool:
-        """Every habit found, cleared or impossible to check here."""
-        return all(s.state in habits.DECIDED for s in self.standings)
+        """Every habit seen decided, or the last line read."""
+        return self.progress == 100
+
+    @property
+    def progress(self) -> int:
+        """How far the session is, in percent: the share of lines read, or of habits
+        decided if that is more."""
+        decided = sum(s.state in habits.DECIDED for s in self.standings) / len(self.standings)
+        return math.floor(100 * min(1, max(decided, len(self.lines) / self.length)))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -216,7 +224,7 @@ class HabitsSession:
             "mergers": list(self.mergers),
             "plan": [line.to_dict() for line in self.plan],
             "started": round(self.started, 1),
-            "minutes": self.minutes,
+            "progress": self.progress,
             "lines": [line.to_dict(observations=False) for line in self.lines],
             "habits": [s.to_dict() for s in self.standings],
             "finished": self.finished,
@@ -668,6 +676,7 @@ class Practice:
                 confidence=confidence,
                 min_items=session.min_items,
                 recognised=recognised,
+                progress=len(lines) / session.lines,
             )
             for h in self.accent.habits
         ]
@@ -678,7 +687,7 @@ class Practice:
             tuple(saved["mergers"]),
             tuple(habits.Line(**x) for x in saved["plan"]),
             float(saved["started"]),
-            session.minutes,
+            session.lines,
             tuple(lines),
             tuple(standings),
             confidence,

@@ -1,5 +1,5 @@
 // The practice screens: home, live vowels and diphthongs, word and phrase drills (the
-// habits session is in habits.js).
+// Accentometer, the habits session, is in habits.js).
 // Shares the page's globals (index.html): $, api, accent, items, result, buffers, decode,
 // playSpan, renderers. All measuring is done by the server; this only streams the microphone
 // and draws what comes back.

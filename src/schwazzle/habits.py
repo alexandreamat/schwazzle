@@ -22,6 +22,10 @@ rate's distribution narrower. The habit is
   PRECISION) but sits too near the tolerance for either: more likely above it than below;
   cleared if more likely below,
 
+and a session must end: the confidence asked for eases as lines are read, down to EASED at
+the last line (`progress` 1), where a habit still undecided is settled as occasional or
+cleared, whichever is more likely. A habit never seen stays not seen.
+
 each only once it was seen in `min_items` different words or sentences, so that one word
 said oddly over and over does not make a habit. An outlier, one odd take, moves the rate a
 little and decides nothing.
@@ -644,6 +648,8 @@ _LINE_KINDS = {
 
 # How narrow the rate's interval must be to decide a habit that sits near its tolerance.
 PRECISION = 0.3
+# The confidence asked for at the end of a session.
+EASED = 0.75
 
 
 def judge(
@@ -653,9 +659,13 @@ def judge(
     confidence: float,
     min_items: int,
     recognised: bool = True,
+    progress: float = 0.0,
 ) -> Standing:
     """Where the evidence stands on habit `h`. `seen`: (line, observation) of this habit.
-    `recognised`: whether the phone recogniser ran on any line."""
+    `recognised`: whether the phone recogniser ran on any line. `progress`: how far the
+    session is, 0 to 1 (its last line)."""
+    progress = min(1.0, progress)
+    confidence -= (confidence - min(confidence, EASED)) * progress
     chances = len(seen)
     hits = sum(o.hit for _, o in seen)
     items = len({o.item for _, o in seen})
@@ -671,7 +681,7 @@ def judge(
         state = "found"
     elif items >= min_items and p <= 1 - confidence:
         state = "cleared"
-    elif items >= min_items and high - low <= PRECISION:
+    elif (items >= min_items and high - low <= PRECISION) or progress == 1:
         state = "occasional" if p >= 0.5 else "cleared"
     else:
         state = "checking"

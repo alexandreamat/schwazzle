@@ -1,5 +1,6 @@
 """Habits: the catalog, the material, chances and hits in one line, and the statistics."""
 
+import functools
 import random
 import wave
 from dataclasses import replace
@@ -182,6 +183,16 @@ def test_judge(hits: int, misses: int, items: int, state: str) -> None:
     assert (s.chances, s.hits) == (hits + misses, hits)
     assert len(s.examples) == min(hits, items, habits.EXAMPLES)
     assert len({e.observation.item for e in s.examples}) == len(s.examples)
+
+
+def test_a_session_always_ends() -> None:
+    """Undecided at the start, a habit is settled by the last line: the confidence asked for
+    eases as lines are read, and at the end what is still open goes to the likelier side."""
+    seen = _seen(3, 4, 5)
+    judge = functools.partial(habits.judge, _habit(), seen, confidence=0.95, min_items=5)
+    assert judge(progress=0).state == "checking"
+    assert judge(progress=1).state in habits.DECIDED
+    assert habits.judge(_habit(), [], confidence=0.95, min_items=5, progress=1).state == "waiting"
 
 
 def test_recogniser_habits_need_the_recogniser() -> None:

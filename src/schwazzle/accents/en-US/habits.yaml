@@ -15,8 +15,8 @@
 session:
   words_per_line: 6
   sentences_from: [Harvard sentences, Passages]  # repertoire groups, split; and sentences.yaml
-  minutes: 10  # stop after this long, decided or not
-  confidence: 0.95  # how sure, for found or cleared
+  lines: 30  # a session ends after this many lines, decided or not
+  confidence: 0.95  # how sure, for found or cleared, at the start (it eases as lines are read)
   min_items: 5
   tolerance: 0.25  # default for every habit
 

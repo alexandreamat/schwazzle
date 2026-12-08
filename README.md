@@ -119,8 +119,8 @@ The home page has a card for each level, the full check and the habits session:
 4. **Phrases**: the same loop for one sentence at a time (an item's sentences are offered
    separately), showing duration & rhythm and intonation.
 
-**Find my habits** looks for patterns rather than single slips. You read line after line for
-up to ten minutes, alternating six common words (`words.yaml`, the most frequent English
+**Accentometer** looks for patterns rather than single slips. You read line after line, at
+most 30 (habits.yaml, `lines`), alternating six common words (`words.yaml`, the most frequent English
 words the aligner knows) and a sentence (from `sentences.yaml`, everyday sentences written for
 schwazzle, and the repertoire's Harvard sentences and passages). The lines are chosen as you
 go: from the dictionary's pronunciations, each candidate line is worth the chances it would
@@ -141,14 +141,18 @@ line where it could show) and hits. A beta-binomial model estimates how often it
 **found** when that rate is above a tolerance (how often a native would differ the same way:
 25% by default, 35–45% for vowels and rhythm, set from a check where Kokoro's male voice read 24
 lines against the female one and no habit was found) with 95% confidence (the session's
-certainty, 80–99%), **cleared** when below, each only after five different words or sentences,
+certainty, 80–99%, in Settings), **cleared** when below, each only after five different words or sentences,
 so one odd word, said again and again, is not a habit. A habit whose rate sits near the
 tolerance is decided once the rate is known well enough (its interval narrower than 0.3):
-**occasional** if more likely above, cleared if below; so with enough reading every habit
-matures. Each habit found, occasional or still checking links to its exercise: vowels and
+**occasional** if more likely above, cleared if below. So that a session always ends, the
+certainty asked for eases as lines are read, down to 75% at the last line, where a habit
+still undecided goes to occasional or cleared, whichever is likelier. While you read, a bar at
+the bottom of the screen shows how far you are (the share of lines read, or of habits decided
+if more) and only counts what was found; the habits themselves are shown when you stop, the
+cleared ones left out. Each habit found, occasional or still checking links to its exercise: vowels and
 diphthongs in the vowel gym, the rest in the Words or Phrases drill on the newest word or
 sentence where it showed. You move to the next line with Next (or Enter). The session stops
-when every habit is decided, or at the time limit; found ones come with examples to play, yours
+when every habit is decided, or at the last line; found ones come with examples to play, yours
 next to the native speaker's. Habits that need the phone recogniser show as "can't check here"
 when it isn't running.
 

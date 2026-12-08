@@ -1,4 +1,4 @@
-// "Find my habits": you read line after line (random words, then a sentence, and so on)
+// Accentometer: you read line after line (random words, then a sentence, and so on)
 // while the microphone streams; each line is sent for analysis as soon as you move on, and
 // the server keeps the evidence for every habit. Shares the page's globals (index.html,
 // live.js): $, api, esc, accent, startLive, stopLive, live, decode, playSpan, mergersSetting.
@@ -22,11 +22,10 @@ const AHEAD = 4;
 // tap that may come early.
 const VOICE_PER_WORD = 0.12;
 const STATE_TEXT = {
-  found: "Your habits",
-  occasional: "Occasional",
-  checking: "Checking",
-  waiting: "Not seen yet",
-  cleared: "Not yours",
+  found: "Speech habits",
+  occasional: "Occasional mistakes",
+  checking: "Still checking",
+  waiting: "Not seen",
   unavailable: "Needs the phone recogniser",
 };
 const ASPECT_TEXT = {
@@ -37,6 +36,8 @@ const ASPECT_TEXT = {
 function openHabits() {  // afresh each time: no old session
   showScreen("habits");
   hb.session = null;
+  $("hb-start").textContent = "● Start reading";
+  $("hb-footer").hidden = true;
   $("hb-intro").hidden = false;
   $("hb-reader").hidden = true;
   $("hb-progress").innerHTML = "";
@@ -63,6 +64,7 @@ $("hb-start").addEventListener("click", async () => {
     hb.reading = true;
     $("hb-intro").hidden = true;
     $("hb-reader").hidden = false;
+    $("hb-footer").hidden = false;
     setStatus($("hb-status"), "");
     beginLine();
     hb.timer = setInterval(tick, 1000);
@@ -174,28 +176,32 @@ function hbStop() {
   clearInterval(hb.timer);
   setTimeout(stopLive, 500);  // after the last line's recorder has stopped
   $("hb-reader").hidden = true;
+  $("hb-footer").hidden = true;
   $("hb-intro").hidden = false;
   $("hb-start").textContent = "● Start a new session";
   renderHabits();
   setTimeout(maybeDiagnose, 1500);  // once the last line is on its way
 }
 
-function minutesLeft() {
-  return hb.session.minutes * 60 - (Date.now() / 1000 - hb.session.started);
-}
-
-// The line counter, the clock and the analysis queue; stops reading when time is up or
-// every habit is decided.
+// Stops reading once the session is done (every habit decided, or its last line read), and
+// shows how far it is.
 function tick() {
   if (!hb.session) return;
-  const left = minutesLeft();
-  if (hb.reading && (left <= 0 || hb.session.finished)) {
-    hbStop();
-    return;
-  }
-  const clock = left > 0 ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")} left` : "time's up";
-  const queue = hb.pending ? ` · analysing ${hb.pending} line${hb.pending === 1 ? "" : "s"}…` : "";
-  $("hb-meter").textContent = (hb.reading ? `Line ${hb.index + 1} · ${clock}` : "") + queue;
+  if (hb.reading && hb.session.finished) return hbStop();
+  renderFooter();
+}
+
+// At the bottom of the screen while reading: how far, a word of encouragement, and only the
+// count of what was found so far (the habits themselves are shown at the end).
+function renderFooter() {
+  const s = hb.session, pct = s.progress;
+  const count = (state) => s.habits.filter((h) => h.state === state).length;
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const cheer = pct < 10 ? "Good start: keep reading" : pct < 45 ? "Keep going" : pct < 60 ? "Halfway there"
+    : pct < 85 ? "Keep going, you're doing great" : pct < 100 ? "Almost done" : "Done";
+  const queue = hb.pending ? ` · analysing ${n(hb.pending, "line", "lines")}…` : "";
+  $("hb-footer").innerHTML = `<div class="hb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${Math.max(2, pct)}%"></i></div>
+    <p class="small"><b>${cheer} · ${pct}%</b><span class="muted">${n(count("found"), "speech habit", "speech habits")} found · ${n(count("occasional"), "occasional mistake", "occasional mistakes")}${queue}</span></p>`;
 }
 
 // ---------- the accent score, and which habits move it ----------
@@ -271,16 +277,15 @@ async function playWhole(b) {
   } catch (err) { showError($("hb-status"), "Couldn't play it: " + err.message); }
 }
 
+// The habits, once you stop reading: what was found, then what is left (not those cleared).
 function renderHabits() {
   renderDiagnosis();
   const s = hb.session, box = $("hb-progress");
-  if (!s) { box.innerHTML = ""; return; }
+  if (!s || hb.reading) { box.innerHTML = ""; return; }
   const by = {};
   for (const h of s.habits) (by[h.state] ||= []).push(h);
-  const decided = s.habits.filter((h) => ["found", "occasional", "cleared", "unavailable"].includes(h.state)).length;
-  let h = `<div class="card"><div class="hb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${s.habits.length}" aria-valuenow="${decided}"><i style="width:${(100 * decided / s.habits.length).toFixed(1)}%"></i></div>
-    <p class="small muted" style="margin:6px 0 0">${decided} of ${s.habits.length} decided</p></div>`;
-  for (const state of ["found", "occasional", "checking", "waiting", "cleared", "unavailable"]) {
+  let h = "";
+  for (const state of ["found", "occasional", "checking", "waiting", "unavailable"]) {
     const list = by[state];
     if (!list) continue;
     const open = ["found", "occasional", "checking"].includes(state) ? " open" : "";
@@ -307,15 +312,15 @@ function habitRow(x, s) {
     ${examples ? `<div class="hb-ex">${examples}</div>` : ""}</li>`;
 }
 
-// The exercise for a habit: vowels and diphthongs in the vowel gym, word stress in its own
-// level; the rest in the Words or Phrases drill; on the newest word or sentence where it showed.
+// The exercise for a habit: vowels and diphthongs in the vowel gym; the rest in the Words or
+// Phrases drill, on the newest word or sentence where it showed.
 function practiseHabit(id) {
   const x = hb.session.habits.find((h) => h.id === id);
   if (!x) return;
   if (x.kind === "vowel") { location.hash = "#/vowels"; return; }
   if (x.kind === "flat") { location.hash = "#/diphthongs"; return; }
   const example = x.examples[0]?.item;
-  const kind = x.kind === "stress" ? "stress" : x.lines === "sentences" ? "phrases" : "words";
+  const kind = x.lines === "sentences" ? "phrases" : "words";
   if (example) practise(kind, example);  // live.js
   else location.hash = "#/" + kind;
 }
