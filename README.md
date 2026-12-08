@@ -117,11 +117,16 @@ The home page has a card for each level, the full check and the habits session:
    as the dictionary stresses 44 of 55 words, and the item Word stress keeps only words both
    get right.
 4. **Phrases**: the same loop for one sentence at a time (an item's sentences are offered
-   separately), showing duration & rhythm and intonation, and how native the take sounds:
+   separately). The word the native speaker stresses is in bold in the sentence to say; after
+   a take, sentence stress (the word each of you makes stand out: the pitch moves most on
+   it, stress.py `emphasis`, the same measure as the Accentometer's main emphasis habit),
+   duration & rhythm and intonation, and how native the take sounds:
    the quick accent score (one run of the classifier, a second or two; the full check's
    breakdown of what moves it takes a minute). Not on Words: on one word the classifier
    doesn't hear even the native voice as American (2-3% for "house" and "about", 35% for a
    sentence), so a word's score would be noise.
+
+Under a word to say, its sounds in IPA with the dictionary's stressed vowel in bold.
 
 Words and Phrases both offer your take corrected (timing, pitch and vowels set to the
 native speaker's) next to yours and the native's, and zoom in: a phrase links to each of its

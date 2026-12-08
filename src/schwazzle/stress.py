@@ -1,4 +1,4 @@
-"""Word stress: which syllable of a word stands out, in the reference and in yours.
+"""Stress: which syllable of a word stands out, and which word of a sentence.
 
 A stressed syllable is longer, louder and higher than its neighbours, together (no one cue
 decides it). Each vowel of a word is measured against the word's mean: duration per two
@@ -12,6 +12,10 @@ vowels get back PITCH_DECLINATION units over the word. Checked on Kokoro's two A
 voices saying 42 words against the dictionary's stress: 40 of 55 tokens right as first
 built, 44 with these. Words with a secondary stress before the main one (af-ter-NOON) are
 still often heard as stressed early: their first pitch peak is the higher.
+
+Sentence stress (the main emphasis, or nucleus): the word on which the pitch moves most, its
+range of F0 (10th to 90th percentile, in semitones). Only in a sentence of MIN_WORDS words or
+more, and only when clear: at least CLEAR_EMPHASIS times the next word's movement.
 """
 
 import math
@@ -27,6 +31,7 @@ from schwazzle.measure import Analysis, Phone
 # How much of each cue counts as one unit of prominence.
 DURATION_UNIT, LOUDNESS_UNIT, PITCH_UNIT = 2.0, 6.0, 4.0  # octaves, dB, semitones
 PITCH_DECLINATION = 0.5  # units of pitch given back from a word's first vowel to its last
+MIN_WORDS, MIN_FRAMES, CLEAR_EMPHASIS = 4, 5, 1.3
 
 
 @dataclass(frozen=True)
@@ -135,6 +140,39 @@ def word_stress(ref: Analysis, you: Analysis, accent: Accent) -> tuple[WordStres
             )
         )
     return tuple(out)
+
+
+def transcription(a: Analysis, accent: Accent) -> list[list[tuple[str, bool]]]:
+    """Each word as its sounds in IPA, each marked if it is the vowel with the dictionary's
+    main stress (in a word of two or more vowels)."""
+    mark, out = accent.primary_stress, []
+    for phones in _words(a).values():
+        several = sum(accent.is_vowel(p.phone) for p in phones) > 1
+        main = [bool(mark) and several and p.phone.endswith(mark) for p in phones]
+        out.append([(accent.phone(p.phone).ipa, m) for p, m in zip(phones, main, strict=True)])
+    return out
+
+
+def movements(a: Analysis) -> dict[int, float]:
+    """How much the pitch moves on each word (semitones; 0 with too little voice)."""
+    out = {}
+    for w, phones in _words(a).items():
+        t0, t1 = phones[0].start, phones[-1].end
+        f = np.array([f for t, f in a.pitch if t0 <= t < t1])
+        st = 12 * np.log2(f) if f.size >= MIN_FRAMES else None
+        out[w] = 0.0 if st is None else float(np.subtract(*np.percentile(st, [90, 10])))
+    return out
+
+
+def emphasis(a: Analysis) -> int | None:
+    """The word of a sentence that stands out most (its index), or None if none clearly does."""
+    m = movements(a)
+    if len(m) < MIN_WORDS:
+        return None
+    first, second = sorted(m.values(), reverse=True)[:2]
+    if first <= 0 or first < CLEAR_EMPHASIS * second:
+        return None
+    return max(m, key=lambda w: m[w])
 
 
 def _top(c: Sequence[Cues]) -> int:

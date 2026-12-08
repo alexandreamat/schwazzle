@@ -56,6 +56,8 @@
   /* the text to say: centred in its own box, the first thing the eye finds */
   .say { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 128px; box-sizing: border-box; padding: 18px 20px; margin: 14px 0 12px; border-radius: 14px; background: var(--soft); border: 2px solid var(--line); font-size: 2.2rem; font-weight: 600; line-height: 1.3; }
   .say:empty { display: none; }
+  .say:has(b) { font-weight: 400; }
+  .say b, #drill-ipa b { font-weight: 800; color: var(--ref); }
   .nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
 
   /* Errors: a calm box with what happened and what to do. */
@@ -278,6 +280,7 @@
   <textarea id="drill-own" placeholder="Type a word or phrase" hidden></textarea>
   <div class="chips" id="drill-words"></div>
   <p class="say" id="drill-say"></p>
+  <p class="ipa muted" id="drill-ipa" style="text-align:center;font-size:1.3rem;margin:-4px 0 10px"></p>
   <div class="row">
     <button class="secondary" id="drill-hear">▶ Native speaker</button>
     <button class="grow" id="drill-rec">● Record</button>

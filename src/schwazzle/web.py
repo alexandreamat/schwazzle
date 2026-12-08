@@ -35,7 +35,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.base import RequestResponseEndpoint
 
-from schwazzle import accent, align, live, recognize, score, trace
+from schwazzle import accent, align, live, recognize, score, stress, trace
 from schwazzle.align import AlignerMissing, AlignmentError
 from schwazzle.api import HabitsSession, Practice, UnknownAttempt, UnknownSession
 from schwazzle.audio import AudioError
@@ -161,7 +161,9 @@ def create_app(practice: Practice) -> FastAPI:
     @app.post("/api/reference")
     def reference(req: ReferenceRequest) -> dict[str, Any]:
         rec = _guard(lambda: practice.reference(req.text, req.voice))
-        return with_urls({"reference": rec.to_dict()}, "reference")
+        words = stress.transcription(rec.analysis, practice.accent)
+        data = rec.to_dict() | {"transcription": words}
+        return with_urls({"reference": data}, "reference")
 
     @app.post("/api/attempt")
     def attempt(

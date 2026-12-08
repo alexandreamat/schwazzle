@@ -42,3 +42,20 @@ def test_the_longest_loudest_highest_vowel_is_stressed(sample: Analysis) -> None
 def test_comparison_carries_word_stress(sample: Analysis) -> None:
     d = compare(sample, sample).to_dict()
     assert d["stress"] and {"vowels", "ref", "you", "ref_top", "you_top"} <= set(d["stress"][0])
+
+
+def test_sentence_stress_is_the_word_the_pitch_moves_most_on(sample: Analysis) -> None:
+    m = stress.movements(sample)
+    assert set(m) == {p.word_index for p in sample.phones if p.word_index >= 0}
+    top = stress.emphasis(sample)
+    if top is not None:
+        assert m[top] == max(m.values())
+    # flatten the pitch of every word but one: that word now clearly stands out
+    words = stress._words(sample)
+    w = max(words, key=lambda i: len(words[i]))
+    t0, t1 = words[w][0].start, words[w][-1].end
+    # 120 Hz everywhere, but 120 and 180 Hz in turn on that word
+    pitch = tuple(
+        (t, 180.0 if t0 <= t < t1 and k % 2 else 120.0) for k, (t, _) in enumerate(sample.pitch)
+    )
+    assert stress.emphasis(replace(sample, pitch=pitch)) == w

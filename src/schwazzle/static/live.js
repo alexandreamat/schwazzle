@@ -577,7 +577,7 @@ async function drillText(text, force = false) {
   if (text === drill.text && !force) return;
   drill.text = text;
   drill.ref = drill.result = drill.prev = null;
-  $("drill-say").textContent = text;
+  showSay();
   $("drill-panel").innerHTML = $("drill-live").innerHTML = $("drill-zoom").innerHTML = $("drill-score").innerHTML = "";
   $("drill-more").hidden = true;
   if (!text) return;
@@ -587,8 +587,25 @@ async function drillText(text, force = false) {
     if (drill.text !== text) return;
     await decode(r.reference.audio_url);
     drill.ref = r.reference;
+    showSay();
     setStatus($("drill-status"), "");
   } catch (e) { showError($("drill-status"), e.message, e.code); }
+}
+
+// The text to say, and once the native recording is in: in a phrase, the word the native
+// speaker stresses in bold; under a word, its sounds with the stressed vowel in bold.
+function showSay() {
+  const ref = drill.ref, say = $("drill-say");
+  say.textContent = drill.text;
+  $("drill-ipa").innerHTML = "";
+  if (!ref) return;
+  const words = drill.text.split(/\s+/);
+  if (drill.kind === "phrases" && ref.emphasis !== null && words.length === ref.transcription.length) {
+    say.innerHTML = `<span>${words.map((w, i) => (i === ref.emphasis ? `<b>${esc(w)}</b>` : esc(w))).join(" ")}</span>`;
+  }
+  if (drill.kind === "words") {
+    $("drill-ipa").innerHTML = "/" + ref.transcription.map((w) => w.map(([s, main]) => (main ? `<b>${esc(s)}</b>` : esc(s))).join("")).join(" ") + "/";
+  }
 }
 
 $("drill-hear").addEventListener("click", () => { if (drill.ref) playSpoken(drill.ref, $("drill-hear"), "ref"); });
@@ -668,7 +685,7 @@ function renderDrill() {
   panel.innerHTML = "";
   const parts = drill.kind === "words"
     ? [...(result.comparison.stress?.length ? [stress] : []), intonation, ...(result.comparison.pairs.some((p) => p.heard !== null) ? [phones] : []), duration]
-    : [duration, intonation];
+    : [sentenceStress, duration, intonation];
   for (const draw of parts) {
     const sec = document.createElement("div");
     sec.className = "drill-part";
@@ -732,6 +749,24 @@ function playSpoken(rec, button, who) {
   const ph = rec.analysis.phones.filter((p) => p.word_index >= 0);
   const a = ph.length ? ph[0].start - 0.1 : 0, b = ph.length ? ph.at(-1).end + 0.1 : buffers[rec.audio_url].duration;
   playSpan(rec.audio_url, a, b, button, who);
+}
+
+// Sentence stress: the word each of you makes stand out (the pitch moves most on it), in bold;
+// tap it to hear it.
+function sentenceStress(panel) {
+  header(panel, "Sentence stress");
+  let words = [];  // as aligned; as written if they match
+  for (const p of result.reference.analysis.phones) if (p.word_index >= 0) words[p.word_index] = p.word;
+  const written = result.text.split(/\s+/);
+  if (written.length === words.length) words = written;
+  const ref = result.reference.emphasis, you = result.you.emphasis;
+  const line = (who, k, col) => `<p style="margin:4px 0;font-size:1.2rem"><span class="muted small" style="display:inline-block;width:4.5em">${who === "ref" ? "Native" : "You"}</span>` +
+    words.map((w, i) => (i === k ? `<b class="hit" data-word="${i}" data-who="${who}" style="color:${col};cursor:pointer">${esc(w)}</b>` : esc(w))).join(" ") + `</p>`;
+  const say = ref === null ? "The native speaker stresses no one word clearly here."
+    : you === null ? `None of your words stands out: the native speaker stresses “${esc(words[ref])}”.`
+    : you === ref ? "✓ The same word as the native speaker."
+    : `You stress “${esc(words[you])}”; the native speaker stresses “${esc(words[ref])}”.`;
+  panel.insertAdjacentHTML("beforeend", line("ref", ref, C.ref) + line("you", you, C.you) + `<p class="small${you === ref && ref !== null ? " ontarget" : " muted"}">${say}</p>`);
 }
 
 // Zooming in: from a phrase to one of its words (Words), from a word to one of its vowels

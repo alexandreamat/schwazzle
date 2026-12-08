@@ -33,7 +33,7 @@ from typing import Any
 
 import numpy as np
 
-from schwazzle import audio, habits, live, recognize, resynth, score, spectrum, tts
+from schwazzle import audio, habits, live, recognize, resynth, score, spectrum, stress, tts
 from schwazzle.accent import Accent, Habit
 from schwazzle.align import (
     AlignerMissing,
@@ -110,7 +110,12 @@ class Recording:
     analysis: Analysis
 
     def to_dict(self) -> dict[str, Any]:
-        return {"audio": self.audio, "analysis": self.analysis.to_dict()}
+        return {
+            "audio": self.audio,
+            "analysis": self.analysis.to_dict(),
+            # sentence stress: the word index that stands out, None if none clearly does
+            "emphasis": stress.emphasis(self.analysis),
+        }
 
 
 @dataclass(frozen=True)

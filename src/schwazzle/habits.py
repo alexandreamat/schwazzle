@@ -50,6 +50,7 @@ from typing import Any, Protocol
 import numpy as np
 from scipy.stats import beta
 
+from schwazzle import stress
 from schwazzle.accent import Accent, Habit, Selector
 from schwazzle.compare import MIN_MOVEMENT, Comparison, Pair
 from schwazzle.measure import Analysis, Phone
@@ -97,10 +98,9 @@ DEFAULTS = {"longer": 1.5, "shorter": 0.75, "rhythm": 10.0, "range": 0.7, "fall"
 DEFAULTS |= {"pauses": 0.25}
 
 # Prosody: fewest vowels for a rhythm measure, fewest voiced frames for a pitch measure,
-# least pitch range of the reference for "flat pitch" to have a chance, how much bigger
-# the reference's biggest pitch movement must be than its second for a clear nucleus, and
-# the longest gap that counts as no pause in the reference.
-MIN_VOWELS, MIN_FRAMES, MIN_RANGE, CLEAR_NUCLEUS, NO_PAUSE = 6, 5, 3.0, 1.3, 0.08
+# least pitch range of the reference for "flat pitch" to have a chance, and the longest gap
+# that counts as no pause in the reference. The nucleus is measured in stress.py.
+MIN_VOWELS, MIN_FRAMES, MIN_RANGE, NO_PAUSE = 6, 5, 3.0, 0.08
 # Share of the last word's voiced frames, from its end, whose pitch is the final pitch.
 FINAL_SHARE = 0.4
 # Voicing: the reference's sound must be voiced at least this much for a chance; yours
@@ -582,24 +582,17 @@ def _fall(
     return [Observation(h.id, line.text, y[0] > -t / 2, y[0], detail, r[1], y[1])]
 
 
-def _movement(a: Analysis, phones: Sequence[Phone]) -> float | None:
-    st = _semitones(a, *_span(phones))
-    if st.size < MIN_FRAMES:
-        return None
-    return _spread(st)
-
-
 def _nucleus(
     h: Habit, t: float, line: Line, c: Comparison, ref: Analysis, you: Analysis, accent: Accent
 ) -> list[Observation]:
     ref_words, you_words = _words(ref), _words(you)
     shared = sorted(set(ref_words) & set(you_words))
-    if len(shared) < 4:
+    if len(shared) < stress.MIN_WORDS:
         return []
-    rm = {w: _movement(ref, ref_words[w]) or 0.0 for w in shared}
-    ym = {w: _movement(you, you_words[w]) or 0.0 for w in shared}
+    rm, ym = stress.movements(ref), stress.movements(you)
+    rm, ym = {w: rm[w] for w in shared}, {w: ym[w] for w in shared}
     first, second = sorted(rm.values(), reverse=True)[:2]
-    if first <= 0 or first < CLEAR_NUCLEUS * second:
+    if first <= 0 or first < stress.CLEAR_EMPHASIS * second:
         return []
     r_top, y_top = max(rm, key=lambda w: rm[w]), max(ym, key=lambda w: ym[w])
     detail = f"{you_words[y_top][0].word} (native {ref_words[r_top][0].word})"
