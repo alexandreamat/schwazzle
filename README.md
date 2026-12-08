@@ -107,17 +107,16 @@ The home page has a card for each level, the full check and the habits session:
    /oj/ choice, /ʉw/ goose, /ow/ goat, /aw/ mouth) as arrows, the native speaker's movement; your
    voice draws its path; by word, the start and end circles turn green where it started and ended.
 3. **Words**: one word from any item (or your own); while you record your F0 contour is drawn
-   live over the native speaker's; when you stop, the take is analysed at once and you get its
-   intonation, phone recognition and duration & rhythm. Record again and the graphs redraw, the
-   previous take's contour dashed, with the count of differing sounds before and after.
-4. **Word stress**: words of two or more syllables (`words.yaml`, `stress`: first, second
-   and third-syllable stress). After a take, each vowel's prominence for both speakers as a
-   circle, the biggest filled (the stressed syllable), and under it its three cues, each against
-   the word's mean: duration, intensity and F0 (stress.py; also a tab of the full check).
+   live over the native speaker's; when you stop, the take is analysed at once and you get, for
+   a word of two or more syllables, its stress; then its intonation, phone recognition and
+   duration & rhythm. Stress: each vowel's prominence for both speakers as a circle, the
+   biggest filled (the stressed syllable), and under it its three cues, each against the
+   word's mean: duration, intensity and F0 (stress.py; also a tab of the full check).
    Duration counts half (a word said alone draws out its last vowel) and later vowels get
    some pitch back (it drifts down over a word); with that, Kokoro's two voices are measured
-   as the dictionary stresses 44 of 55 words, and the list keeps only words both get right.
-5. **Phrases**: the same loop for one sentence at a time (an item's sentences are offered
+   as the dictionary stresses 44 of 55 words, and the item Word stress keeps only words both
+   get right.
+4. **Phrases**: the same loop for one sentence at a time (an item's sentences are offered
    separately), showing duration & rhythm and intonation.
 
 **Find my habits** looks for patterns rather than single slips. You read line after line for

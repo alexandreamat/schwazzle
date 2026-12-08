@@ -209,7 +209,6 @@
     <a class="level" href="#/vowels"><span class="icon">🎯</span><h3>Vowels</h3><p>Live vowel chart</p></a>
     <a class="level" href="#/diphthongs"><span class="icon">🌊</span><h3>Diphthongs</h3><p>Live vowel movement</p></a>
     <a class="level" href="#/words"><span class="icon">🔤</span><h3>Words</h3><p>Sounds, stress, intonation</p></a>
-    <a class="level" href="#/stress"><span class="icon">💥</span><h3>Word stress</h3><p>Which syllable stands out</p></a>
     <a class="level" href="#/phrases"><span class="icon">🎵</span><h3>Phrases</h3><p>Rhythm and intonation</p></a>
     <a class="level" href="#/check"><span class="icon">🔍</span><h3>Full check</h3><p>Any text, every aspect</p></a>
     <a class="level" href="#/habits"><span class="icon">🧭</span><h3>Find my habits</h3><p>Read for a few minutes</p></a>
@@ -1531,8 +1530,12 @@ function redraw() {
   redrawLive();  // live.js
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
-let resizeTimer = null;
+// Only a change of width redraws: on a phone the height changes as the toolbar hides on scroll,
+// and redrawing then would rebuild the page under your finger.
+let resizeTimer = null, drawnWidth = innerWidth;
 window.addEventListener("resize", () => {
+  if (innerWidth === drawnWidth) return;
+  drawnWidth = innerWidth;
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(redraw, 150);
 });

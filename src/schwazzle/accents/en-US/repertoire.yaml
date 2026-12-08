@@ -213,8 +213,14 @@ groups:
         focus: several consonants in a row, with no vowel slipped in between
       - id: pattern-word-stress
         title: Word stress
-        text: photograph, photography, photographic, economy, economic, politics, political
-        focus: the stressed syllable moves as the word grows, and the other vowels weaken
+        # grouped by where the main stress falls (first, second, third syllable). Only words
+        # both Kokoro voices stress as the dictionary does (stress.py): words with a secondary
+        # stress before the main one (afternoon, understand) are measured as stressed early.
+        text: >-
+          category, character, chocolate, comfortable, magazine, photograph, purpose, vegetable,
+          analysis, banana, career, computer, determine, develop, employee, event, important,
+          photographer, technology, economic, opportunity, university
+        focus: one syllable stands out (longer, louder, higher), and the other vowels weaken
       - id: pattern-reduced-vowels
         title: Reduced vowels
         text: banana, about, problem, chocolate, comfortable, vegetable, police. I bought a banana and some chocolate today.

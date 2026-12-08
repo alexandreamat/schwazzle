@@ -17,7 +17,7 @@ function showScreen(id) {
 function route() {
   const h = location.hash.replace(/^#\/?/, "");
   if (h === "vowels" || h === "diphthongs") openGym(h);
-  else if (h === "words" || h === "phrases" || h === "stress") openDrill(h);
+  else if (h === "words" || h === "phrases") openDrill(h);
   else if (h === "habits") openHabits();  // habits.js
   else if (h === "check") {  // each page starts afresh: no old recording or result
     showScreen("check");
@@ -526,8 +526,6 @@ function openDrill(kind) {
   drill.visit += 1;  // a take still being analysed from before is dropped
   busy($("drill-rec"), false, "● Record");
   setStatus($("drill-status"), "");
-  $("drill-item").hidden = kind === "stress";
-  if (kind === "stress") return openStress();
   const changed = drill.kind !== kind || !$("drill-item").dataset.ready;
   if (changed) {
     // each level keeps its own choice
@@ -551,26 +549,6 @@ function openDrill(kind) {
   } else if (!changed) drill.prefer = drill.text;  // the same word, but no old recording
   drill.text = "";
   drillItemChanged();
-}
-
-// Word stress: the accent's words of two or more syllables as chips, one practised at a time.
-function openStress() {
-  if (drill.kind !== "stress") {
-    drill.state[drill.kind] = { item: $("drill-item").value, own: $("drill-own").value, text: drill.text };
-    drill.text = "";
-  }
-  drill.kind = "stress";
-  $("drill-title").textContent = "Word stress";
-  $("drill-back-check").hidden = true;
-  $("drill-own").hidden = true;
-  const list = [...accent.stress_words];
-  const want = drill.pendingText || drill.state.stress?.text || list[0];
-  drill.pendingText = null;
-  if (!list.includes(want)) list.unshift(want);
-  $("drill-words").innerHTML = list.map((w) => `<button class="chip" data-word="${esc(w)}">${esc(w)}</button>`).join("");
-  for (const b of $("drill-words").querySelectorAll("[data-word]")) b.addEventListener("click", () => { drill.state.stress = { text: b.dataset.word }; drillText(b.dataset.word); });
-  drill.state.stress = { text: want };
-  drillText(want, true);  // no old recording
 }
 
 $("drill-back-check").addEventListener("click", () => { location.hash = "#/check"; });
@@ -691,8 +669,8 @@ function renderDrill() {
   axes = [];
   const panel = $("drill-panel");
   panel.innerHTML = "";
-  const parts = drill.kind === "stress" ? [stress, intonation]
-    : drill.kind === "words" ? [intonation, ...(result.comparison.pairs.some((p) => p.heard !== null) ? [phones] : []), duration]
+  const parts = drill.kind === "words"
+    ? [...(result.comparison.stress?.length ? [stress] : []), intonation, ...(result.comparison.pairs.some((p) => p.heard !== null) ? [phones] : []), duration]
     : [duration, intonation];
   for (const draw of parts) {
     const sec = document.createElement("div");
