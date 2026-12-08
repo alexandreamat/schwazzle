@@ -42,9 +42,9 @@ SMOOTH = 5
 # 81% at 0.75; 0.65 still keeps apart the vowels Spanish speakers merge (KIT and FLEECE are
 # about 1.1 apart, LOT and STRUT 0.64).
 ON_TARGET = 0.65
-# A frame is speech if it is within this of the loudest so far, and above an absolute floor
-# (the loudest so far is meaningless while there has only been room noise).
-MIN_LEVEL_BELOW_PEAK, MIN_LEVEL = 30.0, -55.0  # dB; dB re full scale
+# A frame can be voice if it is within this of the loudest so far. No absolute level: a quiet
+# microphone (the owner's peaks at -60 to -30 dB re full scale) is still a voice.
+MIN_LEVEL_BELOW_PEAK = 30.0  # dB
 # Voice, not noise: harmonics-to-noise ratio (dB). 95% of vowel frames in running speech are
 # above 4 dB; noise with a spurious pitch is far below 0.
 MIN_HNR = 5.0
@@ -117,7 +117,6 @@ class Frame:
     f0: float | None  # Hz; None: unvoiced or silent
     st: float | None  # semitones from the speaker's median F0
     z: tuple[float, float] | None  # F1, F2 as z-scores (smoothed); None: no vowel here
-    db: float = -120.0  # loudness, dB re full scale: tells a silent microphone from a quiet try
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -126,7 +125,6 @@ class Frame:
             "f0": None if self.f0 is None else round(self.f0, 1),
             "st": None if self.st is None else round(self.st, 2),
             "z": None if self.z is None else [round(self.z[0], 2), round(self.z[1], 2)],
-            "db": round(self.db, 1),
         }
 
 
@@ -189,7 +187,6 @@ class Tracker:
             f0 = pitch.get_value_at_time(t)
             voice = (
                 level > -MIN_LEVEL_BELOW_PEAK
-                and db > MIN_LEVEL
                 and np.isfinite(f0)
                 and harmonicity.get_value(t) >= MIN_HNR
                 and _harmonics(seg, i, float(f0), self.rate) >= MIN_HARMONICS
@@ -205,7 +202,7 @@ class Tracker:
                     self._recent = [*self._recent[-(SMOOTH - 1) :], (float(f1), float(f2))]
                     m = np.median(self._recent, axis=0)
                     z = _bounded(self.profile.z(float(m[0]), float(m[1])))
-            out.append(Frame(t, float(level), f0v, self._semitones(f0v), z, float(db)))
+            out.append(Frame(t, float(level), f0v, self._semitones(f0v), z))
         return out
 
     def _semitones(self, f0: float | None) -> float | None:

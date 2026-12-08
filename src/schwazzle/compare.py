@@ -44,16 +44,6 @@ PITCH_ST = 3.0
 
 MISSING, EXTRA = "not found in your recording", "not in the reference"
 
-# What a note is about; the page has one tab for each, plus one for the alignment.
-ASPECTS = ("sounds", "phones", "length", "vowels", "pitch", "voicing")
-# What a note found, for counting (habits.py): the reference's phone missing in yours or
-# yours extra (aligner); held longer or shorter; vowel quality (a monophthong, or a
-# diphthong's onset or offset); a diphthong that hardly moves; pitch; voicing lost or added;
-# the recogniser heard another sound, nothing, or an extra sound before or after it.
-CODES = (
-    "missing", "extra", "long", "short", "vowel", "flat", "pitch", "devoiced", "voiced",
-    "substituted", "deleted", "inserted-before", "inserted-after",
-)  # fmt: skip
 PHONE_SEVERITY, INSERTION_SEVERITY = 2.0, 1.0
 # A substitution or deletion counts only if the recogniser gave the expected sound less than
 # this probability throughout the stretch the aligner gave it (with a frame or two around).
@@ -72,8 +62,11 @@ class Pair:
     vowel_shift: tuple[float, float] | None = None  # your F1, F2 z-scores minus reference's
     notes: tuple[str, ...] = ()
     severity: float = 0.0
-    aspects: tuple[str, ...] = ()  # from ASPECTS, one per note
-    codes: tuple[str, ...] = ()  # from CODES, one per note: what it found, for counting
+    # one per note: what it is about (sounds, phones, length, vowels, pitch, voicing)
+    aspects: tuple[str, ...] = ()
+    # one per note, what it found, for counting (habits.py): missing, extra, long, short,
+    # vowel, flat, pitch, devoiced, voiced, substituted, deleted, inserted-before/-after
+    codes: tuple[str, ...] = ()
     # Phone recognition, IPA. None: not run, or the reference's sound wasn't heard right so
     # yours can't be judged (`checked` False). "": nothing heard in its place.
     heard: str | None = None

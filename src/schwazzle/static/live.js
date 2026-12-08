@@ -81,16 +81,15 @@ async function startLive({ onFrames, record = false, profile = null, hello = {},
   }
 }
 
-// Every 0.5 s while streaming: whatever keeps the analysis from working, said in `status`,
-// with a code; cleared when it is fixed.
-const SILENT_DB = -60;  // dB re full scale: below this for 2 s, the microphone gives nothing
+// Every 0.5 s while streaming: a failure that keeps the analysis from working, said in
+// `status` with a code; cleared when it is fixed. Quiet is not a failure: only no signal at
+// all (a muted or missing microphone gives digital silence).
 function watch(me, status) {
   const now = performance.now(), up = now - me.opened > 2000;
   let p = null;
   if (me.ws.readyState !== 1 && up) p = ["NO-CONNECTION", "Can't reach the analysis server. Is it still running?"];
-  else if (up && !me.sent.length) p = ["NO-MIC-SOUND", "The microphone isn't sending any sound. Check the browser's microphone permission."];
   else if (up && now - (me.lastReply || me.opened) > 2000) p = ["SERVER-TIMEOUT", "The server has stopped answering (nothing for 2 s)."];
-  else if (up && Math.max(...me.levels) < SILENT_DB) p = ["MIC-SILENT", `The microphone is silent (loudest ${Math.round(Math.max(...me.levels))} dB). Check that the right microphone is selected and not muted.`];
+  else if (up && !(Math.max(...me.levels) > -100)) p = ["NO-MIC-SIGNAL", "No signal from the microphone. Check that it is selected, connected and not muted."];
   const key = p?.[0] || null;
   if (key === me.problem) return;
   if (p) problem(status, ...p);
@@ -249,7 +248,7 @@ async function recordOnly(button, status, onDone) {
     return;
   }
   try {
-    await startLive({ onFrames: () => {}, record: true, status });
+    await startLive({ onFrames: () => {}, record: true });
     setStatus(status, "");
     button.textContent = "■ Stop"; button.classList.add("recording");
   } catch (e) { showError(status, e.message, e.code); }
@@ -276,7 +275,8 @@ async function getSetup() {
 async function openGym(kind) {
   showScreen("gym");
   gym.kind = kind;
-  gym.stroke = []; gym.last = null; gym.vowel = null;
+  gym.stroke = []; gym.last = null; gym.vowel = null; gym.take = null;
+  gymLiveButton(false);  // the microphone was stopped on leaving (showScreen)
   const diph = kind === "diphthongs";
   $("gym-title").textContent = diph ? "Diphthongs" : "Vowels";
   setStatus($("gym-error"), "");
@@ -497,22 +497,18 @@ function drawTrace() {
 
 const near = (z, p, tol) => Math.hypot(z[0] - p[0], z[1] - p[1]) <= tol;
 
-// Live: every frame drawn as it comes (by sound). A try is a stretch of sound (louder than
-// SOUND_DB), over after 0.3 s without; it always ends in something shown: by word, its vowel
-// measured by the server; and whichever the mode, why there was nothing to draw if so.
-const SOUND_DB = -50;
+// Live: every frame drawn as it comes (by sound). A try is a stretch of voice, over after
+// 0.3 s without; it always ends in something shown: the line (by sound), the vowel measured
+// by the server (by word), or why there is nothing to draw.
 function gymFrames(frames, error, code) {
   if (!frames) {
     stopLive(); gymLiveButton(false); drawTrace();
     return showError($("gym-status"), error || "The live analysis stopped.", code);
   }
   for (const f of frames) {
-    if (f.z) gym.stroke.push(f);
-    const sound = f.db > SOUND_DB;
-    if (sound) { gym.take ||= { start: f.t, sound: 0, voice: 0, placed: 0 }; gym.quiet = 0; }
-    if (!gym.take) continue;
-    gym.take.sound += sound; gym.take.voice += !!f.f0; gym.take.placed += !!f.z;
-    if (!sound && ++gym.quiet === 15) { endTake(gym.take, f.t); gym.take = null; }
+    if (f.f0) { if (!gym.take) gym.take = { start: f.t, placed: 0 }; gym.quiet = 0; }
+    if (f.z) { gym.stroke.push(f); gym.take.placed++; }
+    if (gym.take && !f.f0 && ++gym.quiet === 15) { endTake(gym.take, f.t); gym.take = null; }
   }
   gym.stroke = gym.stroke.slice(-150);  // the last 3 s
   drawSoon(drawTrace);
@@ -520,8 +516,6 @@ function gymFrames(frames, error, code) {
 
 function endTake(take, end) {
   const status = $("gym-status");
-  if (take.sound < 4) return;  // under 80 ms: a click, not a try
-  if (!take.voice) return problem(status, "NO-VOICE", "I heard a sound, but no voice in it.");
   if (!take.placed) return problem(status, "OFF-CHART", "I heard your voice, but not where a vowel of yours can be: redo the calibration (in Settings).");
   gym.last = gym.stroke.filter((f) => f.t >= take.start - 0.05);
   gym.lastFromCalibration = false;
@@ -571,7 +565,7 @@ for (const b of $("gym-mode").querySelectorAll("[data-mode]")) {
 
 // ---------- words and phrases: one text, record, the graphs ----------
 
-const drill = { kind: "words", text: "", ref: null, result: null, prev: null, tries: {}, fromCheck: false, pendingText: null, frames: [], state: {} };
+const drill = { kind: "words", text: "", ref: null, result: null, prev: null, fromCheck: false, pendingText: null, frames: [], state: {}, visit: 0 };
 
 function fillDrillItems() {
   const sel = $("drill-item");
@@ -606,8 +600,10 @@ function practise(kind, text) {
 }
 
 function openDrill(kind) {
-  showScreen("drill");
-  drill.tries = {};
+  showScreen("drill");  // stops the microphone
+  drill.visit += 1;  // a take still being analysed from before is dropped
+  busy($("drill-rec"), false, "● Record");
+  setStatus($("drill-status"), "");
   $("drill-item").hidden = kind === "stress";
   if (kind === "stress") return openStress();
   const changed = drill.kind !== kind || !$("drill-item").dataset.ready;
@@ -680,8 +676,8 @@ async function drillText(text, force = false) {
   drill.text = text;
   drill.ref = drill.result = drill.prev = null;
   $("drill-say").textContent = text;
-  $("drill-panel").innerHTML = $("drill-live").innerHTML = $("drill-score").innerHTML = "";
-  $("drill-progress").hidden = $("drill-more").hidden = true;
+  $("drill-panel").innerHTML = $("drill-live").innerHTML = "";
+  $("drill-more").hidden = true;
   if (!text) return;
   setStatus($("drill-status"), "Preparing the native recording…");
   try {
@@ -712,7 +708,7 @@ $("drill-rec").addEventListener("click", async () => {
   if (!drill.text) return showError($("drill-status"), "Choose or type something to practise first.");
   drill.frames = [];
   try {
-    await startLive({ record: true, profile: JSON.parse(localStorage.getItem(profileKey()) || "null"), status: $("drill-status"), onFrames: (fs, error, code) => { if (fs) { drill.frames.push(...fs); drawSoon(drawLivePitch); } else showError($("drill-status"), error, code); } });
+    await startLive({ record: true, profile: JSON.parse(localStorage.getItem(profileKey()) || "null"), onFrames: (fs, error, code) => { if (fs) { drill.frames.push(...fs); drawSoon(drawLivePitch); } else showError($("drill-status"), error, code); } });
     setStatus($("drill-status"), "");
     btn.textContent = "■ Stop"; btn.classList.add("recording");
     drawLivePitch();
@@ -722,6 +718,7 @@ $("drill-rec").addEventListener("click", async () => {
 // While recording: your F0 contour as you speak, over the native speaker's (faint), both in
 // semitones from the speaker's usual pitch, starting together at the first voiced sound.
 function drawLivePitch() {
+  if (!live) return;  // a redraw queued before the take ended
   palette();
   const box = $("drill-live"), W = width(box), H = 150, L = 9, top = 8, plotH = H - 30;
   const ra = drill.ref?.analysis, mine = drill.frames.filter((f) => f.st !== null);
@@ -747,24 +744,19 @@ async function drillSubmit(take) {
   form.append("text", drill.text);
   form.append("voice", $("voice").value);
   form.append("mergers", mergersSetting().join(","));
+  const visit = drill.visit, text = drill.text;
+  $("drill-live").innerHTML = "";
   try {
     const r = await api("/api/attempt", { method: "POST", body: form });
     await Promise.all([decode(r.reference.audio_url), decode(r.you.audio_url)]);
-    if (r.text !== drill.text.split(/\s+/).join(" ")) return;
+    if (visit !== drill.visit || text !== drill.text) return;  // left, or chose another text
     drill.prev = drill.result;
     drill.result = r;
-    const key = r.voice + "\n" + r.text, n = r.comparison.pairs.filter((p) => p.notes.length).length;
-    const before = (drill.tries[key] ||= []).at(-1);
-    drill.tries[key].push(n);
-    $("drill-progress").hidden = false;
-    $("drill-progress").innerHTML = `Take ${drill.tries[key].length}: <b>${n}</b> sound${n === 1 ? "" : "s"} differ` +
-      (before === undefined || n === before ? "" : n < before ? ` ▼ from ${before}` : ` ▲ from ${before}`);
-    $("drill-live").innerHTML = "";
     setStatus($("drill-status"), "");
     renderDrill();
-    // the score takes a few more seconds and shows its own progress: the button needn't wait
-    scoreCard($("drill-score"), r, drill.prev);  // score.js
-  } catch (e) { showError($("drill-status"), e.message, e.code); }
+  } catch (e) {
+    if (visit === drill.visit && text === drill.text) showError($("drill-status"), e.message, e.code);
+  }
 }
 
 // The graphs that matter at this level, drawn by the same code as the full check's tabs.
