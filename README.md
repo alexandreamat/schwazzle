@@ -100,12 +100,12 @@ uv run schwazzle          # http://localhost:8000
 The home page has a card for each level, the full check and the habits session:
 
 1. **Vowels**, live: pick one (e.g. /ɪ/ as in "kit"); the vowel chart (F1 down, F2 left) shows a
-   blue circle where the native speaker's vowel sits, and while you speak a line follows your
-   vowel. When a try ends, the circle turns green if its vowel landed in it; judged by word,
-   the sounds the recogniser heard are shown, and the vowel it heard is written at your dot.
+   blue circle where the native speaker's vowel sits. By sound, a line follows your voice as
+   you speak, nothing more. By word, say the example word and pause: its vowel is found and
+   measured, drawn as a dot, and the circle turns green if it landed in it.
 2. **Diphthongs**, live: the seven of American English (/ij/ fleece, /ej/ face, /aj/ price,
    /oj/ choice, /ʉw/ goose, /ow/ goat, /aw/ mouth) as arrows, the native speaker's movement; your
-   voice draws its path, and the start and end circles turn green where it started and ended.
+   voice draws its path; by word, the start and end circles turn green where it started and ended.
 3. **Words**: one word from any item (or your own); while you record your F0 contour is drawn
    live over the native speaker's; when you stop, the take is analysed at once and you get its
    intonation, phone recognition and duration & rhythm. Record again and the graphs redraw, the
@@ -217,13 +217,21 @@ four): "Say just: …". Technical details go to the server log.
 **Live analysis** (live.py). The page streams the microphone to the server over a WebSocket
 (16-bit samples, about 16 kHz); the server measures each new 50 ms with the same Praat
 algorithms as the full analysis and sends back a frame every 20 ms: loudness, F0, and F1/F2 as
-z-scores against your calibration (a trimmed mean over the last five frames, so one frame where
+z-scores against your calibration (the median of the last five frames, so one frame where
 the tracker confuses two formants doesn't jump the dot). Both you and the reference voice are
 normalised over the same calibration words, so a female and a male voice saying the same vowel
-land in the same place. On target means within 0.65 standard deviations. A try ends after
-0.3 s without voice; a try of several words is refused, not judged or drawn: by sound, more than
-four runs of voice or more than one over 0.7 s (a held vowel is one run); by word, more than
-three sounds beyond the word's.
+land in the same place. On target means within 0.65 standard deviations.
+
+Two ways to practise a vowel. By sound is real time (streaming): the frames are drawn as they
+come, and nothing is detected or judged. By word is batch (record, then analyse), without a
+record button: after 0.3 s without voice the page sends what it heard, the aligner finds the
+example word's sounds in it, and the vowel is measured over its span exactly as the native
+speaker's target was (its middle third; a diphthong's onset and offset), about 0.1 s of work.
+
+**Logs** (trace.py), for finding out why something was slow or wrong: `data/logs/events.jsonl`
+has each request's time, and the page's errors, freezes and slow requests; `data/logs/live/`
+keeps the last 30 live sessions: the audio the server received, and per 50 ms when it came, how
+long it took, and the page's round-trip and drawing times.
 
 **Phone recognition** (mispronunciation detection). Forced alignment is told the text, so it
 only ever finds the expected phones: say "sink" for "think" and it still reports /θ/. A phone

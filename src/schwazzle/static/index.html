@@ -173,8 +173,6 @@
   .hb-state { margin: 0 0 6px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
   .hb-state.found { color: var(--bad); }
   .hb-state.occasional { color: var(--you); }
-  .heard { display: inline-block; min-width: 1.6em; padding: 2px 6px; margin-right: 4px; border-radius: 6px; background: var(--chip); text-align: center; font-size: 1.1rem; }
-  .heard.judged { background: var(--you); color: var(--on-accent); font-weight: 700; }
   .hb-list { list-style: none; margin: 0; padding: 0; }
   .hb-list li { border-top: 1px solid var(--line); padding: 8px 2px; }
   .hb-row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
@@ -378,6 +376,28 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
+
+// ---------- what the page sees, to the server's log (trace.py): errors, slow requests,
+// moments the page froze, and where the user went ----------
+function report(kind, data = {}) {
+  const body = JSON.stringify({ kind, page: location.hash || "#", data });
+  try { navigator.sendBeacon?.("/api/log", new Blob([body], { type: "application/json" })) || fetch("/api/log", { method: "POST", body, headers: { "Content-Type": "application/json" }, keepalive: true }); } catch { /* never in the way */ }
+}
+addEventListener("error", (e) => report("error", { message: String(e.message), at: `${e.filename}:${e.lineno}:${e.colno}`, stack: String(e.error?.stack || "").slice(0, 800) }));
+addEventListener("unhandledrejection", (e) => report("error", { message: String(e.reason?.message || e.reason), stack: String(e.reason?.stack || "").slice(0, 800) }));
+addEventListener("hashchange", () => report("route"));
+addEventListener("load", () => {
+  const n = performance.getEntriesByType("navigation")[0];
+  report("load", { ms: Math.round(n?.loadEventStart || performance.now()), agent: navigator.userAgent });
+});
+{
+  let tick = performance.now();  // a timer every 100 ms: if it comes late, the page was frozen
+  setInterval(() => {
+    const now = performance.now(), late = now - tick - 100;
+    tick = now;
+    if (late > 250 && document.visibilityState === "visible") report("freeze", { ms: Math.round(late) });
+  }, 100);
+}
 let accent = null, items = {}, recorder = null, chunks = [];
 let result = null, refFor = null, step = 1;
 const tries = {};  // voice + text -> differing-sound counts of this visit's tries, oldest first
@@ -464,9 +484,12 @@ function showError(el, message) { el.className = "alert"; el.innerHTML = `<div><
 
 async function api(path, options) {
   let res;
+  const start = performance.now();
   try { res = await fetch(path, options); }
-  catch { throw new Error("Couldn't reach the schwazzle server. Is it still running?"); }
+  catch { report("unreachable", { path }); throw new Error("Couldn't reach the schwazzle server. Is it still running?"); }
   const body = await res.json().catch(() => ({}));
+  const ms = Math.round(performance.now() - start);
+  if (ms > 1000 || !res.ok) report("request", { path, ms, status: res.status });
   if (!res.ok) {
     throw new Error(typeof body.detail === "string" ? body.detail : "Something went wrong on our side. Please try again.");
   }

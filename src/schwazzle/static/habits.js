@@ -34,13 +34,13 @@ const ASPECT_TEXT = {
   rhythm: "rhythm", intonation: "intonation", phrasing: "phrasing",
 };
 
-function openHabits() {
+function openHabits() {  // afresh each time: no old session
   showScreen("habits");
-  if (!hb.session) {
-    $("hb-intro").hidden = false;
-    $("hb-reader").hidden = true;
-    $("hb-progress").innerHTML = "";
-  } else renderHabits();
+  hb.session = null;
+  $("hb-intro").hidden = false;
+  $("hb-reader").hidden = true;
+  $("hb-progress").innerHTML = "";
+  setStatus($("hb-status"), "");
 }
 
 function hbLeave() {

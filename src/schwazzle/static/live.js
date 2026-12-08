@@ -7,7 +7,7 @@
 const SCREENS = ["home", "gym", "drill", "check", "habits"];
 const profileKey = () => "schwazzle.profile." + accent.code;
 // your calibration's vowels and recording, to show on the chart before any live try
-const calibKey = () => "schwazzle.calibration.v2." + accent.code;  // v2: measured as live tries are
+const calibKey = () => "schwazzle.calibration.v2." + accent.code;  // v2: measured as the targets are
 const myCalibration = () => JSON.parse(localStorage.getItem(calibKey()) || "null");
 
 function showScreen(id) {
@@ -23,10 +23,12 @@ function route() {
   if (h === "vowels" || h === "diphthongs") openGym(h);
   else if (h === "words" || h === "phrases" || h === "stress") openDrill(h);
   else if (h === "habits") openHabits();  // habits.js
-  else if (h === "check") {
+  else if (h === "check") {  // each page starts afresh: no old recording or result
     showScreen("check");
-    result = checkResult;
-    go(step === 3 && !checkResult ? 1 : step);
+    result = checkResult = null;
+    for (const k of Object.keys(tries)) delete tries[k];
+    for (const k of Object.keys(lastOf)) delete lastOf[k];
+    go(1);
   } else {
     showScreen("home");
   }
@@ -78,20 +80,75 @@ async function startLive({ onFrames, record = false, profile = null, hello = {} 
   }
 }
 
+function perfFlush(me) {
+  const p = me.perf;
+  if (!p.lag.length && !p.draw.length) return;
+  const stat = (a) => {
+    if (!a.length) return null;
+    const s = [...a].sort((x, y) => x - y);
+    return { n: s.length, p50: Math.round(s[s.length >> 1]), p95: Math.round(s[Math.floor(s.length * 0.95)]), max: Math.round(s.at(-1)) };
+  };
+  if (me.ws.readyState === 1) me.ws.send(JSON.stringify({ perf: { lag: stat(p.lag), handle: stat(p.handle), draw: stat(p.draw), sent: me.sent.length } }));
+  p.lag = []; p.handle = []; p.draw = [];
+}
+
+// Draws on the next screen refresh, once however often it is asked for before then; timed for
+// the live timings (perfFlush).
+const drawSoon = (() => {
+  const due = new Set();
+  return (draw) => {
+    if (due.has(draw)) return;
+    due.add(draw);
+    requestAnimationFrame(() => {
+      due.delete(draw);
+      const start = performance.now();
+      draw();
+      live?.perf?.draw.push(performance.now() - start);
+    });
+  };
+})();
+
+// What the microphone sent between t0 and t1 (s since it started, the frames' clock), as a
+// WAV file.
+function heard(me, t0, t1) {
+  const all = new Int16Array(me.kept.reduce((n, b) => n + b.length, 0));
+  me.kept.reduce((at, b) => (all.set(b, at), at + b.length), 0);
+  const x = all.subarray(Math.max(0, Math.round(t0 * me.rate) - me.keptFrom), Math.max(0, Math.round(t1 * me.rate) - me.keptFrom));
+  const v = new DataView(new ArrayBuffer(44 + 2 * x.length)), rate = Math.round(me.rate);
+  [..."RIFF"].forEach((c, i) => v.setUint8(i, c.charCodeAt(0)));
+  v.setUint32(4, 36 + 2 * x.length, true);
+  [..."WAVEfmt "].forEach((c, i) => v.setUint8(8 + i, c.charCodeAt(0)));
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, 2 * rate, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  [..."data"].forEach((c, i) => v.setUint8(36 + i, c.charCodeAt(0)));
+  v.setUint32(40, 2 * x.length, true);
+  x.forEach((s, i) => v.setInt16(44 + 2 * i, s, true));
+  return new Blob([v], { type: "audio/wav" });
+}
+
 let tapModule = null;  // the audio worklet is registered once per page
 
 async function streamMic(stream, { onFrames, record, profile, hello }) {
   const factor = Math.max(1, Math.floor(audioCtx.sampleRate / 16000)), rate = audioCtx.sampleRate / factor;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/api/live`);
-  const me = { stream, ws, node: null, recorder: null, chunks: [], queue: [], pending: new Float32Array(0) };
+  const me = { stream, ws, node: null, recorder: null, chunks: [], queue: [], pending: new Float32Array(0), sent: [], rate, kept: [], keptFrom: 0 };
   live = me;
+  // timings, sent to the server every 2 s (kept with the session's record, trace.py): the
+  // round trip (from the sound being captured to its frames arriving), handling and drawing
+  me.perf = { lag: [], handle: [], draw: [], timer: setInterval(() => perfFlush(me), 2000) };
   ws.onopen = () => {
-    ws.send(JSON.stringify({ ...hello, rate, profile }));
+    ws.send(JSON.stringify({ ...hello, rate, profile, agent: navigator.userAgent }));
     for (const b of me.queue) ws.send(b);
     me.queue = [];
   };
-  ws.onmessage = (e) => { if (live === me) { const d = JSON.parse(e.data); onFrames(d.frames, null, d.vowels || []); } };
+  ws.onmessage = (e) => {
+    if (live !== me) return;
+    const start = performance.now(), d = JSON.parse(e.data);
+    if (d.n) me.perf.lag.push(start - me.sent[d.n - 1]);
+    onFrames(d.frames, null, d.vowels || []);
+    me.perf.handle.push(performance.now() - start);
+  };
   ws.onclose = (e) => { if (live === me) onFrames(null, e.code === 1003 ? e.reason : "The connection to the server closed."); };
 
   const send = (x) => {
@@ -102,6 +159,9 @@ async function streamMic(stream, { onFrames, record, profile, hello }) {
       for (let k = 0; k < factor; k++) v += x[i * factor + k];
       out[i] = Math.max(-32768, Math.min(32767, Math.round(v / factor * 32767)));
     }
+    me.sent.push(performance.now());
+    me.kept.push(out);  // the last few seconds, for by-word tries (heard)
+    while (me.kept.length > 100) me.keptFrom += me.kept.shift().length;
     if (ws.readyState === 1) ws.send(out.buffer); else if (ws.readyState === 0) me.queue.push(out.buffer);
   };
   const take = (block) => {  // collect about 50 ms before sending
@@ -138,6 +198,8 @@ function stopLive() {
   const me = live;
   live = null;
   if (!me) return Promise.resolve(null);
+  clearInterval(me.perf.timer);
+  perfFlush(me);
   try { me.src?.disconnect(); me.node?.disconnect(); } catch { /* already */ }
   try { me.ws.close(); } catch { /* already */ }
   const done = new Promise((resolve) => {
@@ -178,7 +240,7 @@ function busy(button, on, label) {
 // ---------- live vowels and diphthongs ----------
 
 let setups = {};  // voice -> live setup from the server
-const gym = { kind: "vowels", setup: null, target: 0, stroke: [], last: null, scale: null };
+const gym = { kind: "vowels", setup: null, target: 0, stroke: [], last: null, vowel: null, scale: null, gap: 0, try: 0 };
 
 async function getSetup() {
   const voice = $("voice").value;
@@ -225,14 +287,12 @@ function openGymTargets() {
   const t = targetsOfKind()[gym.target], m = t && mine(t);
   gym.stroke = [];
   gym.last = m ? m.points.map((z) => ({ z })) : null;
-  gym.vowel = m ? m.points : null;  // the part of the last try that was judged
-  gym.ended = null;
+  gym.vowel = m ? m.points : null;  // by word: where the try's vowel was
+  gym.try += 1;  // a by-word result still to come is for the old target: dropped
   showGymMode();
-  if (live?.ws?.readyState === 1) live.ws.send(JSON.stringify({ expect: gymExpect() }));
   gym.lastFromCalibration = !!m;
   $("gym-mine").hidden = !m;
   $("gym-say").textContent = t ? t.example : "";
-  gym.heard = null;
   setStatus($("gym-status"), "");
   if (!m && t && !myCalibration()) {
     $("gym-status").innerHTML = `<button class="link" type="button" style="padding:0">Redo the calibration</button>`;
@@ -298,7 +358,7 @@ $("gym-live").addEventListener("click", async () => {
   setStatus($("gym-status"), "");
   $("gym-live").disabled = true;
   try {
-    await startLive({ profile: JSON.parse(localStorage.getItem(profileKey())), onFrames: gymFrames, hello: { voice: $("voice").value, expect: gymExpect() } });
+    await startLive({ profile: JSON.parse(localStorage.getItem(profileKey())), onFrames: gymFrames });
     gymLiveButton(true);
   } catch (e) { showError($("gym-status"), e.message); }
   $("gym-live").disabled = false;
@@ -383,7 +443,7 @@ function drawTrace() {
     const t0 = targetsOfKind()[gym.target], v = gym.vowel, dip = t0?.points.length > 1;
     const at = dip || !t0 ? v.at(-1) : judge(t0, v).middle;
     // what it was: the calibration word, or in Words mode the vowel the recogniser heard
-    const word = gym.lastFromCalibration ? `“${mine(t0)?.example}”` : gym.heard?.vowel ? `[${gym.heard.vowel}]` : null;
+    const word = gym.lastFromCalibration ? `“${mine(t0)?.example}”` : null;
     if (v.length > 1) s += `<polyline points="${v.map((z) => `${X(z[1]).toFixed(1)},${Y(z[0]).toFixed(1)}`).join(" ")}" fill="none" stroke="${C.you}" stroke-width="4" opacity=".75" stroke-linejoin="round" stroke-linecap="round"/>`;
     s += `<circle cx="${X(at[1])}" cy="${Y(at[0])}" r="7" fill="${C.bg}" stroke="${C.you}" stroke-width="3"/>`;
     if (word) s += `<text x="${X(at[1])}" y="${Y(at[0]) - 13}" text-anchor="middle" class="ipa-t" paint-order="stroke" stroke="${C.bg}" stroke-width="5" stroke-linejoin="round" style="fill:${C.you};font-size:16px;font-weight:600">${esc(word)}</text>`;
@@ -412,46 +472,52 @@ function drawTrace() {
 
 const near = (z, p, tol) => Math.hypot(z[0] - p[0], z[1] - p[1]) <= tol;
 
-function gymFrames(frames, error, vowels = []) {
+// Live: every frame drawn as it comes (by sound). A try ends after 0.3 s without voice; by
+// word, its sound then goes to the server, which finds the word's vowel and measures it.
+function gymFrames(frames, error) {
   if (!frames) {
     stopLive(); gymLiveButton(false); drawTrace();
     return showError($("gym-status"), error || "The live analysis stopped.");
   }
   for (const f of frames) {
     if (f.z) { gym.stroke.push(f); gym.gap = 0; continue; }
-    gym.gap = (gym.gap || 0) + 1;
-    if (gym.stroke.length && gym.gap >= 15) {  // 0.3 s without a vowel: that try is over (live.py, PAUSE)
-      if (gym.stroke.length >= 3) gym.ended = gym.stroke;
+    gym.gap += 1;
+    if (gym.stroke.length && gym.gap === 15) {
+      gym.last = gym.stroke;
+      gym.lastFromCalibration = false;
+      gym.vowel = null;
+      if (gymMode() === "word") measureTry(gym.stroke[0].t - 0.3, f.t);
       gym.stroke = [];
     }
   }
-  // the server's verdict on where the vowel was (live.py, `nucleus`): that part is judged
-  for (const v of vowels) {
-    if (v.rejected) {  // several words: not judged, not drawn
-      gym.ended = null;
-      gym.heard = null;
-      const el = $("gym-status");
-      el.className = "";
-      el.textContent = gymMode() === "word" ? `Say just “${targetsOfKind()[gym.target]?.example}”` : "One sound at a time";
-      continue;
-    }
-    gym.last = gym.ended || gym.last;
-    gym.vowel = v.points;
-    gym.lastFromCalibration = false;
-    summarise(targetsOfKind()[gym.target], v);
-  }
   gym.stroke = gym.stroke.slice(-150);  // the last 3 s
-  requestAnimationFrame(drawTrace);
+  drawSoon(drawTrace);
+}
+
+async function measureTry(t0, t1) {
+  const n = ++gym.try, t = targetsOfKind()[gym.target];
+  const form = new FormData();
+  form.append("audio", heard(live, t0, t1), "try.wav");
+  form.append("ipa", t.ipa);
+  form.append("profile", localStorage.getItem(profileKey()));
+  form.append("voice", $("voice").value);
+  try {
+    const r = await api("/api/live/word", { method: "POST", body: form });
+    if (n !== gym.try) return;
+    gym.vowel = r.points.length ? r.points : null;
+    setStatus($("gym-status"), r.points.length ? "" : `Say “${t.example}” again, a little louder.`);
+  } catch (e) {
+    if (n === gym.try) showError($("gym-status"), e.message);
+  }
+  drawSoon(drawTrace);
 }
 
 // How a try's vowel is found: by sound (its steady middle, any sound) or by word (the
 // recogniser places the target vowel in the word you say).
 const gymModeKey = "schwazzle.gym-judge";
-const gymMode = () => (gym.setup?.words && localStorage.getItem(gymModeKey) === "word" ? "word" : "sound");
-const gymExpect = () => (gymMode() === "word" ? targetsOfKind()[gym.target]?.ipa || null : null);
+const gymMode = () => (localStorage.getItem(gymModeKey) === "word" ? "word" : "sound");
 
 function showGymMode() {
-  $("gym-mode").hidden = !gym.setup?.words;
   for (const b of $("gym-mode").querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", b.dataset.mode === gymMode());
 }
 
@@ -459,23 +525,7 @@ for (const b of $("gym-mode").querySelectorAll("[data-mode]")) {
   b.addEventListener("click", () => {
     localStorage.setItem(gymModeKey, b.dataset.mode);
     showGymMode();
-    if (live?.ws?.readyState === 1) live.ws.send(JSON.stringify({ expect: gymExpect() }));
   });
-}
-
-// When a try ends, in Words mode: the sounds the recogniser heard, the vowel judged among
-// them marked (whether it landed in the circle shows on the chart).
-function summarise(t, v = {}) {
-  if (!t || !gym.vowel) return;
-  const el = $("gym-status");
-  el.className = "";
-  gym.heard = v.by === "word" ? v : null;
-  if (!gym.heard) return setStatus(el, "");
-  let marked = false;
-  el.innerHTML = (v.heard || []).map((h) => {
-    const mark = !marked && h === v.vowel && (marked = true);
-    return `<span class="heard ipa${mark ? " judged" : ""}">${esc(h)}</span>`;
-  }).join("");
 }
 
 // ---------- words and phrases: one text, record, the graphs ----------
@@ -516,6 +566,7 @@ function practise(kind, text) {
 
 function openDrill(kind) {
   showScreen("drill");
+  drill.tries = {};
   $("drill-item").hidden = kind === "stress";
   if (kind === "stress") return openStress();
   const changed = drill.kind !== kind || !$("drill-item").dataset.ready;
@@ -538,9 +589,9 @@ function openDrill(kind) {
     $("drill-item").value = "own";
     $("drill-own").value = drill.pendingText;
     drill.pendingText = null;
-    drillItemChanged();
-  } else if (changed || !drill.text) drillItemChanged();
-  else renderDrill();
+  } else if (!changed) drill.prefer = drill.text;  // the same word, but no old recording
+  drill.text = "";
+  drillItemChanged();
 }
 
 // Word stress: the accent's words of two or more syllables as chips, one practised at a time.
@@ -560,7 +611,7 @@ function openStress() {
   $("drill-words").innerHTML = list.map((w) => `<button class="chip" data-word="${esc(w)}">${esc(w)}</button>`).join("");
   for (const b of $("drill-words").querySelectorAll("[data-word]")) b.addEventListener("click", () => { drill.state.stress = { text: b.dataset.word }; drillText(b.dataset.word); });
   drill.state.stress = { text: want };
-  if (drill.text === want) { drillText(want); renderDrill(); } else drillText(want);
+  drillText(want, true);  // no old recording
 }
 
 $("drill-back-check").addEventListener("click", () => { location.hash = "#/check"; });
@@ -620,7 +671,7 @@ $("drill-rec").addEventListener("click", async () => {
   if (!drill.text) return showError($("drill-status"), "Choose or type something to practise first.");
   drill.frames = [];
   try {
-    await startLive({ record: true, profile: JSON.parse(localStorage.getItem(profileKey()) || "null"), onFrames: (fs, error) => { if (fs) { drill.frames.push(...fs); requestAnimationFrame(drawLivePitch); } else showError($("drill-status"), error); } });
+    await startLive({ record: true, profile: JSON.parse(localStorage.getItem(profileKey()) || "null"), onFrames: (fs, error) => { if (fs) { drill.frames.push(...fs); drawSoon(drawLivePitch); } else showError($("drill-status"), error); } });
     setStatus($("drill-status"), "");
     btn.textContent = "■ Stop"; btn.classList.add("recording");
     drawLivePitch();

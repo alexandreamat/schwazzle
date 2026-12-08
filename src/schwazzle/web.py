@@ -10,6 +10,7 @@ import logging
 import os
 import tempfile
 import threading
+import time
 from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
@@ -17,13 +18,24 @@ from typing import Annotated, Any
 
 import numpy as np
 import parselmouth
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import (
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.middleware.base import RequestResponseEndpoint
 
-from schwazzle import accent, align, live, recognize, score
+from schwazzle import accent, align, live, recognize, score, trace
 from schwazzle.align import AlignerMissing, AlignmentError
 from schwazzle.api import HabitsSession, Practice, UnknownAttempt, UnknownSession
 from schwazzle.audio import AudioError
@@ -65,6 +77,12 @@ class CorrectedRequest(BaseModel):
     fixes: list[str] = []
 
 
+class PageReport(BaseModel):
+    kind: str  # error, slow, perf...
+    page: str = ""
+    data: dict[str, Any] = {}
+
+
 class SpectrumRequest(BaseModel):
     who: str
     start: float
@@ -73,6 +91,28 @@ class SpectrumRequest(BaseModel):
 
 def create_app(practice: Practice) -> FastAPI:
     app = FastAPI(title="schwazzle")
+    journal = trace.Journal(practice.data_dir / "logs")
+
+    @app.middleware("http")
+    async def timing(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        start = time.perf_counter()
+        response = await call_next(request)
+        if request.url.path.startswith("/api"):
+            journal.write(
+                "http",
+                method=request.method,
+                path=request.url.path,
+                status=response.status_code,
+                ms=round((time.perf_counter() - start) * 1000),
+            )
+        return response
+
+    @app.post("/api/log")
+    def page_log(report: PageReport) -> dict[str, Any]:
+        """What the page saw: errors, slow requests, live timings."""
+        journal.write("page:" + report.kind[:20], page=report.page[:80], **report.data)
+        return {}
+
     static = resources.files("schwazzle") / "static"
 
     def media_url(relative: str) -> str:
@@ -215,31 +255,40 @@ def create_app(practice: Practice) -> FastAPI:
         data["audio_url"] = media_url(data.pop("audio"))
         return data
 
+    @app.post("/api/live/word")
+    def live_word(
+        audio: Annotated[UploadFile, File()],
+        ipa: Annotated[str, Form()],
+        profile: Annotated[str, Form()],
+        voice: Annotated[str | None, Form()] = None,
+    ) -> dict[str, Any]:
+        """One try at a vowel's example word (by word): the vowel's place on the chart."""
+        try:
+            you = live.Profile.from_dict(json.loads(profile))
+        except (ValueError, KeyError, TypeError) as e:
+            raise HTTPException(400, "calibrate first") from e
+        with tempfile.TemporaryDirectory() as tmp:
+            upload = Path(tmp, f"try{(Path(audio.filename or '').suffix.lower() or '.wav')[:6]}")
+            upload.write_bytes(_read_upload(audio))
+            points = _guard(lambda: practice.word_vowel(upload, ipa, you, voice))
+        return {"points": [[round(a, 2), round(b, 2)] for a, b in points]}
+
     @app.websocket("/api/live")
     async def live_stream(ws: WebSocket) -> None:
-        """First message: JSON {"rate": Hz, "profile": {...} or null, and for Words mode
-        "voice" and "expect": the target vowel's symbol}. Then binary messages of 16-bit
-        little-endian mono samples; each is answered with {"frames": [...], "vowels": [...]}:
-        the frames it completes, and the vowels of the stretches of voice that ended in it.
-        A text message {"expect": symbol or null} switches the vowel expected (null: judge
-        by sound)."""
+        """First message: JSON {"rate": Hz, "profile": {...} or null}. Then binary messages of
+        16-bit little-endian mono samples; each is answered with {"n": how many have come
+        (to time the round trip), "frames": [...]: the frames it completes}. A text message
+        {"perf": {...}} is the page's timings, kept with the session's record (trace.py)."""
         await ws.accept()
         try:
             hello = await ws.receive_json()
             profile = live.Profile.from_dict(hello["profile"]) if hello.get("profile") else None
-            tracker = live.Tracker(float(hello["rate"]), profile, practice.listen)
-            voice = hello.get("voice")
-
-            def expect(ipa: Any) -> None:
-                if not ipa:
-                    return tracker.expect(None)
-                setup = practice.live_setup(voice)
-                tracker.expect(setup.expected.get(str(ipa)) if setup.words else None)
-
-            await run_in_threadpool(expect, hello.get("expect"))
+            tracker = live.Tracker(float(hello["rate"]), profile)
+            record = journal.live(hello)
         except (ValueError, KeyError, TypeError) as e:
             await ws.close(code=1003, reason=str(e)[:120])
             return
+        n = 0
         try:
             while True:
                 message = await ws.receive()
@@ -247,18 +296,22 @@ def create_app(practice: Practice) -> FastAPI:
                     break
                 if message.get("text"):
                     try:
-                        await run_in_threadpool(expect, json.loads(message["text"]).get("expect"))
-                    except (ValueError, AttributeError):
+                        record.message(json.loads(message["text"]))
+                    except (ValueError, TypeError):
                         pass
                     continue
                 data = message.get("bytes") or b""
+                n += 1
                 x = np.frombuffer(data, dtype="<i2").astype(np.float64) / 32768.0
+                start = time.perf_counter()
                 frames = await run_in_threadpool(tracker.feed, x)
-                if frames:
-                    vowels = [v.to_dict() for v in tracker.vowels()]
-                    await ws.send_json({"frames": [f.to_dict() for f in frames], "vowels": vowels})
+                ms = (time.perf_counter() - start) * 1000
+                record.chunk(data, ms, len(frames), sum(f.z is not None for f in frames))
+                await ws.send_json({"n": n, "frames": [f.to_dict() for f in frames]})
         except WebSocketDisconnect:
             pass
+        finally:
+            await run_in_threadpool(record.save)
 
     @app.get("/media/{relative:path}")
     def media(relative: str) -> FileResponse:

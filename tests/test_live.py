@@ -1,4 +1,5 @@
-"""Live analysis: the tracker on streamed sound, voice profiles and vowel targets."""
+"""Live practice: the tracker on streamed sound, one-word tries, voice profiles and vowel
+targets."""
 
 import numpy as np
 import parselmouth
@@ -6,7 +7,7 @@ import pytest
 from conftest import SAMPLE_TEXTGRID, SAMPLE_WAV
 from fastapi.testclient import TestClient
 
-from schwazzle import live, score
+from schwazzle import api, live, score
 from schwazzle.accent import load
 from schwazzle.align import read_textgrid
 from schwazzle.api import Practice
@@ -61,103 +62,41 @@ def test_noise_is_not_a_voice() -> None:
     assert frames and not any(f.f0 is not None for f in frames)
 
 
-def frame(t: float, level: float, z: tuple[float, float] | None) -> live.Frame:
-    return live.Frame(t, level, 120.0 if z else None, 0.0 if z else None, z)
-
-
-def test_nucleus_leaves_out_a_quieter_consonant() -> None:
-    # an r (quieter, elsewhere on the chart), then a steady vowel at (1, 1), then silence
-    r = [frame(0.02 * i, -12.0, (-1.0, -1.0)) for i in range(5)]
-    v = [frame(0.1 + 0.02 * i, -1.0, (1.0, 1.0)) for i in range(10)]
-    got = live.nucleus([*r, *v, frame(0.3, -40.0, None)])
-    assert got is not None and got.start >= 0.1
-    assert all(p == (1.0, 1.0) for p in got.points)
-
-
-def test_the_tracker_reports_vowels() -> None:
-    sound = parselmouth.Sound(str(SAMPLE_WAV))
-    x, rate = sound.values[0], sound.sampling_frequency
-
-    def tries(y: np.ndarray) -> list[live.Vowel]:
-        tracker, out = live.Tracker(rate, sample_profile()), []
-        y = np.concatenate([y, np.zeros(int(0.5 * rate))])
-        for i in range(0, y.size, int(0.05 * rate)):
-            tracker.feed(y[i : i + int(0.05 * rate)])
-            out += tracker.vowels()
-        return out
-
-    # a word on its own: its vowel
-    for w in read_textgrid(SAMPLE_TEXTGRID).words:
-        if w.label in ("always", "degree"):
-            got = tries(x[int((w.start - 0.05) * rate) : int((w.end + 0.05) * rate)])
-            assert len(got) == 1 and not got[0].rejected and len(got[0].points) >= 2
-    # the whole sentence: several words at a time, refused
-    got = tries(x)
-    assert any(v.rejected and not v.points for v in got)
-
-
-def test_by_word_judges_the_vowel_the_recogniser_places() -> None:
-    # "dress": d, r (its own place on the chart), the vowel at (1, 1), s
-    frames = [
-        frame(0.1 + 0.02 * i, -12.0, (-1.0, -1.0))
-        if i < 4
-        else frame(0.1 + 0.02 * i, -1.0, (1.0, 1.0))
-        for i in range(12)
-    ]
-    heard = [("d", 0.05, 0.1), ("ɹ", 0.1, 0.18), ("ɛ", 0.18, 0.32), ("s", 0.32, 0.4)]
-    expected = live.Expected(frozenset({"ɛ"}), 0, frozenset({"ɛ", "ɪ", "i"}))
-    v = live.by_word(frames, heard, expected)
-    assert v.by == "word" and v.vowel == "ɛ" and v.expected
-    assert v.points and all(p == (1.0, 1.0) for p in v.points)
-    # another vowel in its place: judged all the same, and said not to be the one expected
-    wrong = live.by_word(frames, [("d", 0.05, 0.1), ("ɪ", 0.18, 0.32)], expected)
-    assert wrong.vowel == "ɪ" and not wrong.expected and wrong.points
-    # no vowel heard
-    assert not live.by_word(frames, [("s", 0.1, 0.3)], expected).points
-    # far more sounds than the word has: several words, refused
-    four = live.Expected(expected.vowel, 0, expected.vowels, sounds=4)
-    assert not live.by_word(frames, heard, four).rejected
-    many = live.by_word(frames, heard * 2, four)
-    assert many.rejected and not many.points
-
-
-def test_tracker_in_words_mode() -> None:
-    sound = parselmouth.Sound(str(SAMPLE_WAV))
-    x, rate = sound.values[0], sound.sampling_frequency
-    heard_in: list[float] = []
-
-    def listen(y: np.ndarray, r: float) -> list[tuple[str, float, float]]:
-        heard_in.append(y.size / r)
-        return [("ɪ", 0.0, y.size / r)]  # a stand-in recogniser: one long vowel
-
-    tracker = live.Tracker(rate, sample_profile(), listen)
-    tracker.expect(live.Expected(frozenset({"ɪ"}), 0, frozenset({"ɪ"})))
-    vowels = []
-    for i in range(0, x.size, int(0.05 * rate)):
-        tracker.feed(x[i : i + int(0.05 * rate)])
-        vowels += tracker.vowels()
-    assert vowels and heard_in and all(0.1 < d <= 2.0 for d in heard_in)
-    assert all(v.by == "word" and v.heard == ("ɪ",) and v.expected and v.points for v in vowels)
-
-
-def test_live_websocket_takes_an_expected_vowel(practice: Practice) -> None:
-    sound = parselmouth.Sound(str(SAMPLE_WAV))
-    pcm = (np.clip(sound.values[0], -1, 1) * 32767).astype("<i2")
-    rate = int(sound.sampling_frequency)
-    client = TestClient(create_app(practice))
-    with client.websocket_connect("/api/live") as ws:
-        ws.send_json({"rate": rate, "profile": None, "expect": "ɪ"})
-        ws.send_text('{"expect": null}')
-        ws.send_bytes(pcm[: rate // 2].tobytes())
-        assert ws.receive_json()["frames"]
-    assert practice.live_setup().words  # the stand-in recogniser is there
-
-
 def test_profile_round_trip_and_check() -> None:
     p = live.Profile((500.0, 1500.0), (150.0, 400.0), 120.0, 5000.0)
     assert live.Profile.from_dict(p.to_dict()) == p
     with pytest.raises(ValueError):
         live.Profile.from_dict(p.to_dict() | {"median_f0": 5})
+
+
+def test_a_word_try_measures_its_vowel(practice: Practice, monkeypatch: pytest.MonkeyPatch) -> None:
+    """By word: the aligner finds the word, its vowel is measured as a target is."""
+    profile = sample_profile()
+    it = live.Target("ɪ", "it", False, ((0.0, 0.0),), 0.0, 0.0)
+    setup = api.LiveSetup("", profile, (it,), "", live.ON_TARGET)
+    monkeypatch.setattr(practice, "live_setup", lambda voice=None: setup)
+    alignment = read_textgrid(SAMPLE_TEXTGRID)
+    analysis = analyze(SAMPLE_WAV, alignment)
+    # the first /ɪ/ of the alignment (the stand-in aligner gives the whole sample's)
+    want = next(p for p in analysis.phones if load().phone(p.phone).ipa == "ɪ" and p.formants)
+    upload = practice.data_dir / "try.wav"
+    parselmouth.Sound(str(SAMPLE_WAV)).extract_part(0, want.end + 0.3).save(str(upload), "WAV")
+    points = practice.word_vowel(upload, "ɪ", profile)
+    assert len(points) == 1
+    assert np.allclose(points, live.points(want, load(), profile), atol=0.3)
+    with pytest.raises(ValueError):
+        practice.word_vowel(upload, "nonsense", profile)
+
+
+def test_live_word_endpoint(practice: Practice) -> None:
+    client = TestClient(create_app(practice))
+    with SAMPLE_WAV.open("rb") as f:
+        r = client.post(
+            "/api/live/word",
+            files={"audio": ("try.wav", f, "audio/wav")},
+            data={"ipa": "ɪ", "profile": "{}"},
+        )
+    assert r.status_code == 400  # no profile: calibrate first
 
 
 def test_diphthongs() -> None:
@@ -175,7 +114,11 @@ def test_live_websocket(practice: Practice) -> None:
     with client.websocket_connect("/api/live") as ws:
         ws.send_json({"rate": rate, "profile": None})
         ws.send_bytes(pcm[: rate // 2].tobytes())
-        frames = ws.receive_json()["frames"]
+        reply = ws.receive_json()
+    frames = reply["frames"]
+    assert reply["n"] == 1
+    # the session is kept, to see later what was heard and how fast
+    assert list((practice.data_dir / "logs" / "live").glob("*.wav"))
     assert frames and {"t", "level", "f0", "st", "z"} <= frames[0].keys()
 
 

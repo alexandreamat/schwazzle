@@ -158,8 +158,6 @@ class LiveSetup:
     targets: tuple[live.Target, ...]
     audio: str  # the reference saying the targets' example words
     tolerance: float  # z-score radius around a target that counts as on it
-    expected: dict[str, live.Expected]  # Words mode: each target's vowel in its word
-    words: bool  # whether Words mode is available (there is a phone recogniser)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -168,7 +166,6 @@ class LiveSetup:
             "targets": [t.to_dict() for t in self.targets],
             "audio": self.audio,
             "tolerance": self.tolerance,
-            "words": self.words,
         }
 
 
@@ -501,30 +498,35 @@ class Practice:
             self._live[voice] = LiveSetup(
                 self.accent.calibration,
                 profile,
-                live.targets(examples.analysis, self.accent, profile, self.file(examples.audio)),
+                live.targets(examples.analysis, self.accent, profile),
                 examples.audio,
                 live.ON_TARGET,
-                live.expectations(examples.analysis, self.accent),
-                self._recognize is not None,
             )
         return self._live[voice]
 
-    def listen(self, x: Any, rate: float) -> list[tuple[str, float, float]]:
-        """Words mode: the sounds the phone recogniser hears in samples `x` (symbol, start,
-        end in s). Empty if there is no recogniser or it failed."""
-        if self._recognize is None:
-            return []
-        import parselmouth
-
+    def word_vowel(
+        self, upload: Path, ipa: str, profile: live.Profile, voice: str | None = None
+    ) -> tuple[tuple[float, float], ...]:
+        """One recorded try at a vowel's example word: the aligner finds the word's sounds,
+        and the vowel `ipa` is measured over its span, as the targets are; in your own
+        z-scores (`profile`). Empty if it couldn't be measured."""
+        target = next((t for t in self.live_setup(voice).targets if t.ipa == ipa), None)
+        if target is None:
+            raise ValueError(f"no target vowel {ipa!r}")
         with tempfile.TemporaryDirectory() as tmp:
             wav = Path(tmp, "try.wav")
-            parselmouth.Sound(x, sampling_frequency=rate).save(str(wav), "WAV")
+            audio.to_wav(upload, wav)
+            _check_speech(wav, target.example)
             try:
-                heard = self._recognize(wav, self.accent).heard
-            except Exception:
-                log.exception("phone recognition failed on a live try")
-                return []
-        return [(h.ipa, h.start, h.end) for h in heard]
+                alignment = self._align(wav, target.example, Path(tmp, "try.TextGrid"), self.accent)
+            except AlignerMissing:
+                raise
+            except AlignmentError as e:
+                raise AttemptError(f"I couldn't find “{target.example}” in that. Try again.") from e
+            analysis = analyze(
+                wav, alignment, accent=self.accent, formant_ceiling=profile.formant_ceiling
+            )
+        return live.word_vowel(analysis, self.accent, profile, ipa)
 
     def calibrate(self, upload: Path, voice: str | None = None) -> Calibration:
         """Your vowel space and voice, from a recording of the calibration words."""
@@ -533,8 +535,7 @@ class Practice:
         attempt = self.attempt(self.accent.calibration, upload, voice)
         analysis = attempt.you.analysis
         profile = live.Profile.of(analysis)
-        wav = self.file(attempt.you.audio)
-        mine = live.vowels(analysis, self.accent, profile, wav)
+        mine = live.vowels(analysis, self.accent, profile)
         return Calibration(profile, mine, attempt.you.audio)
 
     def accent_score(self, attempt_id: str) -> score.AccentScore:
