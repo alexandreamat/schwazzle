@@ -16,28 +16,24 @@
 #   vowel     true for vowels and diphthongs.
 #   offglide  for a diphthong: the glide it ends in (j or w). Its onset and offset are
 #             compared, not one point in the middle.
-#   color     a monophthong's color, so every vowel is told apart at a glance: on the vowel
-#             chart (painted with them) and on the pitch line. Ten hues evenly spaced around
-#             the color wheel (OKLCH, L 0.68, C 0.15), in order around the vowel chart from
-#             close front; schwa gray.
 
 stress_marks: "012"
 primary_stress: "1"  # the mark of the main stress of a word
 
 phones:
   # monophthongs
-  IH: {ipa: ɪ, example: kit, vowel: true, color: "#00aadc"}
-  EH: {ipa: ɛ, example: dress, vowel: true, color: "#00b4a9"}
-  AE: {ipa: æ, example: cat, vowel: true, color: "#3eb268"}
-  AA: {ipa: ɑ, example: father, vowel: true, color: "#c88b00"}
-  AO: {ipa: ɔ, example: thought, vowel: true, color: "#e27543"}
-  UH: {ipa: ʊ, example: foot, vowel: true, color: "#e36c87"}
-  AH: {ipa: ɐ, heard: ʌ, example: cup, vowel: true, color: "#94a316"}
-  ER: {ipa: ɝ, example: nurse, vowel: true, color: "#cd72c1"}
+  IH: {ipa: ɪ, example: kit, vowel: true}
+  EH: {ipa: ɛ, example: dress, vowel: true}
+  AE: {ipa: æ, example: cat, vowel: true}
+  AA: {ipa: ɑ, example: father, vowel: true}
+  AO: {ipa: ɔ, example: thought, vowel: true}
+  UH: {ipa: ʊ, example: foot, vowel: true}
+  AH: {ipa: ɐ, heard: ʌ, example: cup, vowel: true}
+  ER: {ipa: ɝ, example: nurse, vowel: true}
   # unstressed variants with their own symbol
-  AH0: {ipa: ə, example: about, vowel: true, color: "#989898"}
-  ER0: {ipa: ɚ, example: letter, vowel: true, color: "#a182e9"}
-  IY0: {ipa: i, example: happy, vowel: true, color: "#5f97f4"}
+  AH0: {ipa: ə, example: about, vowel: true}
+  ER0: {ipa: ɚ, example: letter, vowel: true}
+  IY0: {ipa: i, example: happy, vowel: true}
   # diphthongs
   IY: {ipa: ij, heard: i, example: fleece, vowel: true, offglide: j}
   EY: {ipa: ej, heard: eɪ, example: face, vowel: true, offglide: j}
