@@ -77,7 +77,7 @@ class LiveRecord:
         self.messages: list[dict[str, Any]] = []  # from the page: its timings
 
     def chunk(self, data: bytes, ms: float, frames: int, drawn: int) -> None:
-        """A chunk of `data` (16-bit samples) took `ms` to analyse and gave `frames` frames,
+        """A chunk of `data` (16-bit samples) took `ms` to analyze and gave `frames` frames,
         `drawn` of them with a vowel position."""
         self.chunks.append(
             {

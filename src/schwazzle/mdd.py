@@ -1,12 +1,12 @@
 """Mispronunciation detection: the expected phones (from the aligner) set against the phones
-a recogniser heard (recognize.py), by edit distance.
+a recognizer heard (recognize.py), by edit distance.
 
 The two sequences are lined up with the fewest edits: keeping a phone (free when it matches
 or is equivalent), a substitution, a deletion (expected, not heard) or an insertion (heard,
 not expected). A vowel for a consonant costs more than a deletion plus an insertion, so the
 lining-up never pairs sounds of different kinds.
 
-A recogniser makes mistakes of its own, so a phone is only judged where the same recogniser,
+A recognizer makes mistakes of its own, so a phone is only judged where the same recognizer,
 on the native reference, heard what it should (see compare.py).
 """
 
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from schwazzle.recognize import Heard
 
-# The vowel letters of the IPA chart (plus the r-coloured schwas): a symbol starting with
+# The vowel letters of the IPA chart (plus the r-colored schwas): a symbol starting with
 # one is a vowel or a diphthong, in any language.
 IPA_VOWELS = frozenset("iyɨʉɯuɪʏʊeøɘɵɤoəɛœɜɞʌɔæɐaɶɑɒɚɝ")
 
@@ -37,7 +37,7 @@ def match(
     same: Callable[[str, str], bool],
 ) -> list[Verdict]:
     """One verdict per expected phone (IPA symbols, in order). An insertion between two
-    expected phones goes to the one the recogniser wrote it in a word with: "eSpain" is
+    expected phones goes to the one the recognizer wrote it in a word with: "eSpain" is
     [e] before /s/, "bigə street" is [ə] after /ɡ/."""
     n, m = len(expected), len(heard)
     if not n:

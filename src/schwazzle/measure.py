@@ -12,10 +12,10 @@ Terms:
   Pitch is only reported for a phone voiced at least half the time, so a voiceless /s/
   does not inherit the pitch of the vowel next to it.
 - formant trajectory: F1 and F2 at the vowel's onset and offset (medians over 20-40% and
-  60-80% of it, away from the transitions into the neighbouring consonants). Vowels are not
+  60-80% of it, away from the transitions into the neighboring consonants). Vowels are not
   static: a diphthong (price, face) moves a lot, and even "pure" vowels drift (vowel-inherent
   spectral change), so onset and offset say more than one midpoint.
-- Lobanov normalisation: each formant as a z-score over the speaker's own vowels, so that a
+- Lobanov normalization: each formant as a z-score over the speaker's own vowels, so that a
   longer or shorter vocal tract does not read as accent. Over one phrase the mean depends on
   which vowels it has; that is fine for comparing two speakers saying the same phrase.
 """
@@ -78,7 +78,7 @@ class Analysis:
     pitch: tuple[tuple[float, float], ...] = ()  # (time s, Hz) of every voiced frame
     loudness: tuple[float, ...] = ()  # dB at each of those frames, below the loudest (0)
     # F1, F2 (Hz) at each of those frames inside a vowel (None elsewhere): the vowel's quality
-    # as it moves, to colour the pitch line by
+    # as it moves, to color the pitch line by
     vowel: tuple[tuple[float, float] | None, ...] = ()
 
     def rows(self) -> list[dict[str, Any]]:
@@ -251,7 +251,7 @@ def lobanov(phones: list[Phone]) -> list[Phone]:
 
 def _vowel_formants(formant: Any, start: float, end: float) -> tuple[float, ...] | None:
     """Median of F1..F3 over the middle third of the vowel, away from the transitions into
-    and out of neighbouring consonants."""
+    and out of neighboring consonants."""
     third = (end - start) / 3
     times = np.linspace(start + third, end - third, 5)
     values = []

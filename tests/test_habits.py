@@ -195,9 +195,9 @@ def test_a_session_always_ends() -> None:
     assert habits.judge(_habit(), [], confidence=0.95, min_items=5, progress=1).state == "waiting"
 
 
-def test_recogniser_habits_need_the_recogniser() -> None:
+def test_recognizer_habits_need_the_recognizer() -> None:
     h = _habit(kind="substituted")
-    s = habits.judge(h, [], confidence=0.95, min_items=5, recognised=False)
+    s = habits.judge(h, [], confidence=0.95, min_items=5, recognized=False)
     assert s.state == "unavailable"
 
 
@@ -230,7 +230,7 @@ def test_session(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
         practice.habits_line(s.id, 10_000, SAMPLE_WAV)
 
 
-def test_session_without_recogniser(practice: Practice) -> None:
+def test_session_without_recognizer(practice: Practice) -> None:
     practice._recognize = None
     s = practice.habits_start()
     th = next(h for h in s.standings if h.habit.id == "th")
@@ -301,7 +301,7 @@ def test_diagnosis(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
     fixed = parselmouth.Sound(str(practice.file(by["pauses"].fixed)))
     plain = parselmouth.Sound(str(practice.file(by["pauses"].plain)))
     assert fixed.duration < plain.duration - 0.2
-    # kept until another line is analysed
+    # kept until another line is analyzed
     scored = fakes.scored
     assert practice.habits_diagnosis(s.id).to_dict() == d.to_dict() and fakes.scored == scored
     client = TestClient(create_app(practice))

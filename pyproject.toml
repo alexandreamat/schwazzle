@@ -45,9 +45,9 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
-# Slow tests run the real aligner and phone recogniser (about a minute): uv run pytest -m slow
+# Slow tests run the real aligner and phone recognizer (about a minute): uv run pytest -m slow
 addopts = "-m 'not slow'"
-markers = ["slow: runs Montreal Forced Aligner or the phone recogniser"]
+markers = ["slow: runs Montreal Forced Aligner or the phone recognizer"]
 
 [tool.mypy]
 strict = true

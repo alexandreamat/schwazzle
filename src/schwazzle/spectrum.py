@@ -4,11 +4,11 @@
   narrow peaks, the harmonics of the voice (multiples of F0).
 - spectral envelope: the smooth curve over those harmonics, the shape the vocal tract gives
   them. Its peaks are the formants (F1, F2, F3). It is computed by linear prediction (LPC):
-  the frame is modelled as the output of an all-pole filter, whose frequency response is the
+  the frame is modeled as the output of an all-pole filter, whose frequency response is the
   envelope. Praat's Burg formant tracker (measure.py) is built on the same model.
 
 Both are computed on the same 30 ms Hann-windowed frame at the middle of the stretch,
-resampled to twice the formant ceiling and pre-emphasised (+6 dB per octave above 50 Hz, as
+resampled to twice the formant ceiling and pre-emphasized (+6 dB per octave above 50 Hz, as
 Praat does before formant analysis), so higher formants are not drowned by the low ones.
 """
 
@@ -27,7 +27,7 @@ N_POLES_PER_KHZ = 2  # LPC order: two poles per kHz of bandwidth, plus two
 
 @dataclass(frozen=True)
 class Slice:
-    time: float  # s, centre of the frame
+    time: float  # s, center of the frame
     freqs: tuple[float, ...]  # Hz
     spectrum_db: tuple[float, ...]  # FFT, dB relative to the frame's loudest bin
     envelope_db: tuple[float, ...]  # LPC envelope, same scale
@@ -55,7 +55,7 @@ def spectral_slice(wav: Path, start: float, end: float, *, ceiling: float) -> Sl
     a = max(0, int(round((mid - FRAME / 2) * rate)))
     x = sound.values[0][a : a + int(round(FRAME * rate))].astype(float)
     if x.size < 32 or not np.any(x):
-        raise ValueError("too little sound there to analyse")
+        raise ValueError("too little sound there to analyze")
     alpha = np.exp(-2 * np.pi * PRE_EMPHASIS_FROM / rate)
     x = np.append(x[0], x[1:] - alpha * x[:-1]) * np.hanning(x.size)
 

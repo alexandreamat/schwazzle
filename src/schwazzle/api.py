@@ -5,7 +5,7 @@ an attempt and gets the comparison back. Results are dataclasses with JSON-ready
 `to_dict()`. Files live under one data folder:
 
     refs/<key>/ref.wav, ref.TextGrid,         reference voice, cached per accent+voice+text
-               ref.heard.npz                  what the phone recogniser heard in it
+               ref.heard.npz                  what the phone recognizer heard in it
     attempts/<key>/<id>/upload.*, you.wav, you.TextGrid, you.heard.npz, result.json,
                         corrected-<fixes>.wav   your voice with durations/F0 corrected
     habits/<id>/session.json                    a habits session: its lines to read
@@ -58,7 +58,7 @@ MIN_SPEECH_PER_WORD = 0.12
 # Most speech for the text before the take is refused as more than the text: per word, plus
 # a margin (a slow learner takes about twice a native's 0.3 s).
 MAX_SPEECH_PER_WORD, MAX_SPEECH_MARGIN = 1.0, 1.5
-# Or the recogniser hears this many times the sounds it hears in the reference, plus a margin.
+# Or the recognizer hears this many times the sounds it hears in the reference, plus a margin.
 MAX_SOUNDS_RATIO, MAX_SOUNDS_MARGIN = 1.5, 4
 _ATTEMPT_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
 
@@ -129,7 +129,7 @@ class Attempt:
     # the accent's habits in this take, as the Accentometer counts them: every chance
     observations: tuple[habits.Observation, ...] = ()
     # the reference voice's vowel space, to place both speakers' vowels as on the vowel chart
-    # (the pitch line coloured by vowel quality, `vowel_z`)
+    # (the pitch line colored by vowel quality, `vowel_z`)
     profile: live.Profile | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -182,7 +182,7 @@ class LineResult:
     attempt: str = ""  # attempt id
     you_audio: str = ""
     ref_audio: str = ""
-    recognised: bool = False  # the phone recogniser ran on it
+    recognized: bool = False  # the phone recognizer ran on it
     observations: tuple[habits.Observation, ...] = ()
     error: str = ""
 
@@ -192,7 +192,7 @@ class LineResult:
             "attempt": self.attempt,
             "you_audio": self.you_audio,
             "ref_audio": self.ref_audio,
-            "recognised": self.recognised,
+            "recognized": self.recognized,
             "error": self.error,
         }
         if observations:
@@ -206,7 +206,7 @@ class LineResult:
             str(d["attempt"]),
             str(d["you_audio"]),
             str(d["ref_audio"]),
-            bool(d["recognised"]),
+            bool(d["recognized"]),
             tuple(habits.Observation.from_dict(o) for o in d.get("observations", [])),
             str(d["error"]),
         )
@@ -223,7 +223,7 @@ class HabitsSession:
     plan: tuple[habits.Line, ...]
     started: float  # time.time()
     length: int  # lines in a session at most
-    lines: tuple[LineResult, ...]  # the lines analysed so far, in reading order
+    lines: tuple[LineResult, ...]  # the lines analyzed so far, in reading order
     standings: tuple[habits.Standing, ...]
     confidence: float  # how sure, to decide a habit
 
@@ -349,7 +349,7 @@ def _effect(d: dict[str, Any], accent: Accent) -> HabitEffect | None:
 
 # The diagnosis scores at most this many of a session's lines (the latest), and measures each
 # habit on at most EFFECT_LINES of the lines where it showed most; it needs MIN_DIAGNOSIS
-# lines analysed.
+# lines analyzed.
 DIAGNOSIS_LINES, EFFECT_LINES, MIN_DIAGNOSIS = 20, 3, 3
 TOP_ACCENTS = 4
 
@@ -392,7 +392,7 @@ class Practice:
         self._locks_lock = threading.Lock()
 
     def reference(self, text: str, voice: str | None = None) -> Recording:
-        """The native reference for `text`: synthesised, aligned and measured once, then
+        """The native reference for `text`: synthesized, aligned and measured once, then
         read from the cache."""
         text, voice = self._check(text, voice)
         key = self._key(text, voice)
@@ -644,7 +644,7 @@ class Practice:
         return self.habits_status(session_id)
 
     def habits_line(self, session_id: str, index: int, upload: Path) -> HabitsSession:
-        """Analyse your reading of line `index` of a habits session (any audio format) and
+        """Analyze your reading of line `index` of a habits session (any audio format) and
         add what it shows to the evidence. A recording the analysis can't use is kept as an
         error on that line, not raised: the session goes on with the next."""
         folder = self._session_folder(session_id)
@@ -694,14 +694,14 @@ class Practice:
         session = self.accent.session
         assert session is not None
         confidence = float(saved.get("confidence") or session.confidence)
-        recognised = any(r.recognised for r in lines) or (self._recognize is not None and not lines)
+        recognized = any(r.recognized for r in lines) or (self._recognize is not None and not lines)
         standings = [
             habits.judge(
                 h,
                 seen.get(h.id, []),
                 confidence=confidence,
                 min_items=session.min_items,
-                recognised=recognised,
+                recognized=recognized,
                 progress=len(lines) / session.lines,
             )
             for h in self.accent.habits
@@ -723,7 +723,7 @@ class Practice:
         """The accent score of a habits session (the classifier on its latest lines, and on
         the native voice saying them), and how much each habit seen so far costs on it: the
         habits are corrected one at a time and the lines scored again (see HabitEffect).
-        Takes a minute or two; kept until more lines are analysed."""
+        Takes a minute or two; kept until more lines are analyzed."""
         if self._accents is None or self.accent.scorer is None:
             raise ValueError("there is no accent classifier for this accent")
         status = self.habits_status(session_id)
@@ -875,8 +875,8 @@ class Practice:
         return path
 
     def _heard(self, wav: Path, cache: Path) -> Recognition | None:
-        """Phones the recogniser hears in `wav`, cached in `cache`. None if there is no
-        recogniser or it failed: the rest of the analysis goes on without it."""
+        """Phones the recognizer hears in `wav`, cached in `cache`. None if there is no
+        recognizer or it failed: the rest of the analysis goes on without it."""
         if self._recognize is None:
             return None
         if cache.exists():

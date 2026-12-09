@@ -10,7 +10,7 @@
 #             marks; each symbol stands for the actual quality (STRUT is central: ɐ; GOOSE
 #             is fronted in most of the US: ʉw). Every label has its own symbol; accents
 #             where two sounds merge are settings (mergers in accent.yaml).
-#   heard     the symbol the phone recogniser writes for it, if different (accent.yaml,
+#   heard     the symbol the phone recognizer writes for it, if different (accent.yaml,
 #             recognizer). It writes the traditional symbols.
 #   example   a word with the sound.
 #   vowel     true for vowels and diphthongs.

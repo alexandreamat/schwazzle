@@ -13,11 +13,11 @@ Praat has the measurements but no score; accent apps have the score but no expla
 ## Pipeline
 
 ```
-you.wav + text ──► align ──► measure ──► normalise ──┐
-you.wav ─────────► recognise phones ─────────────────┤
+you.wav + text ──► align ──► measure ──► normalize ──┐
+you.wav ─────────► recognize phones ─────────────────┤
                                                      ├──► compare ──► report + plots
-ref.wav ─────────► recognise phones ─────────────────┤
-ref.wav + text ──► align ──► measure ──► normalise ──┘
+ref.wav ─────────► recognize phones ─────────────────┤
+ref.wav + text ──► align ──► measure ──► normalize ──┘
 you.wav ──► score ──► "93% Spanish"
 you.wav ──► resynth (one feature corrected) ──► score again ──► that feature's share of the accent
 ```
@@ -26,13 +26,13 @@ you.wav ──► resynth (one feature corrected) ──► score again ──�
 
 1. **Measure**: a WAV plus its transcript. Montreal Forced Aligner gives each
    phone's start and end; Parselmouth (Praat's algorithms) gives F1–F3, pitch, intensity and duration
-   per phone. Lobanov normalisation removes vocal-tract-length differences between speakers.
+   per phone. Lobanov normalization removes vocal-tract-length differences between speakers.
 2. **Compare**: run the same pipeline on a reference (local TTS such as Piper, or
    a native recording). Per-phone deviation table ("/i/ F2 +200 Hz, 30 ms long, pitch peak late") and
    plots: vowel chart with arrows you → target, pitch contour overlay, duration bars.
 3. **Score** (done): a pretrained accent classifier gives the headline number, the probability
    of the target accent.
-4. **Resynthesise** (done): pitch and duration with PSOLA; vowels by turning the LPC filter's
+4. **Resynthesize** (done): pitch and duration with PSOLA; vowels by turning the LPC filter's
    roots nearest F1 and F2 to the target formants and refiltering the original excitation.
 5. **Explain** (done): per habit in the habits session, correct it with step 4 (or mute its
    words), re-score, and show the change as the points that habit costs. Plus word muting.
@@ -51,7 +51,7 @@ Nothing about a language is in the code. Each target accent is a folder of YAML 
 
 - `accent.yaml`: aligner models and reference voices;
 - `phones.yaml`: the aligner's sound labels, with IPA symbol, example word, the phone
-  recogniser's symbol, and for a diphthong its offglide;
+  recognizer's symbol, and for a diphthong its offglide;
 - `repertoire.yaml`: the practice items;
 - `habits.yaml`, `words.yaml`, `sentences.yaml`: the speech habits the habits session looks
   for, and the common words and sentences it gives to read.
@@ -70,7 +70,7 @@ in the middle.
 
 Mergers that many native speakers make are settings (⚙︎ Settings, "Treat as the same sound"),
 off by default and defined per accent in `accent.yaml`. So far: the cot–caught merger. When on,
-the merged sounds show one symbol, the phone recogniser's symbols for them count as the same,
+the merged sounds show one symbol, the phone recognizer's symbols for them count as the same,
 and your vowel may match the reference's token of either sound.
 
 Only `en-US` exists so far. Its repertoire: Wells' lexical sets (the vowel keywords KIT,
@@ -86,7 +86,7 @@ English (checked by a test).
   ones will be rough.
 - Montreal Forced Aligner installs through conda, the one awkward dependency.
 - The aligner is told which sounds to expect, so it cannot hear an added or dropped sound
-  ("eSpain" for "Spain"); phone recognition covers that, with a recogniser's own error rate.
+  ("eSpain" for "Spain"); phone recognition covers that, with a recognizer's own error rate.
 
 ## Running it
 
@@ -112,13 +112,13 @@ The home page has a card for each level, the full check and the habits session:
    example word and pause, and its vowel is found and measured, drawn as a dot, and the circle
    turns green if it landed in it.
 
-   **Vowel colour.** Every vowel quality has a colour, and the chart is painted with them (the
-   live dot takes the colour of where it is): close front (FLEECE) blue, close back (GOOSE)
+   **Vowel color.** Every vowel quality has a color, and the chart is painted with them (the
+   live dot takes the color of where it is): close front (FLEECE) blue, close back (GOOSE)
    violet, open back (FATHER) orange, open front (TRAP) green, blended in between (in OKLab,
-   where an even mix looks even), so the central vowels (schwa) are a neutral grey. Words and
-   Phrases show **Intonation and vowel colour**: the native speaker's pitch line above yours on
-   one time axis, each coloured frame by frame by the vowel being said (F1, F2 measured at every
-   pitch frame inside a vowel, placed with the reference voice's profile as on the chart; grey
+   where an even mix looks even), so the central vowels (schwa) are a neutral gray. Words and
+   Phrases show **Intonation and vowel color**: the native speaker's pitch line above yours on
+   one time axis, each colored frame by frame by the vowel being said (F1, F2 measured at every
+   pitch frame inside a vowel, placed with the reference voice's profile as on the chart; gray
    between vowels): the melody and the vowels at once, side by side.
 2. **Diphthongs**, live: the seven of American English (/ij/ fleece, /ej/ face, /aj/ price,
    /oj/ choice, /ʉw/ goose, /ow/ goat, /aw/ mouth) as arrows, the native speaker's movement; your
@@ -134,9 +134,9 @@ it's made, your vowels are placed with the voice last used, from your first word
 once gave no half second of clear voice, and the chart drew nothing for a whole take). The chart's key names the voice.
 
 Two kinds of microphone button: **Live** (green, Vowels and Diphthongs: measured as you speak)
-and **Record** (red dot: Words, Phrases and the full check, a take analysed when you stop).
+and **Record** (red dot: Words, Phrases and the full check, a take analyzed when you stop).
 3. **Words**: one word from any item (or your own); nothing is drawn while you record (a live
-   pitch line only made you wait twice); when you stop, the take is analysed and you get, for
+   pitch line only made you wait twice); when you stop, the take is analyzed and you get, for
    a word of two or more syllables, its stress; then its intonation, phone recognition and
    duration & rhythm. Stress: each vowel's prominence for both speakers as a circle, the
    biggest filled (the stressed syllable), and under it its three cues, each against the
@@ -170,7 +170,7 @@ link opens on the same take, and from a word back to it.
 
 Every recording, yours and the native voice's, is set to the same speech level when it comes
 in (audio.py `level`: its speech at −20 dB, peaks under −1 dB), so they play equally loud: a
-phone records some 25 dB below the synthesised voice.
+phone records some 25 dB below the synthesized voice.
 
 **Accentometer** looks for patterns rather than single slips. You read line after line, at
 most 30 (habits.yaml, `lines`), alternating six common words (`words.yaml`, the most frequent English
@@ -184,11 +184,11 @@ as you move on, while you read the next; the native recordings of the coming lin
 prepared ahead.
 
 The habits are defined per accent in `habits.yaml`, across every aspect measured elsewhere:
-sounds the phone recogniser heard differently (th, r, v, z, sh/ch, y, h, ng, dropped final
+sounds the phone recognizer heard differently (th, r, v, z, sh/ch, y, h, ng, dropped final
 consonants, extra vowels before "sp-" or after final consonants), vowel quality per lexical set
 and diphthongs that hardly move, final voiced consonants losing their voice, weak vowels kept
 long and no lengthening before voiced consonants, word stress, rhythm (nPVI: how much
-neighbouring vowels differ in length), pitch range, the fall at the end of statements, where
+neighboring vowels differ in length), pitch range, the fall at the end of statements, where
 the main pitch movement falls, and pauses between words. Each habit gets chances (a word or
 line where it could show) and hits. A beta-binomial model estimates how often it shows; it is
 **found** when that rate is above a tolerance (how often a native would differ the same way:
@@ -207,7 +207,7 @@ of a thumb. The habits themselves are shown when you stop, the cleared ones left
 diphthongs in the vowel gym, the rest in the Words or Phrases drill on the newest word or
 sentence where it showed. You move to the next line with Next (or Enter). The session stops
 when every habit is decided, or at the last line; found ones come with examples to play, yours
-next to the native speaker's. Habits that need the phone recogniser show as "can't check here"
+next to the native speaker's. Habits that need the phone recognizer show as "can't check here"
 when it isn't running.
 
 When you stop (after at least three lines), the session is **scored and diagnosed**: the
@@ -216,7 +216,7 @@ lines as 100, and the accents it hears most. Then each habit seen so far is
 corrected on its own and the lines scored again, so the score is explained by your habits:
 
 - timing and pitch habits (weak vowels long, no lengthening, pauses, rhythm, word stress, flat
-  pitch, no final fall, main emphasis): your recording resynthesised with only the stretches
+  pitch, no final fall, main emphasis): your recording resynthesized with only the stretches
   where the habit showed set to the native speaker's timing or pitch (whole lines for rhythm,
   pitch range and emphasis), against the plain resynthesis. You can hear both;
 - vowel habits (a lexical set's vowel, diphthongs said as one vowel): only those vowels moved
@@ -245,7 +245,7 @@ yourself, then the results:
 - **look closer**, for the whole text or one chosen word, one tab per aspect of speech in the
   usual phonetic terms: segmental **phone recognition** (substitutions, deletions and
   insertions, see below), **vowel quality** (needs a word chosen: an arrow from each vowel's
-  onset to its offset in the Lobanov-normalised F1/F2 plane, a dot for vowels under 100 ms; per
+  onset to its offset in the Lobanov-normalized F1/F2 plane, a dot for vowels under 100 ms; per
   vowel both speakers' LPC spectral envelopes superimposed, frequency scaled to each speaker's
   formant ceiling, peaks marked F1–F3) and **consonant voicing** (voiced share of each
   consonant), prosody **duration & rhythm** (both recordings left to right, cut into phones by
@@ -255,22 +255,22 @@ yourself, then the results:
   that word in that recording). Long texts are drawn phrase by phrase, cut where the native
   speaker pauses.
 
-Notes say what was measured ("recognised as [s] instead of /θ/", "duration ×1.8 the
+Notes say what was measured ("recognized as [s] instead of /θ/", "duration ×1.8 the
 reference's"), never articulation advice; vowel differences are shown on the charts, not as
 numbers.
 
-In step 2 you can listen back to your recording and redo it before analysing; the chosen
+In step 2 you can listen back to your recording and redo it before analyzing; the chosen
 reference voice is remembered in the browser. Tapping a sound or a word plays exactly that
 stretch of one recording (the reference's or yours): cut from the audio already decoded for
 the waveforms into a short WAV, played by a media element, not by seeking the native players
 nor by Web Audio (an iPhone mutes Web Audio with the silent switch and, after recording, plays
 it through the quiet earpiece); if it can't play, the screen in use says so (PLAY-ERROR); one thing plays at a time, and while
 anything plays a line moves across the graphs at the point being heard. With a word selected,
-**Practise just “word”** opens it in the Words level. After the results, **Try again** records
+**Practice just “word”** opens it in the Words level. After the results, **Try again** records
 the same text and says how the count of differing sounds changed. The page follows the system's
 light or dark mode. Recordings with far too little speech for the text, and aligner failures,
 come back as plain advice, and so does a take with far more speech than the text (more than a
-second a word plus 1.5 s, or the recogniser hearing over 1.5 times the reference's sounds plus
+second a word plus 1.5 s, or the recognizer hearing over 1.5 times the reference's sounds plus
 four): "Say just: …". Technical details go to the server log.
 
 **Live analysis** (live.py). The page streams the microphone to the server over a WebSocket
@@ -281,8 +281,8 @@ z-scores against the reference voice's vowel space, measured on a short list of 
 the tracker confuses two formants doesn't jump the dot. Your own vowel space isn't measured, so
 a voice much higher or lower than the reference's lands shifted: pick the nearest voice. On target means within 0.65 standard deviations.
 
-Two ways to practise a vowel. By sound is real time (streaming): the frames are drawn as they
-come, and nothing is detected or judged. By word is batch (record, then analyse), without a
+Two ways to practice a vowel. By sound is real time (streaming): the frames are drawn as they
+come, and nothing is detected or judged. By word is batch (record, then analyze), without a
 record button: after 0.3 s without voice the page sends what it heard, the aligner finds the
 example word's sounds in it, and the vowel is measured over its span exactly as the native
 speaker's target was (its middle third; a diphthong's onset and offset), about 0.1 s of work.
@@ -307,7 +307,7 @@ bug (400 BAD-REQUEST) or a fault on the server's side (5xx) shows its code too, 
 Every code is logged.
 
 **Waiting looks like waiting.** A button that can't act yet (its native recording still being
-made, its take being analysed) is disabled and spins: `busy(button, on)`, one helper for every
+made, its take being analyzed) is disabled and spins: `busy(button, on)`, one helper for every
 such button, so it can't be tapped into nothing. A status line waiting on the server spins too
 (`waiting(el, text)`), and the Full check hides its native player until there is something in it.
 
@@ -322,12 +322,12 @@ feature.
 
 **Phone recognition** (mispronunciation detection). Forced alignment is told the text, so it
 only ever finds the expected phones: say "sink" for "think" and it still reports /θ/. A phone
-recogniser transcribes what it hears without the text: wav2vec 2.0 XLSR-53 fine-tuned on the
+recognizer transcribes what it hears without the text: wav2vec 2.0 XLSR-53 fine-tuned on the
 hand-transcribed part of L2-ARCTIC (non-native English), so it writes what was said rather than
 what the English word should be (a model trained on native speech heard "sink" as "think").
 Its phones are lined up with the expected ones by edit distance. A phone is judged only where
-the same recogniser heard the native reference as expected, and flagged only where the
-recogniser gave the expected phone little probability in that stretch (under 50% for a
+the same recognizer heard the native reference as expected, and flagged only where the
+recognizer gave the expected phone little probability in that stretch (under 50% for a
 substitution, 10% for a deletion: natives drop sounds in connected speech too). Tested on
 Kokoro saying "I sink zis is ze sing zey want" (all four th→s/z found, no false alarm on the
 correct sentence) and "eSpain … estreet" (both inserted vowels found). The model (about
@@ -356,7 +356,7 @@ changed to match the reference. Durations and F0 by Praat's PSOLA; vowels by mov
 in the filter that linear prediction finds in your voice, toward the reference vowel's place
 among its own vowels, scaled to yours (`resynth.py`; on Kokoro's male voice corrected toward
 the female one, vowel differences fell by a quarter to two thirds). The voice stays yours.
-Listen for which correction makes the biggest difference: that is the one to practise first.
+Listen for which correction makes the biggest difference: that is the one to practice first.
 Consonants and voicing can't be changed this way. The same corrected versions break the accent
 score down (above).
 
@@ -404,5 +404,5 @@ fresh on each request; Python changes restart it):
 uv run uvicorn schwazzle.web:default_app --factory --reload --reload-dir src
 ```
 
-Test audio: `tests/data/arctic_a0007.wav` from CMU ARCTIC (licence in
+Test audio: `tests/data/arctic_a0007.wav` from CMU ARCTIC (license in
 `tests/data/COPYING.cmu_arctic`).

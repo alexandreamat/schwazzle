@@ -6,7 +6,7 @@ session (api.Practice.habits_*) gives you lines to read: random common words, an
 sentences for rhythm and intonation. Each line is compared with the reference voice
 (compare.py), and every habit of the accent (habits.yaml) gets its chances from it:
 
-- a chance is a word or a line where the habit could show: a th sound the recogniser could
+- a chance is a word or a line where the habit could show: a th sound the recognizer could
   check, a vowel before a final b, d, g..., a statement whose pitch the native lets fall;
 - a hit is a chance where it did show.
 
@@ -58,9 +58,9 @@ from schwazzle.measure import Analysis, Phone
 # The kinds of habit habits.yaml can use.
 KINDS = (
     # single sounds, from the comparison
-    "substituted",  # recogniser heard another sound, or nothing
-    "deleted",  # recogniser heard nothing
-    "inserted_before",  # recogniser heard an extra sound just before it
+    "substituted",  # recognizer heard another sound, or nothing
+    "deleted",  # recognizer heard nothing
+    "inserted_before",  # recognizer heard an extra sound just before it
     "inserted_after",
     "vowel",  # vowel quality differs
     "flat",  # diphthong hardly moves
@@ -75,8 +75,8 @@ KINDS = (
     "nucleus",  # the biggest pitch movement on another word
     "pauses",  # a pause of `threshold` s where the reference has none
 )
-# Kinds that need the phone recogniser.
-RECOGNISED = frozenset({"substituted", "deleted", "inserted_before", "inserted_after"})
+# Kinds that need the phone recognizer.
+RECOGNIZED = frozenset({"substituted", "deleted", "inserted_before", "inserted_after"})
 # How a habit is corrected, to measure how much it costs you on the accent score
 # (api.Practice.habits_diagnosis): these by resynthesis (resynth.FIXES) of the stretches
 # where it showed, or of whole lines for WHOLE_LINE kinds. The others change a consonant or
@@ -175,7 +175,7 @@ class Standing:
     """What the evidence so far says about one habit.
 
     state: waiting (no chance yet), checking, found, occasional, cleared, or unavailable
-    (needs the phone recogniser, which isn't running).
+    (needs the phone recognizer, which isn't running).
     """
 
     habit: Habit
@@ -386,7 +386,7 @@ def _sound(h: Habit, threshold: float, p: Pair) -> Observation | None:
     detail = ""
     match h.kind:
         case "substituted" | "deleted":
-            if not p.checked:  # no recogniser, or it misheard the reference too
+            if not p.checked:  # no recognizer, or it misheard the reference too
                 return None
             hit = "deleted" in codes or (h.kind == "substituted" and "substituted" in codes)
             detail = f"[{p.heard}]" if p.heard else "nothing"
@@ -433,7 +433,7 @@ class _Positions:
         self.index = {id(p): i for i, p in enumerate(phones)}
         self.phones = phones
 
-    def _neighbour(self, p: _Placed, step: int) -> _Placed | None:
+    def _neighbor(self, p: _Placed, step: int) -> _Placed | None:
         i = self.index[id(p)] + step
         if 0 <= i < len(self.phones) and self.phones[i].word_index == p.word_index:
             return self.phones[i]
@@ -445,13 +445,13 @@ class _Positions:
             return False
         if s.stress and (p.phone[len(a.base(p.phone)) :] or "-") not in s.stress:
             return False
-        if s.position == "initial" and self._neighbour(p, -1) is not None:
+        if s.position == "initial" and self._neighbor(p, -1) is not None:
             return False
-        if s.position == "final" and self._neighbour(p, 1) is not None:
+        if s.position == "final" and self._neighbor(p, 1) is not None:
             return False
         for sub, step in ((s.before, 1), (s.after, -1)):
             if sub is not None:
-                q = self._neighbour(p, step)
+                q = self._neighbor(p, step)
                 if q is None or not self.selects(sub, q):
                     return False
         return True
@@ -509,8 +509,8 @@ def _stress(
 
 
 def npvi(durations: Sequence[float]) -> float:
-    """Normalised pairwise variability index: 100 times the mean of |d1 - d2| / mean(d1, d2)
-    over neighbouring durations."""
+    """Normalized pairwise variability index: 100 times the mean of |d1 - d2| / mean(d1, d2)
+    over neighboring durations."""
     d = np.asarray(durations, dtype=float)
     return float(100 * np.mean(np.abs(np.diff(d)) / ((d[:-1] + d[1:]) / 2)))
 
@@ -651,11 +651,11 @@ def judge(
     *,
     confidence: float,
     min_items: int,
-    recognised: bool = True,
+    recognized: bool = True,
     progress: float = 0.0,
 ) -> Standing:
     """Where the evidence stands on habit `h`. `seen`: (line, observation) of this habit.
-    `recognised`: whether the phone recogniser ran on any line. `progress`: how far the
+    `recognized`: whether the phone recognizer ran on any line. `progress`: how far the
     session is, 0 to 1 (its last line)."""
     progress = min(1.0, progress)
     confidence -= (confidence - min(confidence, EASED)) * progress
@@ -666,7 +666,7 @@ def judge(
     a, b = 1 + hits, 1 + chances - hits
     p = float(beta.sf(h.tolerance, a, b))
     low, high = beta.interval(confidence, a, b)
-    if h.kind in RECOGNISED and not recognised:
+    if h.kind in RECOGNIZED and not recognized:
         state = "unavailable"
     elif not chances:
         state = "waiting"

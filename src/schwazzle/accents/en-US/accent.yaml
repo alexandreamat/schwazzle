@@ -25,18 +25,18 @@ scorer:
   model: ylacombe/accent-classifier
   target: American
 
-# Phone recogniser for mispronunciation detection (recognize.py): wav2vec 2.0 XLSR-53
+# Phone recognizer for mispronunciation detection (recognize.py): wav2vec 2.0 XLSR-53
 # fine-tuned on the hand-transcribed part of L2-ARCTIC (non-native English speakers), so it
 # writes what was said, not what English words should sound like. Apache-2.0.
 recognizer:
   model: mrrubino/wav2vec2-large-xlsr-53-l2-arctic-phoneme
-  equivalent:  # in the recogniser's symbols (phones.yaml, heard)
+  equivalent:  # in the recognizer's symbols (phones.yaml, heard)
     - [ə, ʌ]  # the model has no [ə]
     - [ɝ, ɚ]  # the model has no [ɝ]
 
 # Mergers: sounds with different labels that many native speakers say alike. Each one is a
 # setting on the page, off by default (the sounds are kept apart). When on, the merged
-# labels are shown with the first one's symbol, the recogniser's symbols for them count as
+# labels are shown with the first one's symbol, the recognizer's symbols for them count as
 # the same, and your vowel is compared with the reference's tokens of any of them.
 mergers:
   - id: cot-caught

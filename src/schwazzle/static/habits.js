@@ -8,13 +8,13 @@ const hb = {
   index: 0,  // the line being read
   rec: null, chunks: [],  // this line's recording
   voiced: 0,  // seconds of voice in this line
-  pending: 0,  // lines sent, not analysed yet
+  pending: 0,  // lines sent, not analyzed yet
   growing: false,  // asking for more lines
   reading: false,
   timer: null,
   diagnosis: null, diagnosing: false, diagnosisError: "",  // the accent score and what moves it
 };
-const MIN_DIAGNOSIS = 3;  // lines analysed before the score is worth working out
+const MIN_DIAGNOSIS = 3;  // lines analyzed before the score is worth working out
 // The plan grows as you read, chosen for the habits still undecided: when no more than AHEAD
 // lines are left after the one being read, the server is asked for more.
 const AHEAD = 4;
@@ -26,7 +26,7 @@ const STATE_TEXT = {
   occasional: "Occasional mistakes",
   checking: "Still checking",
   waiting: "Not seen",
-  unavailable: "Needs the phone recogniser",
+  unavailable: "Needs the phone recognizer",
 };
 const ASPECT_TEXT = {
   sounds: "sounds", vowels: "vowels", voicing: "voicing", length: "length", stress: "word stress",
@@ -197,7 +197,7 @@ function renderFooter() {
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
   const cheer = pct < 10 ? "Good start: keep reading" : pct < 45 ? "Keep going" : pct < 60 ? "Halfway there"
     : pct < 85 ? "Keep going, you're doing great" : pct < 100 ? "Almost done" : "Done";
-  const queue = hb.pending ? `analysing ${n(hb.pending, "line", "lines")}…` : "";
+  const queue = hb.pending ? `analyzing ${n(hb.pending, "line", "lines")}…` : "";
   const stat = (state, one, many) => { const k = count(state); return `<span class="${state}"><b>${k}</b>${k === 1 ? one : many}</span>`; };
   $("hb-footer").innerHTML = `<div class="hb-stats">${stat("found", "accented speech habit", "accented speech habits")}${stat("occasional", "occasional mistake", "occasional mistakes")}</div>
     <div class="hb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${Math.max(2, pct)}%"></i></div>
@@ -206,12 +206,12 @@ function renderFooter() {
 
 // ---------- the accent score, and what each habit costs on it ----------
 
-const analysed = () => hb.session ? hb.session.lines.filter((l) => !l.error).length : 0;
+const analyzed = () => hb.session ? hb.session.lines.filter((l) => !l.error).length : 0;
 
-// After reading (and once every line is analysed): score the session and measure each habit's
-// cost on the score. Again only if more lines were analysed since.
+// After reading (and once every line is analyzed): score the session and measure each habit's
+// cost on the score. Again only if more lines were analyzed since.
 function maybeDiagnose() {
-  if (!hb.session || hb.reading || hb.pending || hb.diagnosing || analysed() < MIN_DIAGNOSIS) return;
+  if (!hb.session || hb.reading || hb.pending || hb.diagnosing || analyzed() < MIN_DIAGNOSIS) return;
   const latest = hb.session.lines.filter((l) => !l.error).slice(-20).map((l) => l.index).join();
   if (hb.diagnosis && hb.diagnosis.lines.join() === latest) return;
   diagnose();
@@ -277,7 +277,7 @@ function renderHabits() {
   if (lastError) h += `<p class="small muted">Line ${lastError.index + 1}: ${esc(lastError.error)}</p>`;
   box.innerHTML = h;
   for (const b of box.querySelectorAll("[data-ex]")) b.addEventListener("click", () => playExample(b));
-  for (const b of box.querySelectorAll("[data-practise]")) b.addEventListener("click", () => practiseHabit(b.dataset.practise));
+  for (const b of box.querySelectorAll("[data-practice]")) b.addEventListener("click", () => practiceHabit(b.dataset.practice));
 }
 
 function habitRow(x, s) {
@@ -287,7 +287,7 @@ function habitRow(x, s) {
   const shows = ["found", "occasional", "checking"].includes(x.state), points = shows ? cost(x.id) : null;
   const examples = shows ? x.examples.map((e, k) => exampleChip(e, k, x.id, s)).join("") : "";
   return `<li><div class="hb-row"><b>${esc(x.name)}</b>${points ? ` <span class="hb-cost">−${points} ${points === 1 ? "point" : "points"}</span>` : ""} <span class="chip-aspect">${esc(ASPECT_TEXT[x.aspect] || x.aspect)}</span>
-    ${shows ? `<button class="link small" data-practise="${esc(x.id)}">Practise →</button>` : ""}</div>
+    ${shows ? `<button class="link small" data-practice="${esc(x.id)}">Practice →</button>` : ""}</div>
     <div class="small muted">${esc(x.about)}</div>
     ${meter ? `<div class="hb-ev">${meter}</div>` : ""}
     ${examples ? `<div class="hb-ex">${examples}</div>` : ""}</li>`;
@@ -295,14 +295,14 @@ function habitRow(x, s) {
 
 // The exercise for a habit: vowels and diphthongs in the vowel gym; the rest in the Words or
 // Phrases drill, on the newest word or sentence where it showed.
-function practiseHabit(id) {
+function practiceHabit(id) {
   const x = hb.session.habits.find((h) => h.id === id);
   if (!x) return;
   if (x.kind === "vowel") { location.hash = "#/vowels"; return; }
   if (x.kind === "flat") { location.hash = "#/diphthongs"; return; }
   const example = x.examples[0]?.item;
   const kind = x.lines === "sentences" ? "phrases" : "words";
-  if (example) practise(kind, example);  // live.js
+  if (example) practice(kind, example);  // live.js
   else location.hash = "#/" + kind;
 }
 

@@ -1,6 +1,6 @@
 """Stress: which syllable of a word stands out, and which word of a sentence.
 
-A stressed syllable is longer, louder and higher than its neighbours, together (no one cue
+A stressed syllable is longer, louder and higher than its neighbors, together (no one cue
 decides it). Each vowel of a word is measured against the word's mean: duration per two
 octaves (doublings), loudness (intensity) per 6 dB and pitch (F0) per 4 semitones; its
 prominence is their sum. The most prominent vowel is the stressed one. Words of one vowel

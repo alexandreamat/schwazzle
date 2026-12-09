@@ -73,7 +73,7 @@ def correct(
     dst: Path,
     spans: Spans | None = None,
 ) -> None:
-    """Write to `dst` the recording `wav` (analysed as `you`) with `fixes` applied, each one
+    """Write to `dst` the recording `wav` (analyzed as `you`) with `fixes` applied, each one
     of FIXES, only within `spans` of it (seconds) if given. No fixes gives the plain
     resynthesis, the fair baseline for comparing."""
     fixes = set(fixes)
@@ -106,7 +106,7 @@ def correct(
 
 def time_map(comparison: Comparison, ref_end: float, you_end: float) -> Callable[[float], float]:
     """Reference time -> your time, piecewise linear between the boundaries of sounds the two
-    recordings share. Pauses and unmatched sounds are stretched between their neighbours."""
+    recordings share. Pauses and unmatched sounds are stretched between their neighbors."""
     points = [(0.0, 0.0)]
     for p in comparison.pairs:
         if p.ref is not None and p.you is not None:
@@ -255,8 +255,8 @@ def shift_formants(
         last = min(len(x), int(np.ceil((v.end + TAIL) * rate)))
         for s in range(first, last, hop):
             stop = min(s + hop, last)
-            centre = s + hop // 2
-            a = _lpc(pre[max(0, centre - window // 2) : centre + window // 2], taper, order)
+            center = s + hop // 2
+            a = _lpc(pre[max(0, center - window // 2) : center + window // 2], taper, order)
             residual = np.convolve(pre[s - order : stop], a)[order : order + stop - s]
             t = (s + hop / 2) / rate
             b, gain = a, 1.0

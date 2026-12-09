@@ -65,12 +65,12 @@ def test_every_label_has_its_own_symbol() -> None:
         assert len(shown) == len(set(shown)), code
 
 
-def test_modern_symbols_and_recogniser_symbols() -> None:
+def test_modern_symbols_and_recognizer_symbols() -> None:
     a = load()
     assert [a.phone(x).ipa for x in ("IY1", "IY0", "UW1", "AH1", "AH0", "ER1", "ER0", "CH")] == [
         "ij", "i", "ʉw", "ɐ", "ə", "ɝ", "ɚ", "t͡ʃ",
     ]  # fmt: skip
-    assert a.phone("IY1").recognised == "i" and a.phone("EY1").recognised == "eɪ"
+    assert a.phone("IY1").recognized == "i" and a.phone("EY1").recognized == "eɪ"
     assert a.phone("EY1").offglide == "j" and a.phone("OW1").offglide == "w"
     assert not a.phone("AA1").diphthong and not a.phone("IY0").diphthong
 

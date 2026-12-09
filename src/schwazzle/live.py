@@ -5,7 +5,7 @@ measures each new bit with the same Praat algorithms as the full analysis (measu
 returns one `Frame` every STEP seconds: loudness, F0, and F1/F2 as Lobanov z-scores. Nothing
 is decided from them: the page just draws them.
 
-Batch (record, then analyse): one word is recorded, the aligner finds its sounds, and the
+Batch (record, then analyze): one word is recorded, the aligner finds its sounds, and the
 vowel's formants are measured over its span (`word_vowel`), as for the reference's targets.
 
 Only your voice counts live: a frame has a pitch only if it is loud enough, clearly periodic
@@ -40,7 +40,7 @@ from schwazzle.accent import Accent
 from schwazzle.measure import Analysis, Phone, default_formant_ceiling
 
 STEP = 0.02  # s between frames
-CONTEXT = 0.1  # s of earlier sound analysed with each new chunk (pitch needs a few periods)
+CONTEXT = 0.1  # s of earlier sound analyzed with each new chunk (pitch needs a few periods)
 LEVEL_WINDOW = 0.03  # s, for the loudness of a frame
 # Choosing the reference voice nearest yours: after PICK_VOICE seconds of your voice, counted
 # only in unbroken runs of at least PICK_RUN frames (a room's noise passes as voice for a frame
@@ -184,7 +184,7 @@ class Tracker:
             return []
         start = max(self._buf_start, self._next - CONTEXT)
         seg = self._buf[int(round((start - self._buf_start) * self.rate)) :]
-        frames = self._analyse(seg, start, last)
+        frames = self._analyze(seg, start, last)
         # keep only what the next frames need
         drop = int((self._next - 2 * CONTEXT - self._buf_start) * self.rate)
         if drop > 0:
@@ -192,7 +192,7 @@ class Tracker:
             self._buf_start += drop / self.rate
         return frames
 
-    def _analyse(self, seg: np.ndarray, start: float, last: float) -> list[Frame]:
+    def _analyze(self, seg: np.ndarray, start: float, last: float) -> list[Frame]:
         sound = parselmouth.Sound(seg, sampling_frequency=self.rate, start_time=start)
         pitch = sound.to_pitch_ac(
             time_step=STEP, pitch_floor=self.pitch_floor, pitch_ceiling=self.pitch_ceiling
@@ -323,7 +323,7 @@ def targets(analysis: Analysis, accent: Accent, profile: Profile) -> tuple[Targe
 
 def vowel_track(analysis: Analysis, profile: Profile) -> list[list[float] | None]:
     """The vowel quality at each pitch frame of `analysis` (None outside vowels), placed with
-    `profile` as on the vowel chart (z-scores of F1, F2): to colour the pitch line by."""
+    `profile` as on the vowel chart (z-scores of F1, F2): to color the pitch line by."""
     return [[round(z, 2) for z in profile.z(*v)] if v else None for v in analysis.vowel]
 
 

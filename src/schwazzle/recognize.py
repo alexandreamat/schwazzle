@@ -1,7 +1,7 @@
 """Phone recognition: which sounds a recording contains, heard without being told the text.
 
 The aligner (align.py) is told the text and finds where each expected sound is, so it can
-only ever report the expected sounds. A phone recogniser listens with no text: if you say
+only ever report the expected sounds. A phone recognizer listens with no text: if you say
 "sink" for "think", it reports [s] where the aligner reports /θ/. Comparing the two finds
 the classic segmental errors (mispronunciation detection):
 
@@ -9,7 +9,7 @@ the classic segmental errors (mispronunciation detection):
 - deletion: an expected sound not heard ("wan" for "want");
 - insertion: a sound heard that the text does not have ("eSpain" for "Spain").
 
-The recogniser is a wav2vec 2.0 model fine-tuned with CTC (connectionist temporal
+The recognizer is a wav2vec 2.0 model fine-tuned with CTC (connectionist temporal
 classification) to write IPA symbols, one decision per 20 ms frame. Which model is set per
 accent (accent.yaml), from Hugging Face; it is downloaded on first use (about 1.3 GB) and
 kept in memory. Some models write a diphthong or an affricate as two symbols ([a][ɪ],
@@ -39,7 +39,7 @@ class Heard:
     ipa: str
     start: float  # s
     end: float  # s
-    word: int  # which run of sounds the recogniser wrote as one word (it may run words together)
+    word: int  # which run of sounds the recognizer wrote as one word (it may run words together)
 
     def to_dict(self) -> dict[str, Any]:
         return {"ipa": self.ipa, "start": round(self.start, 3), "end": round(self.end, 3)}
@@ -48,11 +48,11 @@ class Heard:
 @dataclass(frozen=True)
 class Recognition:
     heard: tuple[Heard, ...]
-    labels: tuple[str, ...]  # the recogniser's symbol for each column of `posteriors`
+    labels: tuple[str, ...]  # the recognizer's symbol for each column of `posteriors`
     posteriors: np.ndarray  # frames x symbols: the probability of each symbol, per frame
 
     def chance(self, ipa: str, start: float, end: float) -> float:
-        """The highest probability the recogniser gave sound `ipa` (its first symbol, for
+        """The highest probability the recognizer gave sound `ipa` (its first symbol, for
         a sound it writes as several) anywhere between `start` and `end` s. CTC puts a
         sound's probability in a spike of one or two frames, so the highest is the measure."""
         first = ipa[:1]
@@ -64,7 +64,7 @@ class Recognition:
 
 
 def recognize(wav: Path, model: str, symbols: frozenset[str]) -> Recognition:
-    """The sounds heard in `wav` by recogniser `model` (a Hugging Face model id), joined into
+    """The sounds heard in `wav` by recognizer `model` (a Hugging Face model id), joined into
     `symbols` (the accent's IPA symbols) where the model writes one sound as several."""
     sound = parselmouth.Sound(str(wav))
     if sound.n_channels > 1:
@@ -96,7 +96,7 @@ def recognize(wav: Path, model: str, symbols: frozenset[str]) -> Recognition:
 def split_phones(
     chars: list[tuple[str, int]], symbols: frozenset[str], n_frames: int
 ) -> tuple[Heard, ...]:
-    """Recogniser symbols (with their first frame) to phones: spaces mark words, the longest
+    """Recognizer symbols (with their first frame) to phones: spaces mark words, the longest
     run of symbols that is one of `symbols` becomes one phone. A phone lasts until the next
     one starts (CTC marks onsets, not ends), at most 0.3 s."""
     words: list[list[tuple[str, int]]] = [[]]
@@ -156,7 +156,7 @@ def _load_once(model: str) -> tuple[Any, dict[int, str], int]:
     from huggingface_hub import hf_hub_download
     from transformers import AutoModelForCTC
 
-    log.info("loading phone recogniser %s", model)
+    log.info("loading phone recognizer %s", model)
     net = AutoModelForCTC.from_pretrained(model).eval()
     vocab = json.loads(Path(hf_hub_download(model, "vocab.json")).read_text(encoding="utf-8"))
     if vocab and isinstance(next(iter(vocab.values())), dict):  # {language: {symbol: id}}
@@ -170,4 +170,4 @@ def warm_up(model: str) -> None:
     try:
         _load(model)
     except Exception:
-        log.exception("couldn't load the phone recogniser %s", model)
+        log.exception("couldn't load the phone recognizer %s", model)

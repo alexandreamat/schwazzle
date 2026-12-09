@@ -1,7 +1,7 @@
 """Audio file conversion. Browsers record WebM/Opus (Chrome, Android) or MP4/AAC (Safari,
 iPhone); the pipeline wants WAV, so everything goes through ffmpeg first. Every recording is
 then set to the same loudness, so yours and the native voice play equally loud (a phone's
-microphone records some 25 dB below the synthesised voice)."""
+microphone records some 25 dB below the synthesized voice)."""
 
 import logging
 import subprocess

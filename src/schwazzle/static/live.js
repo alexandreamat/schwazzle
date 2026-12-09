@@ -387,7 +387,7 @@ function drawGym() {
     <text x="12" y="${(padT + H - padB) / 2}" text-anchor="middle" class="muted-t" transform="rotate(-90 12 ${(padT + H - padB) / 2})">F1 — close ↑ ↓ open</text>`;
   const t = targetsOfKind()[gym.target];
   // the native speaker's other monophthongs, faint, for orientation (a diphthong has no one
-  // place, so none is drawn as a point; the chosen one's parts are labelled below)
+  // place, so none is drawn as a point; the chosen one's parts are labeled below)
   for (const o of gym.setup.targets) {
     if (o === t || o.diphthong) continue;
     const [f1, f2] = o.points[0];
@@ -399,7 +399,7 @@ function drawGym() {
     t.points.forEach(([f1, f2], i) => {
       s += `<circle class="gym-target" data-i="${i}" cx="${X(f2)}" cy="${Y(f1)}" r="${tol}" fill="${C.ref}" fill-opacity=".12" stroke="${C.ref}" stroke-opacity=".6" stroke-width="1.5"/>`;
     });
-    // a diphthong's arrow, from between its symbols' centres (stopping short of them); none
+    // a diphthong's arrow, from between its symbols' centers (stopping short of them); none
     // when it barely moves, as then the two circles nearly coincide
     let apart = false;
     if (t.points.length > 1) {
@@ -411,7 +411,7 @@ function drawGym() {
         s += `<line x1="${x0 + ux * 16}" y1="${y0 + uy * 16}" x2="${x1 - ux * 18}" y2="${y1 - uy * 18}" stroke="${C.ref}" stroke-width="3" marker-end="url(#gym-end)"/>`;
       }
     }
-    // the symbol in the centre of its circle; a diphthong's onset and offset each in theirs
+    // the symbol in the center of its circle; a diphthong's onset and offset each in theirs
     const labels = apart && t.parts?.length === t.points.length ? t.parts : [t.ipa];
     labels.forEach((label, i) => {
       const [f1, f2] = t.points[i];
@@ -463,7 +463,7 @@ function drawTrace() {
   }
   if (gym.stroke.length && gymMode() === "sound") {  // by word is judged after, not drawn live
     s += ribbon(runs(gym.stroke), C.you, { max: 8 });
-    s += `<circle cx="${X(now.z[1])}" cy="${Y(now.z[0])}" r="9" fill="${vowelColour(now.z)}" stroke="${C.fg}" stroke-width="2"/>`;
+    s += `<circle cx="${X(now.z[1])}" cy="${Y(now.z[0])}" r="9" fill="${vowelColor(now.z)}" stroke="${C.fg}" stroke-width="2"/>`;
   }
   g.innerHTML = s;
 }
@@ -570,7 +570,7 @@ $("gym-fixed").addEventListener("click", async () => {
 });
 
 // How a try's vowel is found: by sound (its steady middle, any sound) or by word (the
-// recogniser places the target vowel in the word you say).
+// recognizer places the target vowel in the word you say).
 const gymMode = () => gym.mode;
 
 function showGymMode() {
@@ -610,11 +610,11 @@ function chipsOf(text) { return drill.kind === "words" ? wordsOf(text) : sentenc
 
 function openWordDrill(word) {  // from the full check: its take, to go back to
   drill.fromCheck = checkResult;
-  practise("words", word);
+  practice("words", word);
 }
 
 // Opens the Words or Phrases drill on `text`.
-function practise(kind, text) {
+function practice(kind, text) {
   drill.pendingText = text;
   if (location.hash === "#/" + kind) route();
   else location.hash = "#/" + kind;
@@ -622,7 +622,7 @@ function practise(kind, text) {
 
 function openDrill(kind) {
   showScreen("drill");  // stops the microphone
-  drill.visit += 1;  // a take still being analysed from before is dropped
+  drill.visit += 1;  // a take still being analyzed from before is dropped
   $("drill-rec").classList.remove("recording");
   busy($("drill-rec"), false, "Record");
   setStatus($("drill-status"), "");
@@ -729,9 +729,9 @@ $("drill-rec").addEventListener("click", async () => {
     busy(btn, false, "Record again");
     return;
   }
-  if (!drill.text) return showError($("drill-status"), "Choose or type something to practise first.");
+  if (!drill.text) return showError($("drill-status"), "Choose or type something to practice first.");
   try {
-    // nothing drawn while you speak: the take is analysed when you stop. The stream still
+    // nothing drawn while you speak: the take is analyzed when you stop. The stream still
     // tells a silent microphone or a room with no voice in it (startLive's watchdogs).
     const onFrames = (fs, error, code) => {
       if (!fs) return showError($("drill-status"), error, code);
@@ -867,7 +867,7 @@ async function drawZoom() {
   const box = $("drill-zoom"), r = drill.result;
   let links;
   if (drill.kind === "phrases") {
-    links = wordsOf(r.text).map((w) => [w, () => practise("words", w)]);
+    links = wordsOf(r.text).map((w) => [w, () => practice("words", w)]);
   } else {
     const setup = await getSetup().catch(() => null);
     if (!setup || drill.result !== r) return;
@@ -876,7 +876,7 @@ async function drawZoom() {
     links = vowels.map((v) => [`<span class="ipa">/${esc(v)}/</span> as in ${esc(of.get(v).example)}`, () => openTarget(of.get(v))]);
   }
   if (!links.length) return;
-  box.innerHTML = `<span class="muted small">${drill.kind === "phrases" ? "Practise a word" : "Practise a sound"}</span>` +
+  box.innerHTML = `<span class="muted small">${drill.kind === "phrases" ? "Practice a word" : "Practice a sound"}</span>` +
     links.map(([label], i) => `<button class="chip" data-zoom="${i}">${drill.kind === "phrases" ? esc(label) : label} →</button>`).join("");
   for (const b of box.querySelectorAll("[data-zoom]")) b.addEventListener("click", links[Number(b.dataset.zoom)][1]);
 }

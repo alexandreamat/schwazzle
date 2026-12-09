@@ -1,4 +1,4 @@
-"""Lining up expected phones with the phones a recogniser heard."""
+"""Lining up expected phones with the phones a recognizer heard."""
 
 import pytest
 from conftest import SAMPLE_TEXTGRID, SAMPLE_WAV
@@ -14,7 +14,7 @@ SAME = _recognizer.same
 
 
 def heard(*words: str) -> list[Heard]:
-    """Phones heard, one string of space-separated phones per recogniser word."""
+    """Phones heard, one string of space-separated phones per recognizer word."""
     out, t = [], 0.0
     for w, word in enumerate(words):
         for ipa in word.split():
@@ -82,12 +82,12 @@ def test_real_recognizer_hears_a_native_speaker_as_expected() -> None:
     try:
         heard = recognize(SAMPLE_WAV, accent.recognizer.model, accent.symbols)
     except OSError as e:  # no network or Hugging Face blocked
-        pytest.skip(f"recogniser not available: {e}")
+        pytest.skip(f"recognizer not available: {e}")
     expected = [accent.phone(p.label).ipa for p in read_textgrid(SAMPLE_TEXTGRID).phones]
     verdicts = match(expected, heard.heard, SAME)
     pairs = list(zip(verdicts, expected, strict=True))
     agree = sum(v.heard is not None and SAME(v.heard.ipa, e) for v, e in pairs)
     assert agree / len(expected) > 0.75
-    # and the recogniser is sure of a sound it heard as expected
+    # and the recognizer is sure of a sound it heard as expected
     first = next(v.heard for v, e in pairs if v.heard and v.heard.ipa == e)
     assert heard.chance(first.ipa, first.start, first.end) > 0.5

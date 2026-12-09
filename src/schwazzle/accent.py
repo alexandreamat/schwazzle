@@ -1,8 +1,8 @@
 """Everything specific to one target accent, loaded from accents/<code>/*.yaml:
 
-- accent.yaml: display name, aligner models, reference voices, phone recogniser, accent
+- accent.yaml: display name, aligner models, reference voices, phone recognizer, accent
   classifier, the calibration words for live practice, mergers (settings);
-- phones.yaml: the aligner's phone labels, with the IPA symbol shown, the recogniser's
+- phones.yaml: the aligner's phone labels, with the IPA symbol shown, the recognizer's
   symbol, example word, vowel or not, and a diphthong's offglide;
 - repertoire.yaml: practice items in groups;
 - habits.yaml, words.yaml, sentences.yaml (optional): the speech habits the habits session
@@ -29,12 +29,12 @@ class PhoneInfo:
     ipa: str  # the symbol shown
     example: str
     vowel: bool
-    heard: str = ""  # the phone recogniser's symbol for it, if not `ipa`
+    heard: str = ""  # the phone recognizer's symbol for it, if not `ipa`
     offglide: str | None = None  # a diphthong's final glide (j, w); None: not a diphthong
 
     @property
-    def recognised(self) -> str:
-        """The symbol the phone recogniser writes for this sound."""
+    def recognized(self) -> str:
+        """The symbol the phone recognizer writes for this sound."""
         return self.heard or self.ipa
 
     @property
@@ -180,7 +180,7 @@ class Accent:
 
     def with_mergers(self, ids: Iterable[str]) -> "Accent":
         """This accent with mergers `ids` switched on: their labels share one symbol, the
-        recogniser's symbols for them count as the same, and `same_sound` says so."""
+        recognizer's symbols for them count as the same, and `same_sound` says so."""
         wanted = set(ids) - {""}
         known = {m.id: m for m in self.mergers}
         if unknown := wanted - set(known):
@@ -195,7 +195,7 @@ class Accent:
             for label, info in self.phones.items():
                 if self.base(label) in m.phones:
                     phones[label] = replace(info, ipa=shown)
-            equivalent.append(frozenset(self.phones[p].recognised for p in m.phones))
+            equivalent.append(frozenset(self.phones[p].recognized for p in m.phones))
         recognizer = self.recognizer
         if recognizer:
             recognizer = replace(recognizer, equivalent=tuple(equivalent))
@@ -220,8 +220,8 @@ class Accent:
 
     @property
     def symbols(self) -> frozenset[str]:
-        """Every symbol the phone recogniser writes for the accent's phones."""
-        return frozenset(p.recognised for p in self.phones.values())
+        """Every symbol the phone recognizer writes for the accent's phones."""
+        return frozenset(p.recognized for p in self.phones.values())
 
     @property
     def items(self) -> tuple[Item, ...]:

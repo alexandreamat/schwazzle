@@ -34,7 +34,7 @@ session:
 #   after        the previous sound in the word must match this
 
 habits:
-  # ---- sounds: what the phone recogniser heard (needs it running) ----
+  # ---- sounds: what the phone recognizer heard (needs it running) ----
   - id: th
     aspect: sounds
     name: th
@@ -169,7 +169,7 @@ habits:
   - id: nurse
     aspect: vowels
     name: NURSE ("bird")
-    about: Your NURSE vowel, an r-coloured vowel, lands away from the native one.
+    about: Your NURSE vowel, an r-colored vowel, lands away from the native one.
     kind: vowel
     tolerance: 0.35
     phones: [ER]

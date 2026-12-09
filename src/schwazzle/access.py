@@ -62,8 +62,8 @@ class Gate:
             cookie = f"{COOKIE}={key}; Max-Age={MAX_AGE}; Path=/; HttpOnly; SameSite=Lax{secure}"
             return await _respond(send, 303, b"", (("location", "/"), ("set-cookie", cookie)))
         client = (scope.get("client") or ("",))[0]
-        tunnelled = "cf-connecting-ip" in headers or "x-forwarded-for" in headers
-        if client in LOCAL and not tunnelled:
+        tunneled = "cf-connecting-ip" in headers or "x-forwarded-for" in headers
+        if client in LOCAL and not tunneled:
             person: str | None = "this computer"
         else:
             jar: SimpleCookie = SimpleCookie(headers.get("cookie", ""))

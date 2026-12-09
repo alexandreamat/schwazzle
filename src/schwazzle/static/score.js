@@ -42,7 +42,7 @@ function gauge(s, before) {
   return `<svg viewBox="0 0 ${W} ${H}" height="${H}" style="max-width:${W}px">${g}</svg>`;
 }
 
-// The accents the classifier hears, most likely first; the target in the native colour.
+// The accents the classifier hears, most likely first; the target in the native color.
 function accentsChart(accents, target) {
   if (!accents || !accents.length) return "";
   const W = 600, rowH = 26, labelW = 160, max = accents[0][1];

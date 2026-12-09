@@ -10,7 +10,7 @@ from schwazzle.api import Practice
 from schwazzle.recognize import Heard, Recognition
 
 DATA = Path(__file__).parent / "data"
-# CMU ARCTIC arctic_a0007 (licence: data/COPYING.cmu_arctic), aligned by MFA 3.4.5 with the
+# CMU ARCTIC arctic_a0007 (license: data/COPYING.cmu_arctic), aligned by MFA 3.4.5 with the
 # english_us_arpa models.
 SAMPLE_WAV = DATA / "arctic_a0007.wav"
 SAMPLE_TEXTGRID = DATA / "arctic_a0007.TextGrid"

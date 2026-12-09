@@ -16,7 +16,7 @@ like the reference's "cot". A sound that merges into another (THOUGHT into LOT) 
 judged where the reference has no token of that other sound.
 
 With phone recognition (recognize.py, mdd.py), a sound is also checked against what a
-recogniser heard: [s] for /θ/ is a substitution. Only where the recogniser heard the
+recognizer heard: [s] for /θ/ is a substitution. Only where the recognizer heard the
 reference's sound right, so that its own mistakes are not taken for yours.
 """
 
@@ -45,10 +45,10 @@ PITCH_ST = 3.0
 MISSING, EXTRA = "not found in your recording", "not in the reference"
 
 PHONE_SEVERITY, INSERTION_SEVERITY = 2.0, 1.0
-# A substitution or deletion counts only if the recogniser gave the expected sound less than
+# A substitution or deletion counts only if the recognizer gave the expected sound less than
 # this probability throughout the stretch the aligner gave it (with a frame or two around).
 # Deletions need more certainty: natives drop sounds in connected speech too (the /h/ of
-# "her", the /d/ of "and"), and a recogniser in doubt tends to leave a sound out.
+# "her", the /d/ of "and"), and a recognizer in doubt tends to leave a sound out.
 MAX_CHANCE_SUBSTITUTED, MAX_CHANCE_DELETED, CHANCE_MARGIN = 0.5, 0.1, 0.04
 
 
@@ -72,7 +72,7 @@ class Pair:
     heard: str | None = None
     ref_heard: str | None = None
     checked: bool = False
-    chance: float | None = None  # the recogniser's highest probability for the expected sound
+    chance: float | None = None  # the recognizer's highest probability for the expected sound
     inserted_before: str = ""  # heard just before it, not in the text (yours only)
     inserted_after: str = ""
 
@@ -155,7 +155,7 @@ def compare(
     heard: tuple[Recognition, Recognition] | None = None,
 ) -> Comparison:
     """Pair the phones of `ref` and `you` and note what differs. `heard`: what a phone
-    recogniser heard in the reference and in yours, to check for substitutions too."""
+    recognizer heard in the reference and in yours, to check for substitutions too."""
     accent = accent or load()
     verdicts = _verdicts(ref, you, accent, heard)
     yours = heard[1] if heard else None
@@ -175,7 +175,7 @@ def compare(
 
         ratio = (y.duration / you_tempo) / (r.duration / ref_tempo)
         if ratio >= LONG or ratio <= SHORT:
-            notes.append(f"duration ×{ratio:.1f} the reference's (normalised for speech rate)")
+            notes.append(f"duration ×{ratio:.1f} the reference's (normalized for speech rate)")
             severity += abs(math.log2(ratio))
             aspects.append("length")
             codes.append("long" if ratio > 1 else "short")
@@ -205,10 +205,10 @@ def compare(
                 aspects.append("voicing")
                 codes.append("devoiced" if y.voicing < r.voicing else "voiced")
 
-        recognised: dict[str, Any] = {}
+        recognized: dict[str, Any] = {}
         if verdicts:
             assert yours is not None
-            recognised, found = _recognition(r, y, verdicts, yours, accent)
+            recognized, found = _recognition(r, y, verdicts, yours, accent)
             notes[:0] = [note for note, _, _ in found]
             codes[:0] = [code for _, code, _ in found]
             aspects[:0] = ["phones"] * len(found)
@@ -225,7 +225,7 @@ def compare(
                 severity,
                 tuple(aspects),
                 tuple(codes),
-                **recognised,
+                **recognized,
             )  # fmt: skip
         )
     return Comparison(tuple(pairs), accent, word_stress(ref, you, accent))
@@ -243,7 +243,7 @@ def _verdicts(
     same = accent.recognizer.same
     out: dict[int, mdd.Verdict] = {}
     for analysis, h in zip((ref, you), heard, strict=True):
-        expected = [accent.phone(p.phone).recognised for p in analysis.phones]
+        expected = [accent.phone(p.phone).recognized for p in analysis.phones]
         for p, v in zip(analysis.phones, mdd.match(expected, h.heard, same), strict=True):
             out[id(p)] = v
     return out
@@ -257,7 +257,7 @@ def _recognition(
     rec = accent.recognizer
     same = rec.same
     rv, yv = verdicts[id(r)], verdicts[id(y)]
-    expected_ref, expected = accent.phone(r.phone).recognised, accent.phone(y.phone).recognised
+    expected_ref, expected = accent.phone(r.phone).recognized, accent.phone(y.phone).recognized
     shown = accent.phone(y.phone).ipa
     checked = rv.heard is not None and same(rv.heard.ipa, expected_ref)
     heard = yv.heard.ipa if yv.heard else ""
@@ -276,13 +276,13 @@ def _recognition(
     found: list[tuple[str, str, float]] = []
     weight = PHONE_SEVERITY * (1 - chance)
     if checked and not heard and chance < MAX_CHANCE_DELETED:
-        found.append((f"/{shown}/ not recognised", "deleted", weight))
+        found.append((f"/{shown}/ not recognized", "deleted", weight))
     elif checked and heard and not same(heard, expected) and chance < MAX_CHANCE_SUBSTITUTED:
-        found.append((f"recognised as [{heard}] instead of /{shown}/", "substituted", weight))
+        found.append((f"recognized as [{heard}] instead of /{shown}/", "substituted", weight))
     # An insertion counts only if the reference has none there.
     for where, mine, theirs in (("before", yv.before, rv.before), ("after", yv.after, rv.after)):
         if mine and not theirs:
-            note = f"[{_ipa(mine)}] recognised {where} it"
+            note = f"[{_ipa(mine)}] recognized {where} it"
             found.append((note, f"inserted-{where}", INSERTION_SEVERITY))
     return fields, found
 

@@ -31,7 +31,7 @@ def test_tracker_matches_the_full_analysis() -> None:
     analysis = analyze(SAMPLE_WAV, read_textgrid(SAMPLE_TEXTGRID))
     profile = live.Profile.of(analysis)
     frames = stream(live.Tracker(rate, profile), x, rate)
-    assert abs(frames[-1].t - sound.duration) < 0.1  # every stretch analysed, in order
+    assert abs(frames[-1].t - sound.duration) < 0.1  # every stretch analyzed, in order
     voiced = [f for f in frames if f.f0 is not None]
     assert len(voiced) > 0.3 * len(frames)
     # pitch in the same range as the full analysis
@@ -245,7 +245,7 @@ def test_live_is_fast_and_steady() -> None:
 
 def test_vowel_quality_along_the_pitch_line() -> None:
     """Every pitch frame inside a vowel has its F1, F2 (F1 below F2), none outside; placed
-    with a voice profile, as on the vowel chart, to colour the pitch line by."""
+    with a voice profile, as on the vowel chart, to color the pitch line by."""
     analysis = analyze(SAMPLE_WAV, read_textgrid(SAMPLE_TEXTGRID))
     assert len(analysis.vowel) == len(analysis.pitch)
     vowels = [(p.start, p.end) for p in analysis.phones if p.formants is not None]

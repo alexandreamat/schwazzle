@@ -51,7 +51,7 @@ log = logging.getLogger("schwazzle")
 # versus what broke on our side (500, 503: a plain message, the details in the server log).
 _SERVER_ERRORS = (AlignmentError, parselmouth.PraatError, OSError)
 SERVER_PROBLEM = (
-    "Something went wrong on our side while analysing. Please try again in a moment; if it "
+    "Something went wrong on our side while analyzing. Please try again in a moment; if it "
     "keeps happening, the details are in the server log."
 )
 GONE_ATTEMPT = "That take isn't stored any more. Record again."
@@ -367,7 +367,7 @@ def create_app(practice: Practice) -> FastAPI:
 def _read_upload(audio: UploadFile) -> bytes:
     data = audio.file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
-        raise fail(413, "TOO-LONG", "That recording is too long to analyse. Record a shorter one.")
+        raise fail(413, "TOO-LONG", "That recording is too long to analyze. Record a shorter one.")
     return data
 
 

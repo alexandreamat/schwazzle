@@ -1,7 +1,7 @@
 # schwazzle
 
 Accent analysis: score a recorded phrase against a native reference, explain the score per
-sound and feature, resynthesise the fix. Plan and pipeline: README.md.
+sound and feature, resynthesize the fix. Plan and pipeline: README.md.
 
 ## Architecture
 
@@ -17,7 +17,7 @@ sound and feature, resynthesise the fix. Plan and pipeline: README.md.
   `src/schwazzle/accents/<code>/` (accent.yaml, phones.yaml, repertoire.yaml, habits.yaml,
   words.yaml, sentences.yaml), loaded by `accent.py`. Must eventually support any accent or language.
 - Transcription: modern IPA (diphthongs as vowel + j/w, e.g. FLEECE /ij/), one symbol per
-  label. The recogniser's own symbols are kept separately (phones.yaml `heard`); diphthongs
+  label. The recognizer's own symbols are kept separately (phones.yaml `heard`); diphthongs
   are marked by `offglide`, never inferred from the symbol. Mergers (cot–caught...) are
   settings in accent.yaml, off by default; the owner wants splits kept apart by default.
 - Montreal Forced Aligner is an external command (own conda env), never a Python import.
@@ -25,9 +25,9 @@ sound and feature, resynthesise the fix. Plan and pipeline: README.md.
   (kalpy, models loaded once); align.py falls back to the command if it can't start.
 - Reference voice: Kokoro via kokoro-onnx; model files from GitHub releases into
   `$SCHWAZZLE_MODELS`.
-- Phone recogniser (mispronunciation detection): a wav2vec 2.0 CTC model from Hugging Face,
+- Phone recognizer (mispronunciation detection): a wav2vec 2.0 CTC model from Hugging Face,
   set per accent in accent.yaml, via transformers/torch (recognize.py, mdd.py). Optional at
-  run time: if it can't load, attempts are analysed without it.
+  run time: if it can't load, attempts are analyzed without it.
 
 ## Checks
 
@@ -36,7 +36,7 @@ uv run ruff check --fix && uv run ruff format && uv run mypy && uv run pytest -q
 uv run pytest -m slow   # real aligner, about 20 s
 ```
 
-mypy is strict. Test audio is CMU ARCTIC; keep its licence file next to it.
+mypy is strict. Test audio is CMU ARCTIC; keep its license file next to it.
 
 ## Cloud sessions
 
@@ -60,7 +60,7 @@ Kokoro files: `curl -sL -o $SCHWAZZLE_MODELS/<file>
 https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/<file>` for
 kokoro-v1.0.onnx and voices-v1.0.bin (or let tts.py download them).
 
-Also blocked: Hugging Face (Piper voices, SpeechBrain models, the phone recogniser: its slow
+Also blocked: Hugging Face (Piper voices, SpeechBrain models, the phone recognizer: its slow
 test skips), BAS WebMAUS, most speech
 corpora. PyPI and conda-forge work.
 
