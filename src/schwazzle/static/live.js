@@ -775,8 +775,8 @@ function renderDrill() {
   const panel = $("drill-panel");
   panel.innerHTML = "";
   const parts = drill.kind === "words"
-    ? [accentHabits, ...(result.comparison.stress?.length ? [stress] : []), intonation, vowelPitch, ...(result.comparison.pairs.some((p) => p.heard !== null) ? [phones] : []), duration]
-    : [accentHabits, sentenceStress, duration, intonation, vowelPitch];
+    ? [accentHabits, ...(result.comparison.stress?.length ? [stress] : []), intonation, ...(result.comparison.pairs.some((p) => p.heard !== null) ? [phones] : []), duration]
+    : [accentHabits, sentenceStress, duration, intonation];
   for (const draw of parts) {
     const sec = document.createElement("div");
     sec.className = "drill-part";

@@ -167,7 +167,7 @@
   .brand { color: inherit; text-decoration: none; }
   .brand h1 { font-size: 1.7rem; letter-spacing: -.02em; }
   .vp-key { display: flex; gap: 12px; align-items: center; margin: 4px 0 8px; }
-  .vp-key svg { flex: none; width: 120px; height: 120px; border-radius: 6px; }
+  .vp-key svg { flex: none; width: 96px; height: 96px; border-radius: 6px; }
   .vp-key p { margin: 0; }
   .wordmark { background: linear-gradient(90deg, var(--ref), #8b5cf6 55%, var(--you)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   /* the a upside down (ɐ, the IPA symbol): a turned letter keeps the wordmark's own font */
@@ -555,8 +555,12 @@ function vowelMap(L) {
 
 // A traced line (an F0 contour, a path on the vowel chart) drawn as a ribbon: as thick as the
 // voice is loud, thin where it fades, smoothed a little, tapering at both ends of each run.
-// `runs`: arrays of [x, y, level], level in dB below the loudest (null: unknown, mid width).
-function ribbon(runs, col, { max = 7, min = 1, opacity = 1, attrs = "" } = {}) {
+// `runs`: arrays of [x, y, level, ...], level in dB below the loudest (null: unknown, mid
+// width). `paint`, if given, colors it point by point (a point -> a color): each run is filled
+// with a gradient along x through its points' colors.
+let ribbons = 0;  // for the gradients' ids
+function ribbon(runs, col, { max = 7, min = 1, opacity = 1, attrs = "", paint = null } = {}) {
+  if (paint) return runs.map((run) => ribbonRun(run, paint, { max, min, opacity, attrs })).join("");
   let d = "";
   for (const run of runs) {
     const n = run.length;
@@ -580,6 +584,13 @@ function ribbon(runs, col, { max = 7, min = 1, opacity = 1, attrs = "" } = {}) {
     d += "M" + [...up, ...down].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join("L") + "Z";
   }
   return d ? `<path d="${d}" fill="${col}" fill-opacity="${opacity}" stroke="${col}" stroke-opacity="${opacity}" stroke-width="1" stroke-linejoin="round" ${attrs}/>` : "";
+}
+function ribbonRun(run, paint, options) {
+  if (run.length < 2) return "";
+  const id = "rb" + ++ribbons, x0 = run[0][0], x1 = run.at(-1)[0], span = x1 - x0 || 1;
+  const stops = run.map((pt) => `<stop offset="${((pt[0] - x0) / span).toFixed(4)}" stop-color="${paint(pt)}"/>`).join("");
+  return `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x0}" x2="${x1}" y1="0" y2="0">${stops}</linearGradient></defs>` +
+    ribbon([run], `url(#${id})`, options);
 }
 
 // Settings (the Settings menu) are the one thing remembered in this browser; pages are not.
@@ -1672,16 +1683,29 @@ function voicing(panel) {
 
 // ---------- Intonation ----------
 
+// The pitch (F0) contours of both speakers on one axis, yours time-aligned to the reference.
+// Where the vowels were measured (vowel_z), each line also takes the color of the vowel being
+// said, frame by frame (vowelColor, the vowel chart's colors), gray between vowels: the melody
+// and the vowels at once. The native speaker is then a wide pale band, you a line over it;
+// otherwise, the usual blue and orange.
 function intonation(panel) {
   header(panel, "Intonation");
-  panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span><span><i style="background:var(--you)"></i>you, time-aligned to the reference</span>${ghost ? '<span><i style="background:var(--you);opacity:.45"></i>dashed: your previous take</span>' : ""}</div>`);
-  const W = width(panel), H = 200, top = 10, plotH = H - 60, m = timeMaps(), L = 9;
   const ra = result.reference.analysis, ya = result.you.analysis, wins = windows();
+  const rz = result.reference.vowel_z, yz = result.you.vowel_z, colored = !!(rz && yz);
+  const paint = (pt) => (pt[3] ? vowelColor(pt[3]) : C.muted);
+  const band = "linear-gradient(90deg, #4f8dff, #9b6bff, #ff8c52, #3fc27a)";
+  panel.insertAdjacentHTML("beforeend", colored
+    ? `<div class="vp-key"><svg viewBox="0 0 96 96"></svg><div><div class="legend"><span><i style="background:${band};opacity:.45;height:10px"></i>reference</span><span><i style="background:${band}"></i>you, time-aligned to the reference</span>${ghost ? '<span><i style="background:var(--you);opacity:.45"></i>dashed: your previous take</span>' : ""}</div>
+      <p class="small muted">The lines take the color of the vowel being said (the vowel chart, left), gray between vowels: the same color in the same place, the same vowel.</p></div></div>`
+    : `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span><span><i style="background:var(--you)"></i>you, time-aligned to the reference</span>${ghost ? '<span><i style="background:var(--you);opacity:.45"></i>dashed: your previous take</span>' : ""}</div>`);
+  if (colored) vowelKey(panel.querySelector(".vp-key svg"));
+  const W = width(panel), H = 200, top = 10, plotH = H - 60, m = timeMaps(), L = 9;
   for (const win of wins) {
     const span = win.r1 - win.r0;
     const X = (t) => (t - win.r0) / span * W, Y = (st) => top + (L - Math.max(-L, Math.min(L, st))) / (2 * L) * plotH;
-    // the contour in runs of voice: [x, y, loudness] (loudness: dB below the loudest)
-    const runsOf = (a, map) => {
+    // the contour in runs of voice: [x, y, loudness, vowel] (loudness: dB below the loudest;
+    // vowel: its F1, F2 z-scores, null between vowels)
+    const runsOf = (a, map, zs = null) => {
       if (!a.median_f0) return [];
       const runs = [];
       let prev = -1;
@@ -1689,7 +1713,7 @@ function intonation(panel) {
         const tt = map(t);
         if (tt < win.r0 || tt > win.r1) { prev = -1; return; }
         if (prev < 0 || t - prev > 0.03) runs.push([]);
-        runs.at(-1).push([X(tt), Y(12 * Math.log2(f / a.median_f0)), a.loudness?.[i] ?? null]);
+        runs.at(-1).push([X(tt), Y(12 * Math.log2(f / a.median_f0)), a.loudness?.[i] ?? null, zs?.[i] ?? null]);
         prev = t;
       });
       return runs;
@@ -1715,8 +1739,12 @@ function intonation(panel) {
     // Your previous take of the same text, faint, to see what changed (practice screens).
     if (ghost) s += `<path d="${line(runsOf(ghost.you.analysis, timeMaps(ghost).youToRef))}" fill="none" stroke="${C.you}" stroke-width="2" stroke-dasharray="5 4" opacity=".45" pointer-events="none"/>`;
     // Each contour is drawn twice: visibly, and as a wide invisible stroke that takes the taps.
-    for (const [who, runs, col] of [["ref", runsOf(ra, (t) => t), C.ref], ["you", runsOf(ya, m.youToRef), C.you]]) {
-      s += ribbon(runs, col, { opacity: 0.9, attrs: 'pointer-events="none"' }) +
+    for (const [who, runs, col] of [["ref", runsOf(ra, (t) => t, rz), C.ref], ["you", runsOf(ya, m.youToRef, yz), C.you]]) {
+      const look = !colored ? { opacity: 0.9 }
+        : who === "ref" ? { paint, min: 5, max: 16, opacity: 0.45 } : { paint, min: 1.5, max: 6 };
+      // your line over the band: edged in the background color, so it stands apart from it
+      if (colored && who === "you") s += ribbon(runs, C.bg, { min: 4.5, max: 9, attrs: 'pointer-events="none"' });
+      s += ribbon(runs, col, { ...look, attrs: 'pointer-events="none"' }) +
         `<path class="curve" data-curve="${who}" d="${line(runs)}" fill="none" stroke="transparent" stroke-width="18" stroke-linejoin="round"><title>${who === "ref" ? "Reference" : "You"}</title></path>`;
     }
     for (const [p, i] of pairsInView()) {
@@ -1744,45 +1772,6 @@ function intonation(panel) {
     }
   }
   notesList(panel, "pitch", { plays: false });
-}
-
-// Intonation and vowel color: each speaker's pitch line, one above the other on the same
-// time axis (yours time-aligned), colored frame by frame by the vowel being said (vowelColor,
-// the vowel chart's colors) and gray between vowels: the melody and the vowels at once.
-function vowelPitch(panel) {
-  const ra = result.reference.analysis, ya = result.you.analysis;
-  const rz = result.reference.vowel_z, yz = result.you.vowel_z;
-  if (!rz || !yz) return;
-  header(panel, "Intonation and vowel color");
-  panel.insertAdjacentHTML("beforeend", `<div class="vp-key"><svg viewBox="0 0 96 96" id="vp-key"></svg><p class="small muted">Each vowel has its color, as on the vowel chart: the line takes the color of the vowel you're saying. The same colors in the same places mean the same vowels.</p></div>`);
-  vowelKey($("vp-key"));
-  const W = width(panel), row = 92, gap = 18, top = 6, H = top + 2 * row + gap + 46, m = timeMaps(), L = 9;
-  for (const win of windows()) {
-    const span = win.r1 - win.r0, X = (t) => (t - win.r0) / span * W;
-    let s = "";
-    const lane = (a, zs, map, y0, name) => {
-      const Y = (st) => y0 + (L - Math.max(-L, Math.min(L, st))) / (2 * L) * row;
-      s += `<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="${C.grid}"/><text x="0" y="${y0 + 11}" class="muted-t" style="font-size:11px">${name}</text>`;
-      if (!a.median_f0) return;
-      a.pitch.forEach(([t, f], i) => {
-        const next = a.pitch[i + 1];
-        if (!next || next[0] - t > 0.03) return;
-        const t0 = map(t), t1 = map(next[0]);
-        if (t0 < win.r0 || t1 > win.r1) return;
-        const z = zs[i], loud = Math.max(0, Math.min(1, 1 + (a.loudness?.[i] ?? -15) / 30));
-        const col = z ? vowelColor(z) : C.axis, w = z ? 2 + 5 * loud : 1.5;
-        s += `<line x1="${X(t0).toFixed(1)}" y1="${Y(12 * Math.log2(f / a.median_f0)).toFixed(1)}" x2="${X(t1).toFixed(1)}" y2="${Y(12 * Math.log2(next[1] / a.median_f0)).toFixed(1)}" stroke="${col}" stroke-width="${w.toFixed(1)}" stroke-linecap="round"/>`;
-      });
-    };
-    lane(ra, rz, (t) => t, top, "native speaker");
-    lane(ya, yz, m.youToRef, top + row + gap, "you");
-    const y = top + 2 * row + gap + 8;
-    for (const w of win.words) {
-      const x0 = Math.max(0, X(w.start)), x1 = Math.min(W, X(w.end));
-      s += `<g class="hit" data-word="${w.index}"><rect x="${x0 + 1}" y="${y}" width="${Math.max(1, x1 - x0 - 2)}" height="20" rx="4" fill="${C.chip}"/>${label(x0, x1, y + 14, w.word, "", 13)}</g>`;
-    }
-    panel.insertAdjacentHTML("beforeend", `<div class="phrase">${phraseTitle(win, windows().length > 1)}<svg viewBox="0 0 ${W} ${H}" height="${H}">${s}</svg></div>`);
-  }
 }
 
 // The color key: the vowel chart painted with its colors, with the native speaker's vowels on

@@ -115,11 +115,13 @@ The home page has a card for each level, the full check and the habits session:
    **Vowel color.** Every vowel quality has a color, and the chart is painted with them (the
    live dot takes the color of where it is): close front (FLEECE) blue, close back (GOOSE)
    violet, open back (FATHER) orange, open front (TRAP) green, blended in between (in OKLab,
-   where an even mix looks even), so the central vowels (schwa) are a neutral gray. Words and
-   Phrases show **Intonation and vowel color**: the native speaker's pitch line above yours on
-   one time axis, each colored frame by frame by the vowel being said (F1, F2 measured at every
-   pitch frame inside a vowel, placed with the reference voice's profile as on the chart; gray
-   between vowels): the melody and the vowels at once, side by side.
+   where an even mix looks even), so the central vowels (schwa) are a neutral gray. The
+   **Intonation** chart (Words, Phrases, the full check) uses them: both pitch lines on one
+   axis, yours time-aligned, each colored frame by frame by the vowel being said (F1, F2
+   measured at every pitch frame inside a vowel, placed with the reference voice's profile as
+   on the chart; gray between vowels), the native speaker a wide pale band, you a line over it,
+   with the color key beside: the melody and the vowels at once. Without vowel measurements
+   (an accent with no calibration) it is the usual blue and orange.
 2. **Diphthongs**, live: the seven of American English (/ij/ fleece, /ej/ face, /aj/ price,
    /oj/ choice, /ʉw/ goose, /ow/ goat, /aw/ mouth) as arrows, the native speaker's movement; your
    voice draws its path; by word, the start and end circles turn green where it started and ended.
