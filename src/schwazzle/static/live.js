@@ -257,13 +257,6 @@ function stopLive() {
   return done.finally(() => me.stream.getTracks().forEach((t) => t.stop()));
 }
 
-// A record button while its take is processed: disabled, saying so.
-function busy(button, on, label) {
-  button.classList.remove("recording");
-  button.disabled = on;
-  button.textContent = on ? "Processing…" : label;
-}
-
 // ---------- live vowels and diphthongs ----------
 
 let setups = {};  // voice -> live setup from the server
@@ -285,7 +278,7 @@ async function openGym(kind) {
   setStatus($("gym-error"), "");
   $("gym-main").hidden = true;
   try {
-    setStatus($("gym-error"), "Preparing…");
+    waiting($("gym-error"), "Preparing…");
     gym.setup = await getSetup();
     await decode(gym.setup.audio_url);
     setStatus($("gym-error"), "");
@@ -344,7 +337,7 @@ $("gym-hear").addEventListener("click", () => {
 $("gym-live").addEventListener("click", async () => {
   if (live) { stopLive(); gymLiveButton(false); return drawTrace(); }
   setStatus($("gym-status"), "");
-  $("gym-live").disabled = true;
+  busy($("gym-live"), true);
   try {
     // dots at once with the current voice; until you've chosen one, the server also picks
     // the native voice nearest yours from your first words and switches to it (useVoice)
@@ -354,7 +347,7 @@ $("gym-live").addEventListener("click", async () => {
     });
     gymLiveButton(true);
   } catch (e) { showError($("gym-status"), e.message, e.code || "MIC-ERROR"); }
-  $("gym-live").disabled = false;
+  busy($("gym-live"), false);
   drawTrace();
 });
 
@@ -516,7 +509,7 @@ function endTake(take, end) {
 const WORD_TIMEOUT = 4000;  // ms for the server to measure a word
 async function measureTry(t0, t1) {
   const n = ++gym.try, t = targetsOfKind()[gym.target], status = $("gym-status");
-  setStatus(status, "Measuring…");
+  waiting(status, "Measuring…");
   const form = new FormData(), audio = heard(live, t0, t1);
   form.append("audio", audio, "try.wav");
   form.append("ipa", t.ipa);
@@ -554,9 +547,10 @@ $("gym-yours").addEventListener("click", async () => {
 $("gym-fixed").addEventListener("click", async () => {
   const x = gym.heardTry, b = $("gym-fixed");
   if (!x) return;
+  busy(b, true);
   try {
     if (!x.fixed) {
-      setStatus($("gym-status"), "Making it…");
+      waiting($("gym-status"), "Making it…");
       const form = new FormData();
       form.append("audio", x.audio, "try.wav");
       form.append("text", x.t.example);
@@ -572,6 +566,7 @@ $("gym-fixed").addEventListener("click", async () => {
     const buf = await decode(x.fixed);
     if (gym.heardTry === x) playSpan(x.fixed, 0, buf.duration, b, "fixed");
   } catch (e) { if (gym.heardTry === x) showError($("gym-status"), e.message, e.code); }
+  busy(b, false);
 });
 
 // How a try's vowel is found: by sound (its steady middle, any sound) or by word (the
@@ -628,6 +623,7 @@ function practise(kind, text) {
 function openDrill(kind) {
   showScreen("drill");  // stops the microphone
   drill.visit += 1;  // a take still being analysed from before is dropped
+  $("drill-rec").classList.remove("recording");
   busy($("drill-rec"), false, "Record");
   setStatus($("drill-status"), "");
   const changed = drill.kind !== kind || !$("drill-item").dataset.ready;
@@ -683,16 +679,23 @@ async function drillText(text, force = false) {
   showSay();
   $("drill-panel").innerHTML = $("drill-live").innerHTML = $("drill-zoom").innerHTML = $("drill-score").innerHTML = "";
   $("drill-more").hidden = true;
+  setStatus($("drill-status"), "");
+  // the native recording first: until it's in, its button and Record wait, spinning
+  const buttons = [$("drill-hear"), $("drill-rec")];
+  for (const b of buttons) busy(b, !!text);
   if (!text) return;
-  setStatus($("drill-status"), "Preparing the native recording…");
   try {
     const r = await api("/api/reference", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: $("voice").value }) });
-    if (drill.text !== text) return;
+    if (drill.text !== text) return;  // another text is loading: its buttons stay busy
     await decode(r.reference.audio_url);
+    if (drill.text !== text) return;
     drill.ref = r.reference;
     showSay();
-    setStatus($("drill-status"), "");
-  } catch (e) { showError($("drill-status"), e.message, e.code); }
+  } catch (e) {
+    if (drill.text !== text) return;
+    showError($("drill-status"), e.message, e.code);
+  }
+  for (const b of buttons) busy(b, false);
 }
 
 // The text to say, and once the native recording is in: in a phrase, the word the native
@@ -711,12 +714,16 @@ function showSay() {
   }
 }
 
-$("drill-hear").addEventListener("click", () => { if (drill.ref) playSpoken(drill.ref, $("drill-hear"), "ref"); });
+$("drill-hear").addEventListener("click", () => {
+  if (drill.ref) playSpoken(drill.ref, $("drill-hear"), "ref");
+  else drillText(drill.text, true);  // it failed to load (the error is shown): try again
+});
 
 $("drill-rec").addEventListener("click", async () => {
   const btn = $("drill-rec");
   if (live) {
-    busy(btn, true);
+    btn.classList.remove("recording");
+    busy(btn, true, "Processing…");
     const take = await stopLive();
     if (take) await drillSubmit(take);
     busy(btn, false, "Record again");
@@ -814,7 +821,7 @@ function renderDrill() {
 // the native voice as American (2-3% for "house" and "about"), so its score is noise.
 async function drawDrillScore() {
   const box = $("drill-score"), r = drill.result, scored = drill.kind === "phrases";
-  box.innerHTML = `<div class="card score">${scored ? `<h3>How native <span class="muted small">measuring…</span></h3><div id="drill-native"></div>` : ""}
+  box.innerHTML = `<div class="card score">${scored ? `<h3>How native <span class="muted small spin">measuring…</span></h3><div id="drill-native"></div>` : ""}
     <h4 style="margin:${scored ? "14px" : "0"} 0 6px">Corrected</h4>
     <p class="small muted" style="margin:0 0 6px">Your take with its timing, pitch and vowels set to the native speaker's.</p>
     <span class="plays"><button class="y" id="drill-p-you">▶ You</button><button class="secondary" id="drill-p-fixed">▶ You, corrected</button></span>
@@ -822,14 +829,16 @@ async function drawDrillScore() {
   $("drill-p-you").addEventListener("click", () => playSpoken(r.you, $("drill-p-you"), "you"));
   $("drill-p-fixed").addEventListener("click", async () => {
     const b = $("drill-p-fixed");
-    setStatus($("drill-fix-status"), "Making it…");
+    busy(b, true);
+    waiting($("drill-fix-status"), "Making it…");
     try {
       const { audio_url } = await api(`/api/attempts/${encodeURIComponent(r.id)}/corrected`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fixes: ["duration", "intonation", "vowels"] }),
       });
       setStatus($("drill-fix-status"), "");
+      busy(b, false);
       if (drill.result === r) await playAll(audio_url, b, "fixed");
-    } catch (e) { showError($("drill-fix-status"), e.message, e.code); }
+    } catch (e) { busy(b, false); showError($("drill-fix-status"), e.message, e.code); }
   });
   if (!scored) return;
   try {

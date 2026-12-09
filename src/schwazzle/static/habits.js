@@ -49,8 +49,8 @@ function hbLeave() {
 
 $("hb-start").addEventListener("click", async () => {
   const btn = $("hb-start");
-  btn.disabled = true;
-  setStatus($("hb-status"), "Starting…");
+  busy(btn, true);
+  waiting($("hb-status"), "Starting…");
   try {
     hb.session = await api("/api/habits", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -71,7 +71,7 @@ $("hb-start").addEventListener("click", async () => {
   } catch (e) {
     hb.session = null;
     showError($("hb-status"), e.message, e.code);
-  } finally { btn.disabled = false; }
+  } finally { busy(btn, false); }
 });
 
 // Prepare the native recordings of the coming lines, so their analysis needn't wait for them.
@@ -236,7 +236,7 @@ function renderDiagnosis() {
   const box = $("hb-diagnosis"), d = hb.diagnosis;
   if (!hb.session) { box.innerHTML = ""; return; }
   if (hb.diagnosing) {
-    box.innerHTML = `<div class="card"><h3>Accent score <span class="muted small">measuring…</span></h3></div>`;
+    box.innerHTML = `<div class="card"><h3>Accent score <span class="muted small spin">measuring…</span></h3></div>`;
     return;
   }
   if (hb.diagnosisError) {
@@ -321,8 +321,10 @@ async function playExample(b) {
   const line = hb.session.lines.find((l) => l.index === e?.line);
   if (!line) return;
   const url = who === "ref" ? line.ref_audio_url : line.you_audio_url, [t0, t1] = who === "ref" ? e.ref_time : e.you_time;
+  busy(b, true);
   try {
     await decode(url);
+    busy(b, false);
     playSpan(url, t0 - 0.15, t1 + 0.15, b, who);
-  } catch (err) { showError($("hb-status"), "Couldn't play it: " + err.message); }
+  } catch (err) { busy(b, false); showError($("hb-status"), "Couldn't play it: " + err.message); }
 }

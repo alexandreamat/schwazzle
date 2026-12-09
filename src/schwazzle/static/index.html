@@ -45,6 +45,12 @@
   @keyframes live-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, #1a7f37 35%, transparent); } }
   button.link { background: none; color: var(--accent); padding: 8px 0; font-weight: 500; }
   button:disabled { opacity: .45; cursor: default; }
+  /* busy(): a button whose action is under way, and a status line saying what it waits for */
+  button.busy:disabled { opacity: .75; }
+  button.busy::after, .status.busy::before, .spin::before { content: ""; display: inline-block; width: .8em; height: .8em; margin: 0 0 0 .5em; vertical-align: -.08em;
+    border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+  .status.busy::before, .spin::before { margin: 0 .5em 0 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .row > .grow { flex: 1 1 200px; }
   .muted, .status { color: var(--muted); }
@@ -604,7 +610,18 @@ function showMergers() {
     saveSettings();
   });
 }
-function setStatus(el, text) { if (text) shown(); el.className = el.className.replace(/\balert\b/, "").trim() || "status"; el.innerHTML = esc(text); }
+function setStatus(el, text) { if (text) shown(); el.className = el.className.replace(/\b(alert|busy)\b/g, "").trim() || "status"; el.innerHTML = esc(text); }
+// A status line while something is on its way: the text with a spinner.
+function waiting(el, text) { setStatus(el, text); el.classList.add("status", "busy"); }
+// A button that can't act until something is ready, or whose action is under way: disabled
+// (so a tap can't go unanswered: a disabled button gets no clicks) and spinning. `label`, if
+// given, replaces its text.
+function busy(button, on, label) {
+  shown();
+  button.disabled = on;
+  button.classList.toggle("busy", on);
+  if (label !== undefined) button.textContent = label;
+}
 function showError(el, message, code = "") { shown(); el.className = "alert"; el.innerHTML = `<div><b>That didn't work</b>${esc(message)}${code ? ` <code>${esc(code)}</code>` : ""}</div>`; }
 
 async function api(path, options) {
@@ -716,13 +733,15 @@ async function loadReference() {
   if (refFor === key) return;
   refFor = key;
   $("ref-audio").removeAttribute("src");
-  setStatus($("ref-status"), "Preparing the native recording (up to half a minute the first time)…");
+  $("ref-audio").hidden = true;  // a player with nothing in it looks playable: the spinner instead
+  waiting($("ref-status"), "Preparing the native recording (up to half a minute the first time)…");
   try {
     const r = await api("/api/reference", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice }),
     });
     if (refFor !== key) return;
     $("ref-audio").src = r.reference.audio_url;
+    $("ref-audio").hidden = false;
     setStatus($("ref-status"), "");
   } catch (e) {
     refFor = null;
@@ -820,8 +839,9 @@ function keepTake(blob, name) {
 $("analyse").addEventListener("click", () => take && submit(take.blob, take.name));
 
 async function submit(blob, name) {
-  $("record").disabled = $("pick").disabled = $("analyse").disabled = true;
-  setStatus($("status"), "Analysing your recording (a few seconds)…");
+  $("record").disabled = $("pick").disabled = true;
+  busy($("analyse"), true);
+  waiting($("status"), "Analysing your recording (a few seconds)…");
   const form = new FormData();
   form.append("audio", blob, name);
   form.append("text", currentText());
@@ -835,7 +855,8 @@ async function submit(blob, name) {
   } catch (e) {
     showError($("status"), e.message, e.code);
   } finally {
-    $("record").disabled = $("pick").disabled = $("analyse").disabled = false;
+    $("record").disabled = $("pick").disabled = false;
+    busy($("analyse"), false);
   }
 }
 
@@ -1100,7 +1121,7 @@ async function updateCorrected() {
   const key = result.id + ":" + fixes.sort().join("+"), id = result.id;
   try {
     if (!corrected[key]) {
-      setStatus($("fix-status"), "Making the corrected version…");
+      waiting($("fix-status"), "Making the corrected version…");
       const r = await api(`/api/attempts/${encodeURIComponent(id)}/corrected`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fixes }),
       });
@@ -1463,7 +1484,7 @@ function vowelDetail(panel, p, i) {
   panel.insertAdjacentHTML("beforeend", `<div class="vowel">
     <h4><span class="ipa">/${esc(p.ipa)}/</span> in “${esc(p.word)}”</h4>
     ${playButtons(i)}
-    <div class="spectrum" id="${id}"><span class="muted small">Loading…</span></div>
+    <div class="spectrum" id="${id}"><span class="muted small spin">Loading…</span></div>
   </div>`);
   const box = document.getElementById(id);
   let failed = null;

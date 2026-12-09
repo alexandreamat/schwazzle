@@ -300,6 +300,11 @@ drew nothing (a noisy room; a Diphthongs session) and on none of the rest. Crash
 the server not answering (SERVER-TIMEOUT, NO-CONNECTION) and a silent microphone
 (NO-MIC-SIGNAL) were already shown. Every code is logged.
 
+**Waiting looks like waiting.** A button that can't act yet (its native recording still being
+made, its take being analysed) is disabled and spins: `busy(button, on)`, one helper for every
+such button, so it can't be tapped into nothing. A status line waiting on the server spins too
+(`waiting(el, text)`), and the Full check hides its native player until there is something in it.
+
 **Logs and recordings** (trace.py), for finding out why something was slow or wrong, and for
 trying changes on real takes: `data/logs/events.jsonl` has each request's time, and the page's
 errors, freezes and slow requests. `data/recordings/` keeps every recording the page sends

@@ -12,7 +12,7 @@ function getScore(id) {
 // if given), the accents heard, and the words that sound least native.
 async function scoreCard(box, r, previous = null) {
   palette();
-  box.innerHTML = `<div class="card"><h3>Accent score <span class="muted small">measuring…</span></h3></div>`;
+  box.innerHTML = `<div class="card"><h3>Accent score <span class="muted small spin">measuring…</span></h3></div>`;
   let s, before = null;
   try {
     s = await getScore(r.id);
