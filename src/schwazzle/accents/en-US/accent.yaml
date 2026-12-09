@@ -10,8 +10,8 @@ aligner:
 # Reference voice: Kokoro text-to-speech.
 tts:
   lang: en-us
-  voices:  # the first is the default
-    af_heart: American, female
+  voices:  # the first is the default. Both keep cot and caught apart (af_heart doesn't)
+    af_bella: American, female
     am_michael: American, male
   # Every American voice Kokoro has. They all say the calibration words below; each vowel's
   # live target is where they agree (the median, each placed in its own vowel space), so no

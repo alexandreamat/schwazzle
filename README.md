@@ -311,7 +311,11 @@ land on single overtones when they are far apart, as in a higher voice: the fema
 1995). So the overtones are smoothed out first (the cepstrum above 0.6 pitch periods is
 dropped) and LPC is fitted to what is left, the outline of the resonances. Live, it measures
 every 5 ms: frame-to-frame steps of the dot went from 0.31 z (median, Burg every 20 ms) to
-0.20, the largest from 1.31 to 1.00, at 10% of real time.
+0.20, the largest from 1.31 to 1.00, at 10% of real time. (Tried and dropped: an outline that
+links the harmonics' peaks instead of smoothing through them, the "true envelope" of Röbel and
+Rodet. On the 20 panel voices below, a vowel landed nearest the same vowel of another voice
+58-64% of the time, against 81% with smoothing: with few harmonics under F1, an outline through
+their peaks bends toward the loudest one, as Burg did.)
 
 **Where a native vowel sits** (the circle). Test: the male and female voices speak the same
 accent, so after each is placed with its own vowel space, every vowel should land on the
@@ -331,7 +335,9 @@ vowel space, and a vowel's target is the median over the voices (live.py `consen
 agree closely: a voice sits 0.13-0.38 z from the targets on average (af_nova 0.68, two vowels
 misread). About half of them merge cot and caught ("hawed" within 0.65 z of "hod"); the
 accent keeps the two apart by default, so those two targets come from the 10 voices that do
-(0.77 z apart, against 0.49 with every voice). Vowels without an h_d word (the diphthongs of "price", "mouth", "choice", the
+(0.77 z apart, against 0.49 with every voice). The voices to listen to keep them apart too:
+am_michael (1.61 z) and af_bella (1.21; af_heart, the female voice before, says them 0.23
+apart). Vowels without an h_d word (the diphthongs of "price", "mouth", "choice", the
 unstressed ones) keep the median over their eight words (phones.yaml `words`). æ is barely
 more open than ɛ in American English (Hillenbrand, men: F1 588 and 580 Hz), so their circles
 can overlap; the two differ more in length and a slight glide. (Tried and dropped, on the

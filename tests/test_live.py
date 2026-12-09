@@ -150,7 +150,7 @@ def test_every_recording_is_kept(practice: Practice) -> None:
                 "/api/attempt", files=files, data={"text": SAMPLE_TEXT, "voice": voice}
             )
 
-    r = send("af_heart")
+    r = send("af_bella")
     assert r.status_code == 200, r.text
     assert send("nobody").status_code == 400  # no such voice
     good, failed = trace.recordings(practice.data_dir, "attempt")
@@ -299,7 +299,7 @@ def test_vowel_quality_along_the_pitch_line() -> None:
     reason=f"Montreal Forced Aligner not installed (`mfa` on PATH, or set {MFA_ENV})",
 )
 def test_male_and_female_voices_place_vowels_alike(tmp_path: Path) -> None:
-    """The male and female reference voices speak the same accent, so once each is placed with
+    """Two panel voices, female and male, speak the same accent, so once each is placed with
     its own vowel space, each vowel of the calibration words lands nearest the other voice's
     same vowel, for all but at most two of them (the voices say "had" and "hawed" a little
     differently: README). Synthesizes and aligns the reference words: about a minute."""
