@@ -286,15 +286,25 @@ def create_app(practice: Practice) -> FastAPI:
 
     @app.websocket("/api/live")
     async def live_stream(ws: WebSocket) -> None:
-        """First message: JSON {"rate": Hz, "profile": {...} or null}. Then binary messages of
-        16-bit little-endian mono samples; each is answered with {"n": how many have come
-        (to time the round trip), "frames": [...]: the frames it completes}. A text message
+        """First message: JSON {"rate": Hz, "profile": {...} or null, "voices": true to have the
+        reference voice nearest yours picked instead}. Then binary messages of 16-bit
+        little-endian mono samples; each is answered with {"n": how many have come (to time
+        the round trip), "frames": [...]: the frames it completes, "voice": the voice picked,
+        once it is}. A text message
         {"perf": {...}} is the page's timings, kept with the session's record (trace.py)."""
         await ws.accept()
         try:
             hello = await ws.receive_json()
             profile = live.Profile.from_dict(hello["profile"]) if hello.get("profile") else None
-            tracker = live.Tracker(float(hello["rate"]), profile)
+            voices = (
+                {
+                    v: (await run_in_threadpool(practice.live_setup, v)).reference
+                    for v in practice.accent.voices
+                }
+                if hello.get("voices") and profile is None
+                else None
+            )
+            tracker = live.Tracker(float(hello["rate"]), profile, voices)
             record = journal.live(hello)
         except (ValueError, KeyError, TypeError) as e:
             await ws.close(code=1003, reason=str(e)[:120])
@@ -318,7 +328,10 @@ def create_app(practice: Practice) -> FastAPI:
                 frames = await run_in_threadpool(tracker.feed, x)
                 ms = (time.perf_counter() - start) * 1000
                 record.chunk(data, ms, len(frames), sum(f.z is not None for f in frames))
-                await ws.send_json({"n": n, "frames": [f.to_dict() for f in frames]})
+                reply: dict[str, Any] = {"n": n, "frames": [f.to_dict() for f in frames]}
+                if tracker.voice:
+                    reply["voice"] = tracker.voice
+                await ws.send_json(reply)
         except WebSocketDisconnect:
             pass
         finally:

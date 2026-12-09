@@ -16,12 +16,18 @@ that position is one a human vowel can have (within MAX_Z of your mean).
 Lobanov z-scores need the speaker's vowel space: the mean and spread of their F1 and F2.
 A whole-text analysis takes them from that text's vowels. Live, there is no text, so they
 come from a `Profile`: the reference voice's, measured on a short list of words, one per
-vowel (accent.yaml, `calibration`). Your voice is placed with it too, so the chart fits best
-with the reference voice nearest yours.
+vowel (accent.yaml, `calibration`). Your voice is placed with it too, so it must be the
+reference voice nearest yours: a lower voice has every resonance lower, and against a higher
+voice's profile all its vowels land off target (the owner's FLEECE: none of 218 frames in its
+circle against the female voice, 88 of 239 against the male one). Given every reference
+voice's profile, a Tracker picks that voice itself (`nearest_voice`) after PICK_VOICE seconds
+of your voice, the pitch searched over the whole human range until then, and no vowel placed.
 """
 
 from __future__ import annotations
 
+import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -34,6 +40,10 @@ from schwazzle.measure import Analysis, Phone, default_formant_ceiling
 STEP = 0.02  # s between frames
 CONTEXT = 0.1  # s of earlier sound analysed with each new chunk (pitch needs a few periods)
 LEVEL_WINDOW = 0.03  # s, for the loudness of a frame
+# Choosing the reference voice nearest yours: after PICK_VOICE seconds of your voice, counted
+# only in unbroken runs of at least PICK_RUN frames (a room's noise passes as voice for a frame
+# or two at a time, often far higher: 450-495 Hz in the owner's).
+PICK_VOICE, PICK_RUN = 0.5, 5
 # frames: F1 and F2 are the median of the last few voiced frames, so one frame the formant
 # tracker misread does not move the dot
 SMOOTH = 5
@@ -131,21 +141,35 @@ class Frame:
 class Tracker:
     """Feed it sound as it arrives; it returns the frames that sound completes."""
 
-    def __init__(self, rate: float, profile: Profile | None = None) -> None:
+    def __init__(
+        self,
+        rate: float,
+        profile: Profile | None = None,
+        voices: Mapping[str, Profile] | None = None,
+    ) -> None:
+        """`profile`: the reference voice to place yours with; or `voices`, every reference
+        voice's profile, to pick the one nearest yours (`voice`) once you've spoken."""
         if not 8000 <= rate <= 96000:
             raise ValueError("unsupported sample rate")
         self.rate = rate
-        self.profile = profile
-        f0 = profile.median_f0 if profile else None
-        self.pitch_floor = max(50.0, 0.6 * f0) if f0 else 75.0
-        self.pitch_ceiling = min(800.0, 2.2 * f0) if f0 else 500.0
-        self.formant_ceiling = profile.formant_ceiling if profile else default_formant_ceiling(f0)
+        self.voices = dict(voices or {}) if profile is None else {}
+        self.voice: str | None = None
+        self._use(profile)
         self._buf = np.zeros(0)
         self._buf_start = 0.0  # s, time of _buf[0]
         self._next = STEP  # s, time of the next frame to emit
         self._peak = -np.inf  # dB, loudest frame so far
         self._voiced_f0: list[float] = []  # for semitones without a profile
         self._recent: list[tuple[float, float]] = []  # the last voiced F1, F2 (Hz)
+        self._run: list[float] = []  # F0 of the current run of voice (Hz)
+        self._heard: list[float] = []  # F0 in runs of at least PICK_RUN frames, to pick a voice
+
+    def _use(self, profile: Profile | None) -> None:
+        self.profile = profile
+        f0 = profile.median_f0 if profile else None
+        self.pitch_floor = max(50.0, 0.6 * f0) if f0 else 75.0
+        self.pitch_ceiling = min(800.0, 2.2 * f0) if f0 else 500.0
+        self.formant_ceiling = profile.formant_ceiling if profile else default_formant_ceiling(f0)
 
     def feed(self, samples: np.ndarray) -> list[Frame]:
         x = np.asarray(samples, dtype=np.float64).ravel()
@@ -195,8 +219,11 @@ class Tracker:
             z = None
             if f0v is None:
                 self._recent = []  # a pause: the next vowel starts afresh
+                self._run = []
             else:
                 self._voiced_f0.append(f0v)
+                if self.voices and self.voice is None:
+                    self._pick(f0v)
                 f1, f2 = formant.get_value_at_time(1, t), formant.get_value_at_time(2, t)
                 if self.profile and np.isfinite(f1) and np.isfinite(f2):
                     self._recent = [*self._recent[-(SMOOTH - 1) :], (float(f1), float(f2))]
@@ -205,11 +232,26 @@ class Tracker:
             out.append(Frame(t, float(level), f0v, self._semitones(f0v), z))
         return out
 
+    def _pick(self, f0: float) -> None:
+        self._run.append(f0)
+        if len(self._run) == PICK_RUN:
+            self._heard += self._run
+        elif len(self._run) > PICK_RUN:
+            self._heard.append(f0)
+        if len(self._heard) * STEP >= PICK_VOICE:
+            self.voice = nearest_voice(self.voices, float(np.median(self._heard)))
+            self._use(self.voices[self.voice])
+
     def _semitones(self, f0: float | None) -> float | None:
         if f0 is None:
             return None
         ref = self.profile.median_f0 if self.profile else float(np.median(self._voiced_f0))
         return float(12 * np.log2(f0 / ref))
+
+
+def nearest_voice(voices: Mapping[str, Profile], f0: float) -> str:
+    """The voice whose median pitch is nearest `f0` (Hz), in semitones."""
+    return min(voices, key=lambda v: abs(math.log2(f0 / voices[v].median_f0)))
 
 
 def _bounded(z: tuple[float, float]) -> tuple[float, float] | None:

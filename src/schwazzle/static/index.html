@@ -32,7 +32,17 @@
   textarea { min-height: 70px; resize: vertical; margin-top: 8px; }
   button { padding: 12px 16px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 600; cursor: pointer; }
   button.secondary { background: var(--button2); color: var(--fg); }
-  button.recording { background: var(--bad); }
+  /* two kinds of microphone button: Live (Vowels, Diphthongs: measured as you speak, nothing
+     kept) in green; Record (a take, analysed after) with a red dot */
+  button.rec, button.live { background: var(--button2); color: var(--fg); }
+  button.rec::before { content: "● "; color: var(--bad); }
+  button.rec.recording { background: var(--bad); color: #fff; }
+  button.rec.recording::before { content: "■ "; color: inherit; }
+  button.rec:disabled::before { content: none; }
+  button.live::before { content: "◉ "; color: #1a7f37; }
+  button.live.on { background: #1a7f37; color: #fff; animation: live-pulse 1.6s ease-in-out infinite; }
+  button.live.on::before { content: "■ "; color: inherit; }
+  @keyframes live-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, #1a7f37 35%, transparent); } }
   button.link { background: none; color: var(--accent); padding: 8px 0; font-weight: 500; }
   button:disabled { opacity: .45; cursor: default; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -262,7 +272,7 @@
     <p class="say" id="gym-say"></p>
     <div class="row">
       <button class="secondary" id="gym-hear">▶ Native</button>
-      <button class="grow" id="gym-live">● Speak now</button>
+      <button class="grow live" id="gym-live">Live</button>
     </div>
     <p id="gym-status" style="min-height:1.4em;margin:8px 0 0"></p>
     <div class="row" id="gym-try" hidden>
@@ -286,7 +296,7 @@
   <p class="ipa muted" id="drill-ipa" style="text-align:center;font-size:1.3rem;margin:-4px 0 10px"></p>
   <div class="row">
     <button class="secondary" id="drill-hear">▶ Native speaker</button>
-    <button class="grow" id="drill-rec">● Record</button>
+    <button class="grow rec" id="drill-rec">Record</button>
   </div>
   <div id="drill-status" class="status small"></div>
   <div id="drill-live"></div>
@@ -325,7 +335,7 @@
   <div class="card">
     <h3>Now say it yourself</h3>
     <div class="row">
-      <button class="grow" id="record">● Record</button>
+      <button class="grow rec" id="record">Record</button>
       <button class="grow secondary" id="pick">Upload a recording</button>
     </div>
     <input type="file" id="file" accept="audio/*" capture hidden>
@@ -482,9 +492,10 @@ function ribbon(runs, col, { max = 7, min = 1, opacity = 1, attrs = "" } = {}) {
 
 // Settings (the Settings menu) are the one thing remembered in this browser; pages are not.
 const SETTINGS_KEY = "schwazzle.settings";
+let voicePicked = false;  // the voice chosen, by you or from your voice (live.js useVoice)
 function savedSettings() { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch { return {}; } }
 function saveSettings() {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ voice: $("voice").value, mergers, confidence: $("hb-confidence").value }));
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ voice: $("voice").value, voicePicked, mergers, confidence: $("hb-confidence").value }));
 }
 
 // Mergers: sounds the accent keeps apart that many native speakers say alike (accent.yaml).
@@ -567,6 +578,7 @@ async function init() {
   for (const [id, desc] of Object.entries(accent.voices)) $("voice").append(new Option(desc, id));
   const saved = savedSettings();
   if (saved.voice in accent.voices) $("voice").value = saved.voice;
+  voicePicked = !!saved.voicePicked;
   mergers = (saved.mergers || []).filter((id) => (accent.mergers || []).some((m) => m.id === id));
   if ([...$("hb-confidence").options].some((o) => o.value === saved.confidence)) $("hb-confidence").value = saved.confidence;
   $("hb-confidence").addEventListener("change", saveSettings);
@@ -574,6 +586,7 @@ async function init() {
   select.addEventListener("change", textChanged);
   $("own").addEventListener("input", textChanged);
   $("voice").addEventListener("change", () => {
+    voicePicked = true;
     saveSettings();
     result = null;
     refFor = null;
@@ -606,7 +619,7 @@ function enterRecord() {
   if (take && take.text !== currentText()) {
     take = null;
     $("take").hidden = true;
-    $("record").textContent = "● Record";
+    $("record").textContent = "Record";
   }
   loadReference();
 }
@@ -641,7 +654,7 @@ $("record").addEventListener("click", async () => {
     recorder.ondataavailable = (e) => chunks.push(e.data);
     recorder.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
-      $("record").textContent = "● Record again";
+      $("record").textContent = "Record again";
       $("record").classList.remove("recording");
       const type = recorder.mimeType || "audio/webm";
       const ext = type.includes("mp4") ? ".m4a" : type.includes("ogg") ? ".ogg" : ".webm";
@@ -650,7 +663,7 @@ $("record").addEventListener("click", async () => {
     $("take-audio").pause();
     $("take").hidden = true;
     recorder.start(250);  // small slices: some Safari versions lose an unsliced recording
-    $("record").textContent = "■ Stop";
+    $("record").textContent = "Stop recording";
     $("record").classList.add("recording");
     setStatus($("status"), "");
   } catch (e) {
@@ -714,7 +727,7 @@ function keepTake(blob, name) {
   if ($("take-audio").src) URL.revokeObjectURL($("take-audio").src);
   $("take-audio").src = URL.createObjectURL(blob);
   $("take").hidden = false;
-  $("record").textContent = "● Record again";
+  $("record").textContent = "Record again";
   setStatus($("status"), "");
 }
 $("analyse").addEventListener("click", () => take && submit(take.blob, take.name));

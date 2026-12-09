@@ -162,7 +162,7 @@ async function streamMic(stream, { onFrames, record, profile, hello, status }) {
     const start = performance.now(), d = JSON.parse(e.data);
     me.lastReply = start;
     if (d.n) me.perf.lag.push(start - me.sent[d.n - 1]);
-    onFrames(d.frames, null, d.vowels || []);
+    onFrames(d.frames, null, d.vowels || [], d.voice);
     me.perf.handle.push(performance.now() - start);
   };
   ws.onclose = (e) => { if (live === me) onFrames(null, e.code === 1003 ? e.reason : "The connection to the server closed.", e.code === 1003 ? "BAD-REQUEST" : "CONNECTION-CLOSED"); };
@@ -323,7 +323,10 @@ $("gym-live").addEventListener("click", async () => {
   setStatus($("gym-status"), "");
   $("gym-live").disabled = true;
   try {
-    await startLive({ profile: gym.setup.reference, onFrames: gymFrames, status: $("gym-status") });
+    // until the native voice nearest yours is known, the server picks it from your voice
+    const known = voicePicked ? { profile: gym.setup.reference } : { hello: { voices: true } };
+    await startLive({ ...known, onFrames: gymFrames, status: $("gym-status") });
+    if (!voicePicked) setStatus($("gym-status"), "Listening to your voice, to compare it with the native voice nearest it…");
     gymLiveButton(true);
   } catch (e) { showError($("gym-status"), e.message, e.code || "MIC-ERROR"); }
   $("gym-live").disabled = false;
@@ -331,8 +334,23 @@ $("gym-live").addEventListener("click", async () => {
 });
 
 function gymLiveButton(on) {
-  $("gym-live").textContent = on ? "■ Listening… stop" : "● Speak now";
-  $("gym-live").classList.toggle("recording", on);
+  $("gym-live").textContent = on ? "Stop live" : "Live";
+  $("gym-live").classList.toggle("on", on);
+}
+
+// The native voice nearest yours, picked by the server from your first words (live.py
+// nearest_voice): from then on the chart is that voice's, and so is Settings.
+async function useVoice(voice) {
+  voicePicked = true;
+  const changed = voice !== $("voice").value;
+  if (changed) { $("voice").value = voice; setups = {}; }
+  saveSettings();
+  try {
+    gym.setup = await getSetup();
+    await decode(gym.setup.audio_url);
+  } catch (e) { return showError($("gym-error"), e.message, e.code); }
+  drawGym();
+  setStatus($("gym-status"), changed ? `Compared with ${accent.voices[voice]}: the native voice nearest yours (Settings).` : "");
 }
 
 function drawGym() {
@@ -381,7 +399,7 @@ function drawGym() {
     });
   }
   s += `<g id="gym-trace"></g>`;
-  box.innerHTML = `<div class="legend"><span><i style="background:${C.ref}"></i>native speaker</span><span><i style="background:${C.you}"></i>you, live</span><span><i style="background:${C.you};opacity:.5"></i>your last try</span></div>
+  box.innerHTML = `<div class="legend"><span><i style="background:${C.ref}"></i>native speaker (${esc(accent.voices[$("voice").value] || "")})</span><span><i style="background:${C.you}"></i>you, live</span><span><i style="background:${C.you};opacity:.5"></i>your last try</span></div>
     <svg viewBox="0 0 ${W} ${H}" height="${H}" style="max-width:${W}px">${s}</svg>`;
   drawTrace();
 }
@@ -435,7 +453,8 @@ const near = (z, p, tol) => Math.hypot(z[0] - p[0], z[1] - p[1]) <= tol;
 // Live: every frame drawn as it comes (by sound). A try is a stretch of voice, over after
 // 0.3 s without; it always ends in something shown: the line (by sound), the vowel measured
 // by the server (by word), or why there is nothing to draw.
-function gymFrames(frames, error, code) {
+function gymFrames(frames, error, code, voice) {
+  if (voice && !voicePicked) useVoice(voice);
   if (!frames) {
     stopLive(); gymLiveButton(false); drawTrace();
     return showError($("gym-status"), error || "The live analysis stopped.", code);
@@ -451,6 +470,7 @@ function gymFrames(frames, error, code) {
 
 function endTake(take, end) {
   const status = $("gym-status");
+  if (!take.placed && !voicePicked) return;  // no vowel is placed until the voice is picked
   if (!take.placed) return problem(status, "OFF-CHART", "I heard your voice, but not where a vowel can be. Try the reference voice nearest yours (in Settings).");
   gym.last = gym.stroke.filter((f) => f.t >= take.start - 0.05);
   gym.vowel = null;
@@ -574,7 +594,7 @@ function practise(kind, text) {
 function openDrill(kind) {
   showScreen("drill");  // stops the microphone
   drill.visit += 1;  // a take still being analysed from before is dropped
-  busy($("drill-rec"), false, "● Record");
+  busy($("drill-rec"), false, "Record");
   setStatus($("drill-status"), "");
   const changed = drill.kind !== kind || !$("drill-item").dataset.ready;
   if (changed) {
@@ -665,7 +685,7 @@ $("drill-rec").addEventListener("click", async () => {
     busy(btn, true);
     const take = await stopLive();
     if (take) await drillSubmit(take);
-    busy(btn, false, "● Record again");
+    busy(btn, false, "Record again");
     return;
   }
   if (!drill.text) return showError($("drill-status"), "Choose or type something to practise first.");
@@ -673,7 +693,7 @@ $("drill-rec").addEventListener("click", async () => {
   try {
     await startLive({ record: true, onFrames: (fs, error, code) => { if (fs) { drill.frames.push(...fs); drawSoon(drawLivePitch); } else showError($("drill-status"), error, code); } });
     setStatus($("drill-status"), "");
-    btn.textContent = "■ Stop"; btn.classList.add("recording");
+    btn.textContent = "Stop recording"; btn.classList.add("recording");
     drawLivePitch();
   } catch (e) { showError($("drill-status"), e.message, e.code); }
 });

@@ -1,6 +1,7 @@
 """Live practice: the tracker on streamed sound, one-word tries, voice profiles and vowel
 targets."""
 
+import dataclasses
 from typing import Any
 
 import numpy as np
@@ -38,6 +39,35 @@ def test_tracker_matches_the_full_analysis() -> None:
     # vowel positions spread around the speaker's mean, as z-scores should
     zs = np.array([f.z for f in frames if f.z is not None])
     assert len(zs) > 20 and np.all(np.abs(np.median(zs, axis=0)) < 1.0)
+
+
+def test_the_native_voice_nearest_yours_is_picked() -> None:
+    """Given two reference voices, the one whose pitch is nearest the speaker's (a man, about
+    100 Hz here) is picked after half a second of voice, and vowels are placed with it."""
+    sound = parselmouth.Sound(str(SAMPLE_WAV))
+    x, rate = sound.values[0], sound.sampling_frequency
+    you = live.Profile.of(analyze(SAMPLE_WAV, read_textgrid(SAMPLE_TEXTGRID)))
+    high = dataclasses.replace(you, median_f0=2 * you.median_f0)
+    tracker = live.Tracker(rate, voices={"higher": high, "like you": you})
+    frames = stream(tracker, x, rate)
+    assert tracker.voice == "like you" and tracker.profile == you
+    placed = [f for f in frames if f.z is not None]
+    assert placed and placed[0].t > 0.5  # none before the voice is picked
+    assert live.nearest_voice({"a": you, "b": high}, 1.6 * you.median_f0) == "b"
+
+
+def test_room_noise_does_not_pick_the_voice() -> None:
+    """Blips of 'voice' one or two frames long, as a room makes, aren't counted."""
+    rate, rng = 16000, np.random.default_rng(1)
+    x = rng.normal(0, 1e-4, rate * 3)
+    t = np.arange(int(0.03 * rate)) / rate
+    for start in np.arange(0.1, 2.9, 0.2):  # 30 ms tones with harmonics, 470 Hz
+        i = int(start * rate)
+        x[i : i + t.size] += sum(0.2 / k * np.sin(2 * np.pi * 470 * k * t) for k in range(1, 6))
+    you = live.Profile((500.0, 1500.0), (200.0, 400.0), 110.0, 5000.0)
+    tracker = live.Tracker(rate, voices={"low": you})
+    stream(tracker, x, rate)
+    assert tracker.voice is None
 
 
 def test_silence_has_no_pitch() -> None:
@@ -144,6 +174,21 @@ def test_live_websocket(practice: Practice) -> None:
     assert len(kept) == 1 and kept[0]["path"].exists()
     assert kept[0]["path"].with_suffix(".json").exists()
     assert frames and {"t", "level", "f0", "st", "z"} <= frames[0].keys()
+
+
+def test_live_websocket_picks_the_voice(practice: Practice) -> None:
+    sound = parselmouth.Sound(str(SAMPLE_WAV))
+    pcm = (np.clip(sound.values[0], -1, 1) * 32767).astype("<i2")
+    rate = int(sound.sampling_frequency)
+    client = TestClient(create_app(practice))
+    replies = []
+    with client.websocket_connect("/api/live") as ws:
+        ws.send_json({"rate": rate, "profile": None, "voices": True})
+        for i in range(0, pcm.size, rate // 10):
+            ws.send_bytes(pcm[i : i + rate // 10].tobytes())
+            replies.append(ws.receive_json())
+    picked = [r["voice"] for r in replies if "voice" in r]
+    assert picked and set(picked) <= set(practice.accent.voices)
 
 
 def test_live_setup(practice: Practice) -> None:
