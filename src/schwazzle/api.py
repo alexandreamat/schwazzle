@@ -796,25 +796,27 @@ class Practice:
         def phones(saved: dict[str, Any], who: str) -> list[Phone]:
             return [Phone.of_row(row) for row in saved[who]["analysis"]["phones"]]
 
-        native = self.vowel_places(status.voice)[0]
-        # yours in the native voice's vowel space, scaled for the length of your vocal tract
-        # (both read the same lines); not a panel voice's, which spreads its vowels otherwise
-        heard = [(phones(x, "you"), phones(x, "reference")) for _, x in read]
-        vowels = [
-            [p for p in ps if p.formants and self.accent.phone(p.phone).vowel]
-            for ps in ([p for a, _ in heard for p in a], [p for _, b in heard for p in b])
-        ]
-        if not all(vowels):
+        # both speakers through the same steps: each one's vowels scaled for the length of
+        # its vocal tract against the native voice's on the same lines (the native voice's
+        # own factor is 1), then placed in the native voice's vowel space
+        space = self.vowel_places(status.voice)[0]
+        said = {who: [(i, phones(x, who)) for i, x in read] for who in ("you", "reference")}
+        vowels = {
+            who: [
+                p for _, ps in lines for p in ps if p.formants and self.accent.phone(p.phone).vowel
+            ]
+            for who, lines in said.items()
+        }
+        if not all(vowels.values()):
             return SessionVowels((), ())
-        yours = live.scaled(native, *vowels)
-        mine = tuple(
-            (i, t) for i, x in read for t in live.tokens(phones(x, "you"), self.accent, yours)
-        )
-        theirs = tuple(
-            (i, t)
-            for i, x in read
-            for t in live.tokens(phones(x, "reference"), self.accent, native)
-        )
+
+        def placed(who: str) -> tuple[tuple[int, live.Token], ...]:
+            profile = live.scaled(space, vowels[who], vowels["reference"])
+            return tuple(
+                (i, t) for i, ps in said[who] for t in live.tokens(ps, self.accent, profile)
+            )
+
+        mine, theirs = placed("you"), placed("reference")
         mark = self.accent.stress_marks[:1]
         unstressed = {p.ipa for k, p in self.accent.phones.items() if mark and k.endswith(mark)}
         both = {t.ipa for _, t in mine} & {t.ipa for _, t in theirs}
