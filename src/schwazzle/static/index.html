@@ -118,6 +118,7 @@
     border-radius: 5px; font-size: 1.05rem; background: var(--seg-b); color: var(--fg); border: 0; }
   .pr-col > span { background: transparent; color: var(--muted); }
   .pr-col button { cursor: pointer; }
+  .pr-col button:not([data-pair]) { cursor: default; pointer-events: none; }
   .pr-col.bad button[data-who="you"] { background: var(--bad-bg); color: var(--bad); font-weight: 600; outline: 1px solid var(--bad-line); }
   .pr-col.unchecked button { opacity: .45; }
   .pr-col button.ref { color: var(--ref); }
@@ -740,14 +741,18 @@ async function submit(blob, name) {
 
 // ---------- playing one sound or one word ----------
 
-// A tapped sound or word plays from the audio already decoded for the waveforms (Web Audio),
-// exactly from its start to its end: no seeking in the native players, which some browsers
-// get wrong. One plays at a time; it stops when a native player starts, and the reverse.
-let audioCtx = null, current = null;
+// A tapped sound or word plays from the audio already decoded for the waveforms, exactly
+// from its start to its end: that stretch is cut out as a short WAV and played by a media
+// element (no seeking, which some browsers get wrong). A media element, not Web Audio: an
+// iPhone mutes Web Audio with the silent switch, and after recording sends it to the quiet
+// earpiece. One plays at a time; it stops when a native player starts, and the reverse.
+let audioCtx = null, current = null;  // audioCtx: the microphone's (live.js)
+const spanPlayer = new Audio();
 
 function stopSpan() {
   if (!current) return;
-  try { current.src.stop(); } catch { /* already ended */ }
+  spanPlayer.pause();
+  URL.revokeObjectURL(current.src);
   current.mark?.classList.remove("playing");
   current = null;
   stopPlayhead();
@@ -758,31 +763,48 @@ function playSpan(url, t0, t1, mark, who) {
   for (const a of document.querySelectorAll("audio")) a.pause();
   const buf = buffers[url];
   if (!buf) return;
-  try {
-    // iPhone: play even in silent mode; not while recording (Safari then refuses capture)
-    if (navigator.audioSession && !capturing()) navigator.audioSession.type = "playback";
-    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state !== "running") audioCtx.resume();
-    const a = Math.max(0, t0), d = Math.min(buf.duration, t1) - a;
-    if (d <= 0) return;
-    const src = audioCtx.createBufferSource(), gain = audioCtx.createGain(), now = audioCtx.currentTime + 0.01;
-    const fade = Math.min(0.008, d / 4);  // a few ms in and out, so the cut doesn't click
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(1, now + fade);
-    gain.gain.setValueAtTime(1, now + d - fade);
-    gain.gain.linearRampToValueAtTime(0, now + d);
-    src.buffer = buf;
-    src.connect(gain).connect(audioCtx.destination);
-    src.start(now, a, d);
-    mark?.classList.add("playing");
-    current = { src, mark };
-    src.onended = () => { if (current?.src === src) { mark?.classList.remove("playing"); current = null; stopPlayhead(); } };
-    who ||= result && url === result.reference.audio_url ? "ref" : "you";
-    startPlayhead(who, () => Math.min(a + d, a + Math.max(0, audioCtx.currentTime - now)));
-    setStatus($("play-status"), "");
-  } catch (e) {
-    showError($("play-status"), "Couldn't play the recording here: " + e.message);
+  const a = Math.max(0, t0), d = Math.min(buf.duration, t1) - a;
+  if (d <= 0) return;
+  // iPhone: not while recording (Safari then refuses capture)
+  if (navigator.audioSession && !capturing()) navigator.audioSession.type = "playback";
+  const src = URL.createObjectURL(wavOf(buf, a, d));
+  const me = { src, mark };
+  current = me;
+  spanPlayer.src = src;
+  spanPlayer.onended = () => { if (current === me) stopSpan(); };
+  spanPlayer.play().catch((e) => {
+    if (current !== me || e.name === "AbortError") return;  // stopped for another one
+    stopSpan();
+    playFailed(e);
+  });
+  mark?.classList.add("playing");
+  who ||= result && url === result.reference.audio_url ? "ref" : "you";
+  startPlayhead(who, () => a + spanPlayer.currentTime);
+}
+
+// Shown on the screen in use, and logged.
+function playFailed(e) {
+  const screen = [...document.querySelectorAll("body > section")].find((el) => !el.hidden);
+  const box = screen?.querySelector(".status") || $("play-status");
+  showError(box, "Couldn't play the recording here: " + e.message, "PLAY-ERROR");
+  report("problem", { code: "PLAY-ERROR", text: e.message });
+}
+
+// `d` seconds of `buf` from `a`, as a 16-bit mono WAV, faded in and out over a few ms so the
+// cut doesn't click.
+function wavOf(buf, a, d) {
+  const rate = buf.sampleRate, x = buf.getChannelData(0).subarray(Math.round(a * rate), Math.round((a + d) * rate));
+  const n = x.length, fade = Math.min(Math.round(0.008 * rate), n >> 2), out = new DataView(new ArrayBuffer(44 + 2 * n));
+  const text = (o, t) => { for (let i = 0; i < t.length; i++) out.setUint8(o + i, t.charCodeAt(i)); };
+  text(0, "RIFF"); out.setUint32(4, 36 + 2 * n, true); text(8, "WAVEfmt ");
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+  out.setUint32(24, rate, true); out.setUint32(28, 2 * rate, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true);
+  text(36, "data"); out.setUint32(40, 2 * n, true);
+  for (let i = 0; i < n; i++) {
+    const g = Math.min(1, i / fade, (n - 1 - i) / fade) || 0;
+    out.setInt16(44 + 2 * i, Math.max(-1, Math.min(1, x[i] * g)) * 32767, true);
   }
+  return new Blob([out], { type: "audio/wav" });
 }
 
 // ---------- playhead: a line that moves across the graphs while a recording plays ----------
@@ -1243,6 +1265,8 @@ function duration(panel) {
 
 function phones(panel) {
   header(panel, "Phone recognition");
+  // sounds play from the table in the full check; on Words and Phrases from Duration & rhythm
+  const play = (i) => $("check").hidden ? "" : ` data-pair="${i}"`;
   const byWord = new Map();
   for (const [p, i] of pairsInView()) {
     if (!p.ref_time || !p.you_time) continue;
@@ -1252,8 +1276,8 @@ function phones(panel) {
     if (p.inserted_before) cols.push(extraCol(p.inserted_before, flag("before")));
     const judged = p.aspects.includes("phones") && !/recognised (before|after) it$/.test(p.notes[p.aspects.indexOf("phones")]);
     cols.push(`<div class="pr-col ${judged ? "bad" : ""} ${p.checked ? "" : "unchecked"}" title="${esc(p.notes.filter((_, k) => p.aspects[k] === "phones").join("; ") || (p.checked ? "as expected" : "not judged: the reference's phone wasn't recognised as expected either"))}">
-      <button class="ipa ref" data-pair="${i}" data-who="ref">${esc(p.you_ipa && p.you_ipa !== p.ipa ? p.ipa + " | " + p.you_ipa : p.ipa)}</button>
-      <button class="ipa" data-pair="${i}" data-who="you">${esc(p.heard === "" ? "–" : p.heard)}</button></div>`);
+      <button class="ipa ref"${play(i)} data-who="ref">${esc(p.you_ipa && p.you_ipa !== p.ipa ? p.ipa + " | " + p.you_ipa : p.ipa)}</button>
+      <button class="ipa"${play(i)} data-who="you">${esc(p.heard === "" ? "–" : p.heard)}</button></div>`);
     if (p.inserted_after) cols.push(extraCol(p.inserted_after, flag("after")));
   }
   const head = `<div class="pr-word"><b>&nbsp;</b><div class="pr-head"><span>Reference</span><span>You</span></div></div>`;

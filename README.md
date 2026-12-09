@@ -136,7 +136,9 @@ The home page has a card for each level, the full check and the habits session:
 Under a word to say, its sounds in IPA with the dictionary's stressed vowel in bold.
 
 Words and Phrases both offer your take corrected (timing, pitch and vowels set to the
-native speaker's) next to yours and the native's, and zoom in: a phrase links to each of its
+native speaker's) next to yours (the native's is at the top, ▶ Native speaker); single sounds
+and words play from Duration & rhythm only (the Phone recognition table there doesn't play,
+so there are fewer ways to play the same thing). They zoom in: a phrase links to each of its
 words (Words), a word to each of its vowels (Vowels or Diphthongs, that vowel selected).
 Every take there, and in the full check, is also checked for the Accentometer's habits
 (habits.py `observe`, on that one take): the section Accented speech habits lists those that
@@ -236,8 +238,10 @@ numbers.
 
 In step 2 you can listen back to your recording and redo it before analysing; the chosen
 reference voice is remembered in the browser. Tapping a sound or a word plays exactly that
-stretch of one recording (the reference's or yours), from the audio already decoded for the
-waveforms (Web Audio), not by seeking the native players; one thing plays at a time, and while
+stretch of one recording (the reference's or yours): cut from the audio already decoded for
+the waveforms into a short WAV, played by a media element, not by seeking the native players
+nor by Web Audio (an iPhone mutes Web Audio with the silent switch and, after recording, plays
+it through the quiet earpiece); if it can't play, the screen in use says so (PLAY-ERROR); one thing plays at a time, and while
 anything plays a line moves across the graphs at the point being heard. With a word selected,
 **Practise just “word”** opens it in the Words level. After the results, **Try again** records
 the same text and says how the count of differing sounds changed. The page follows the system's

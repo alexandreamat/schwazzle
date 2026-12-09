@@ -757,10 +757,9 @@ async function drawDrillScore() {
   box.innerHTML = `<div class="card score">${scored ? `<h3>How native <span class="muted small">measuring…</span></h3><div id="drill-native"></div>` : ""}
     <h4 style="margin:${scored ? "14px" : "0"} 0 6px">Corrected</h4>
     <p class="small muted" style="margin:0 0 6px">Your take with its timing, pitch and vowels set to the native speaker's.</p>
-    <span class="plays"><button class="y" id="drill-p-you">▶ You</button><button class="secondary" id="drill-p-fixed">▶ You, corrected</button><button class="r" id="drill-p-ref">▶ Native</button></span>
+    <span class="plays"><button class="y" id="drill-p-you">▶ You</button><button class="secondary" id="drill-p-fixed">▶ You, corrected</button></span>
     <div id="drill-fix-status" class="status small"></div></div>`;
   $("drill-p-you").addEventListener("click", () => playSpoken(r.you, $("drill-p-you"), "you"));
-  $("drill-p-ref").addEventListener("click", () => playSpoken(r.reference, $("drill-p-ref"), "ref"));
   $("drill-p-fixed").addEventListener("click", async () => {
     const b = $("drill-p-fixed");
     setStatus($("drill-fix-status"), "Making it…");
