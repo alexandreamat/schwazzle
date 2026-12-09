@@ -11,13 +11,15 @@ from pathlib import Path
 import imageio_ffmpeg
 import numpy as np
 
+from schwazzle.problem import Problem
+
 SAMPLE_RATE = 16_000
 SPEECH_LEVEL = -20.0  # dB below full scale: the loudness of speech in every recording
 MAX_PEAK = -1.0  # dB: the loudest sample, so nothing clips
 MAX_GAIN = 40.0  # dB: a near-silent recording is not raised into noise
 
 
-class AudioError(RuntimeError):
+class AudioError(Problem):
     pass
 
 
@@ -29,8 +31,9 @@ def to_wav(src: Path, dst: Path, rate: int = SAMPLE_RATE) -> None:
     if result.returncode != 0 or not dst.exists():
         logging.getLogger("schwazzle").warning("ffmpeg: %s", result.stderr.strip()[-300:])
         raise AudioError(
+            "UNREADABLE-AUDIO",
             "I couldn't read that recording. Record again, or upload a common audio file "
-            "(such as m4a, mp3 or wav)."
+            "(such as m4a, mp3 or wav).",
         )
     level(dst)
 

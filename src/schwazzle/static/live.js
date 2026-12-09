@@ -523,7 +523,7 @@ async function measureTry(t0, t1) {
     if (r.points.length) setStatus(status, "");
     else problem(status, "NO-VOWEL", `I couldn't measure the vowel of “${t.example}” in that. Say it again, a little louder.`);
   } catch (e) {
-    if (n === gym.try) problem(status, e.code || "ERROR", e.message);
+    if (n === gym.try) problem(status, e.code, e.message);
   } finally { clearTimeout(timer); }
   drawSoon(drawTrace);
 }

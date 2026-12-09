@@ -300,6 +300,12 @@ drew nothing (a noisy room; a Diphthongs session) and on none of the rest. Crash
 the server not answering (SERVER-TIMEOUT, NO-CONNECTION) and a silent microphone
 (NO-MIC-SIGNAL) were already shown. Every code is logged.
 
+**Errors explain themselves.** Every error answer has a code of its own and a message in plain
+words (web.py `fail`): what you can fix (no speech, more than the text, words it can't
+pronounce...: a `problem.Problem`, 422) shows only the message, which says what to do; a page
+bug (400 BAD-REQUEST) or a fault on the server's side (5xx) shows its code too, to report it.
+Every code is logged.
+
 **Waiting looks like waiting.** A button that can't act yet (its native recording still being
 made, its take being analysed) is disabled and spins: `busy(button, on)`, one helper for every
 such button, so it can't be tapped into nothing. A status line waiting on the server spins too

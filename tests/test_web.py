@@ -94,13 +94,21 @@ def test_attempt_endpoint(client: TestClient) -> None:
 )
 def test_bad_requests(client: TestClient, payload: dict[str, str], message: str) -> None:
     r = client.post("/api/reference", json=payload)
-    assert r.status_code == 400 and message in r.json()["detail"]
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "BAD-REQUEST"
+    assert message in r.json()["detail"]["message"]
+
+
+def test_malformed_request_is_a_page_bug(client: TestClient) -> None:
+    r = client.post("/api/reference", json={})
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "BAD-REQUEST"
 
 
 def test_unreadable_recording(client: TestClient) -> None:
     files = {"audio": ("rec.webm", b"not audio", "audio/webm")}
     r = client.post("/api/attempt", data={"text": SAMPLE_TEXT}, files=files)
-    assert r.status_code == 400 and "couldn't read" in r.json()["detail"]
+    detail = r.json()["detail"]
+    assert r.status_code == 422 and detail["code"] == "UNREADABLE-AUDIO"
+    assert "couldn't read" in detail["message"]
 
 
 def test_media_outside_data_is_404(client: TestClient) -> None:
@@ -139,7 +147,8 @@ def test_aligner_failure_is_explained(tmp_path: Path, fakes: Fakes) -> None:
     with SAMPLE_WAV.open("rb") as f:
         r = client.post("/api/attempt", data={"text": SAMPLE_TEXT}, files={"audio": ("r.wav", f)})
     detail = r.json()["detail"]
-    assert r.status_code == 400 and "couldn't match" in detail and "beam" not in detail
+    assert r.status_code == 422 and detail["code"] == "NO-MATCH"
+    assert "couldn't match" in detail["message"] and "beam" not in detail["message"]
 
 
 def test_server_errors_hide_details(tmp_path: Path, fakes: Fakes) -> None:
@@ -149,7 +158,7 @@ def test_server_errors_hide_details(tmp_path: Path, fakes: Fakes) -> None:
     practice = Practice(tmp_path, load(), synthesize=broken, align=fakes.align)
     client = TestClient(create_app(practice))
     r = client.post("/api/reference", json={"text": "hello"})
-    assert r.status_code == 500 and "secret" not in r.json()["detail"]
+    assert r.status_code == 500 and "secret" not in r.json()["detail"]["message"]
 
 
 def test_result_has_what_the_page_draws(client: TestClient) -> None:

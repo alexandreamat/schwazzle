@@ -46,6 +46,7 @@ from schwazzle.align import (
 from schwazzle.align import pronunciations as dictionary_pronunciations
 from schwazzle.compare import Comparison, compare
 from schwazzle.measure import Analysis, analyze, speech_time
+from schwazzle.problem import Problem
 from schwazzle.recognize import Recognition
 
 log = logging.getLogger("schwazzle")
@@ -70,9 +71,8 @@ class UnknownSession(LookupError):
     pass
 
 
-class AttemptError(ValueError):
-    """Something about the recording the user can fix. The message is in plain words, ready
-    to show as it is."""
+class AttemptError(Problem):
+    """Something about the recording the user can fix (problem.Problem)."""
 
 
 # (text, wav to write, voice, language)
@@ -431,13 +431,15 @@ class Practice:
             raise
         except UnknownWordsError as e:
             raise AttemptError(
+                "UNKNOWN-WORDS",
                 f"I don't know how to pronounce: {', '.join(e.words)}. Check the spelling, "
-                "or try other words."
+                "or try other words.",
             ) from e
         except AlignmentError as e:
             raise AttemptError(
+                "NO-MATCH",
                 "I couldn't match your recording to the words. Say the whole text, clearly "
-                "and in order, somewhere quiet, then try again."
+                "and in order, somewhere quiet, then try again.",
             ) from e
         you = self._recording(wav, alignment)
         ref_heard = self._heard(
@@ -448,7 +450,9 @@ class Practice:
         if heard and len(heard[1].heard) > (
             MAX_SOUNDS_RATIO * len(heard[0].heard) + MAX_SOUNDS_MARGIN
         ):
-            raise AttemptError(f"That was more than the text. Say just: “{text}”.")
+            raise AttemptError(
+                "TOO-MUCH-SPEECH", f"That was more than the text. Say just: “{text}”."
+            )
         comparison = compare(ref.analysis, you.analysis, accent, heard)
         # a few words are read as a list of words; more, as a sentence
         line = habits.Line("sentence" if len(text.split()) >= SENTENCE_WORDS else "words", text)
@@ -535,7 +539,9 @@ class Practice:
             except AlignerMissing:
                 raise
             except AlignmentError as e:
-                raise AttemptError(f"I couldn't find “{target.example}” in that. Try again.") from e
+                raise AttemptError(
+                    "WORD-NOT-FOUND", f"I couldn't find “{target.example}” in that. Try again."
+                ) from e
             analysis = analyze(
                 wav, alignment, accent=self.accent, formant_ceiling=profile.formant_ceiling
             )
@@ -913,13 +919,15 @@ def _check_speech(wav: Path, text: str) -> None:
     heard, words = speech_time(wav), len(text.split())
     if heard < 0.15:
         raise AttemptError(
-            "I couldn't hear any speech. Check that the right microphone is on and not muted, "
-            "then record again, a little closer to it."
+            "NO-SPEECH",
+            "I couldn't hear any speech in that. Say it again, a little louder or closer to the "
+            "microphone.",
         )
     if heard < MIN_SPEECH_PER_WORD * words:
         raise AttemptError(
+            "TOO-LITTLE-SPEECH",
             f"I heard only about {heard:.1f} seconds of speech, too little for "
-            f"{words} words. Say the whole text and record again."
+            f"{words} words. Say the whole text and record again.",
         )
     if heard > MAX_SPEECH_PER_WORD * words + MAX_SPEECH_MARGIN:
-        raise AttemptError(f"That was more than the text. Say just: “{text}”.")
+        raise AttemptError("TOO-MUCH-SPEECH", f"That was more than the text. Say just: “{text}”.")

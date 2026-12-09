@@ -467,7 +467,7 @@ function problem(el, code, text) {
   shown();
   report("problem", { code, text });
   el.className = "alert";
-  el.innerHTML = `<div><b>${esc(text)}</b><code>${esc(code)}</code></div>`;
+  el.innerHTML = `<div><b>${esc(text)}</b>${code ? `<code>${esc(code)}</code>` : ""}</div>`;
 }
 addEventListener("hashchange", () => report("route"));
 addEventListener("load", () => {
@@ -635,11 +635,25 @@ async function api(path, options) {
   }
   const body = await res.json().catch(() => ({}));
   const ms = Math.round(performance.now() - start);
-  if (ms > 1000 || !res.ok) report("request", { path, ms, status: res.status });
-  if (!res.ok) {
-    throw fail(`HTTP-${res.status}`, typeof body.detail === "string" ? body.detail : "Something went wrong on our side. Please try again.");
+  if (res.ok) {
+    if (ms > 1000) report("request", { path, ms, status: res.status });
+    return body;
   }
-  return body;
+  // Every error answer has a code of its own and a message in plain words (web.py fail); an
+  // answer that isn't from the app (the tunnel, the access gate) gets them here. Something the
+  // user can fix (4xx, except 400) shows the message only: it says what to do. A page bug
+  // (400) or a fault on our side (5xx) shows its code too, to report it. Every code is logged.
+  const known = ({
+    403: ["NO-ACCESS", "This device isn't let in any more. Open the link you were given again."],
+    502: ["SERVER-DOWN", "The Schwazzle server isn't answering. Try again in a moment."],
+    503: ["SERVER-DOWN", "The Schwazzle server isn't answering. Try again in a moment."],
+    504: ["SERVER-TIMEOUT", "The server took too long to answer. Try again in a moment."],
+    530: ["SERVER-DOWN", "The Schwazzle server isn't answering. Try again in a moment."],
+  })[res.status] || [`SERVER-${res.status}`, "Something went wrong on our side. Please try again."];
+  const code = body.detail?.code || known[0], message = body.detail?.message || known[1];
+  report("request", { path, ms, status: res.status, code });
+  const fixable = res.status > 400 && res.status < 500;
+  throw fail(fixable ? "" : code, message);
 }
 
 function currentText() {

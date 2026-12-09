@@ -30,7 +30,8 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.base import RequestResponseEndpoint
@@ -38,20 +39,22 @@ from starlette.middleware.base import RequestResponseEndpoint
 from schwazzle import accent, access, align, live, recognize, score, stress, trace
 from schwazzle.align import AlignerMissing, AlignmentError
 from schwazzle.api import HabitsSession, Practice, UnknownAttempt, UnknownSession
-from schwazzle.audio import AudioError
+from schwazzle.problem import Problem
 
 MAX_UPLOAD = 20 * 1024 * 1024  # bytes; minutes of compressed audio
 
 log = logging.getLogger("schwazzle")
 
-# What the user can fix (400, message shown as it is) versus what broke on our side (500: a
-# plain message for the user, the details in the server log).
-_USER_ERRORS = (ValueError, AudioError)
+# Every error answer is {"detail": {"code": ..., "message": ...}}: a code of its own for the
+# log, and a message in plain words for the user. What the user can fix (a Problem: 422, the
+# message says what to do) versus a request the page shouldn't have sent (400: a page bug)
+# versus what broke on our side (500, 503: a plain message, the details in the server log).
 _SERVER_ERRORS = (AlignmentError, parselmouth.PraatError, OSError)
 SERVER_PROBLEM = (
     "Something went wrong on our side while analysing. Please try again in a moment; if it "
     "keeps happening, the details are in the server log."
 )
+GONE_ATTEMPT = "That take isn't stored any more. Record again."
 SETUP_PROBLEM = (
     "The pronunciation analysis isn't set up on this server (the aligner is missing). "
     "See the README."
@@ -91,6 +94,14 @@ class SpectrumRequest(BaseModel):
 
 def create_app(practice: Practice) -> FastAPI:
     app = FastAPI(title="schwazzle")
+
+    @app.exception_handler(RequestValidationError)
+    async def malformed(_: Request, e: RequestValidationError) -> JSONResponse:
+        """A request missing a field or with one of the wrong type: a page bug (400), not
+        something for the user to fix (422 is theirs, see fail)."""
+        message = "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors())
+        return JSONResponse({"detail": {"code": "BAD-REQUEST", "message": message}}, 400)
+
     app.add_middleware(access.Gate, data_dir=practice.data_dir)
     journal = trace.Journal(practice.data_dir)
 
@@ -188,7 +199,9 @@ def create_app(practice: Practice) -> FastAPI:
         try:
             relative = _guard(lambda: practice.corrected(attempt_id, req.fixes))
         except UnknownAttempt:
-            raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
+            raise fail(
+                404, "ATTEMPT-GONE", "That take isn't stored any more. Record again."
+            ) from None
         return {"audio_url": media_url(relative)}
 
     @app.post("/api/attempts/{attempt_id}/spectrum")
@@ -196,7 +209,9 @@ def create_app(practice: Practice) -> FastAPI:
         try:
             s = _guard(lambda: practice.spectrum(attempt_id, req.who, req.start, req.end))
         except UnknownAttempt:
-            raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
+            raise fail(
+                404, "ATTEMPT-GONE", "That take isn't stored any more. Record again."
+            ) from None
         return s.to_dict()
 
     @app.post("/api/attempts/{attempt_id}/score")
@@ -205,7 +220,9 @@ def create_app(practice: Practice) -> FastAPI:
         try:
             return _guard(lambda: practice.accent_score(attempt_id, quick)).to_dict()
         except UnknownAttempt:
-            raise HTTPException(404, "That attempt isn't stored any more. Record again.") from None
+            raise fail(
+                404, "ATTEMPT-GONE", "That take isn't stored any more. Record again."
+            ) from None
 
     def session_dict(s: HabitsSession) -> dict[str, Any]:
         data = s.to_dict()
@@ -228,7 +245,7 @@ def create_app(practice: Practice) -> FastAPI:
         try:
             return session_dict(_guard(lambda: practice.habits_status(session_id)))
         except UnknownSession:
-            raise HTTPException(404, gone) from None
+            raise fail(404, "SESSION-GONE", gone) from None
 
     @app.post("/api/habits/{session_id}/plan")
     def habits_more(session_id: str, req: MoreLines) -> dict[str, Any]:
@@ -236,14 +253,14 @@ def create_app(practice: Practice) -> FastAPI:
         try:
             return session_dict(_guard(lambda: practice.habits_more(session_id, req.upto)))
         except UnknownSession:
-            raise HTTPException(404, gone) from None
+            raise fail(404, "SESSION-GONE", gone) from None
 
     @app.post("/api/habits/{session_id}/diagnosis")
     def habits_diagnosis(session_id: str) -> dict[str, Any]:
         try:
             return _guard(lambda: practice.habits_diagnosis(session_id)).to_dict()
         except UnknownSession:
-            raise HTTPException(404, gone) from None
+            raise fail(404, "SESSION-GONE", gone) from None
 
     @app.post("/api/habits/{session_id}/lines/{index}")
     def habits_line(
@@ -258,7 +275,7 @@ def create_app(practice: Practice) -> FastAPI:
                 lambda s: {},
             )
         except UnknownSession:
-            raise HTTPException(404, gone) from None
+            raise fail(404, "SESSION-GONE", gone) from None
         return session_dict(s)
 
     @app.get("/api/live/setup")
@@ -342,7 +359,7 @@ def create_app(practice: Practice) -> FastAPI:
         try:
             return FileResponse(practice.file(relative))
         except FileNotFoundError:
-            raise HTTPException(404, "not found") from None
+            raise fail(404, "NOT-FOUND", "That recording isn't stored any more.") from None
 
     return app
 
@@ -350,21 +367,27 @@ def create_app(practice: Practice) -> FastAPI:
 def _read_upload(audio: UploadFile) -> bytes:
     data = audio.file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
-        raise HTTPException(413, "recording too large")
+        raise fail(413, "TOO-LONG", "That recording is too long to analyse. Record a shorter one.")
     return data
+
+
+def fail(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status, {"code": code, "message": message})
 
 
 def _guard[T](work: Callable[[], T]) -> T:
     try:
         return work()
-    except _USER_ERRORS as e:
-        raise HTTPException(400, str(e)) from e
+    except Problem as e:
+        raise fail(422, e.code, str(e)) from e
+    except ValueError as e:
+        raise fail(400, "BAD-REQUEST", str(e)) from e
     except AlignerMissing as e:
         log.error("%s", e)
-        raise HTTPException(503, SETUP_PROBLEM) from e
+        raise fail(503, "NOT-SET-UP", SETUP_PROBLEM) from e
     except _SERVER_ERRORS as e:
         log.exception("analysis failed")
-        raise HTTPException(500, SERVER_PROBLEM) from e
+        raise fail(500, "SERVER-ERROR", SERVER_PROBLEM) from e
 
 
 def default_app() -> FastAPI:
