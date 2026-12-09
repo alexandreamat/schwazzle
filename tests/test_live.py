@@ -2,7 +2,6 @@
 targets."""
 
 import dataclasses
-import math
 import os
 import shlex
 import shutil
@@ -338,17 +337,11 @@ def test_a_short_text_is_placed_in_a_vowel_space() -> None:
     assert placed.track_z == ((0.5, 0.5), (1.5, 1.5))
 
 
-def test_an_oval_follows_the_way_the_points_spread() -> None:
-    """Principal component analysis: the long axis along the line the points lie on, each
-    half-axis SPREAD standard deviations of the points along it."""
-    pts = [(t, t) for t in (-2.0, -1.0, 0.0, 1.0, 2.0)] + [(0.1, -0.1), (-0.1, 0.1)]
-    o = live.oval(pts)
-    assert o is not None and o.center == pytest.approx((0.0, 0.0))
-    (a1, a2), (b1, b2) = o.axes
-    assert abs(a1) == pytest.approx(abs(a2))  # along the diagonal
-    assert math.hypot(a1, a2) == pytest.approx(live.SPREAD * math.sqrt(10 / 6 * 2 * 1.0), rel=0.02)
-    assert math.hypot(b1, b2) < 0.2 * math.hypot(a1, a2)
-    assert live.oval(pts[:2]) is None
+def test_a_cluster_is_a_circle_holding_half_of_its_vowels() -> None:
+    c = live.cluster([(0.0, 1.0), (0.0, -1.0), (1.0, 0.0), (-3.0, 0.0), (2.0, 0.0)])
+    assert c is not None and c.center == pytest.approx((0.0, 0.0))
+    assert c.radius == pytest.approx(1.0)  # distances 1, 1, 1, 3, 2
+    assert live.cluster([(0.0, 0.0), (1.0, 1.0)]) is None
 
 
 def test_reduced_vowels_are_not_compared_with_stressed_ones() -> None:

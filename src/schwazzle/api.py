@@ -221,7 +221,7 @@ class LineResult:
 class SessionVowels:
     """Every vowel read in a habits session, on the vowel chart: yours placed in the vowel
     space of the panel voice nearest your pitch, the native voice's (the same lines) in its
-    own, each vowel's cloud as an oval (live.oval). The same sentences, read the same way: a
+    own, each vowel's cloud as a circle (live.cluster). The same sentences, read the same way: a
     vowel in running speech sits nearer the middle than in a word said alone (the targets)."""
 
     tokens: tuple[tuple[int, live.Token], ...]  # (line index, vowel)
@@ -231,22 +231,22 @@ class SessionVowels:
         return {
             "tokens": [{"line": i, **t.to_dict()} for i, t in self.tokens],
             "native": [{"line": i, **t.to_dict()} for i, t in self.native],
-            "yours_ovals": _ovals(self.tokens),
-            "native_ovals": _ovals(self.native),
-            "spread": live.SPREAD,
+            "yours_clusters": _clusters(self.tokens),
+            "native_clusters": _clusters(self.native),
         }
 
 
-def _ovals(found: Sequence[tuple[int, live.Token]]) -> dict[str, list[dict[str, Any]]]:
-    """Each vowel's oval (a diphthong's at its onset and at its offset), if it has 3 or more."""
+def _clusters(found: Sequence[tuple[int, live.Token]]) -> dict[str, list[dict[str, Any]]]:
+    """Each vowel's circle (a diphthong's at its onset and at its offset), if it has 3 or
+    more."""
     out = {}
     for ipa in dict.fromkeys(t.ipa for _, t in found):
         pts = [t.points for _, t in found if t.ipa == ipa]
         size = max(len(p) for p in pts)
         same = np.array([p for p in pts if len(p) == size])
-        ovals = [live.oval(same[:, k]) for k in range(size)]
-        if all(ovals):
-            out[ipa] = [o.to_dict() for o in ovals if o]
+        circles = [live.cluster(same[:, k]) for k in range(size)]
+        if all(circles):
+            out[ipa] = [c.to_dict() for c in circles if c]
     return out
 
 

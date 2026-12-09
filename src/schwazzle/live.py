@@ -374,37 +374,25 @@ def _agreeing(
 
 
 @dataclass(frozen=True)
-class Oval:
-    """A cloud of points on the vowel chart as an oval, by principal component analysis: its
-    middle is the points' mean; its two axes point the way they spread most and across it,
-    each as long as SPREAD standard deviations of the points along it."""
+class Cluster:
+    """A cloud of vowels on the vowel chart as one circle: centered on their mean, as big as
+    holds half of them (its radius the median distance from the mean)."""
 
     center: tuple[float, float]  # F1, F2 z-scores
-    axes: tuple[tuple[float, float], tuple[float, float]]  # half-axes, the longer first
+    radius: float
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "center": [round(v, 3) for v in self.center],
-            "axes": [[round(v, 3) for v in a] for a in self.axes],
-        }
+        return {"center": [round(v, 3) for v in self.center], "radius": round(self.radius, 3)}
 
 
-# Standard deviations along each axis of an oval: one that size holds about 86% of a round
-# cloud's points (one standard deviation would hold only 39% in two dimensions).
-SPREAD = 2.0
-
-
-def oval(points: Any) -> Oval | None:
-    """The oval of 3 or more [F1, F2] points (see Oval); None for fewer."""
+def cluster(points: Any) -> Cluster | None:
+    """The circle of 3 or more [F1, F2] points (see Cluster); None for fewer."""
     a = np.asarray(points, dtype=float).reshape(-1, 2)
     if len(a) < 3:
         return None
-    variances, directions = np.linalg.eigh(np.cov(a.T))  # smaller first
-    axes = [directions[:, i] * SPREAD * float(np.sqrt(max(variances[i], 0.0))) for i in (1, 0)]
-    return Oval(
-        (float(a[:, 0].mean()), float(a[:, 1].mean())),
-        ((float(axes[0][0]), float(axes[0][1])), (float(axes[1][0]), float(axes[1][1]))),
-    )
+    center = a.mean(axis=0)
+    radius = float(np.median(np.linalg.norm(a - center, axis=1)))
+    return Cluster((float(center[0]), float(center[1])), radius)
 
 
 @dataclass(frozen=True)

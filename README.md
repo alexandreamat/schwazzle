@@ -244,12 +244,15 @@ native voice reading the same lines (api.py `habits_vowels`). The same sentences
 way: in running speech every vowel sits nearer the middle than in a word said alone, so the
 targets (words said one by one) would wrongly show everyone's vowels squeezed in. Stressed
 vowels only, and the unstressed ones with a symbol of their own (/ə/ of "about"); a reduced
-/ɪ/ isn't compared with a stressed one. All vowels: yours as dots in the color of the vowel each
-should be, each symbol at your average joined to the native one. One vowel: both clouds, each
-with an oval by principal component analysis (live.py `oval`): centered on the mean, its axes
-along the direction the dots spread most and across it, each half-axis two standard deviations
-long (about 86% of the dots; one standard deviation would hold only 39% in two dimensions). Tap
-a dot to hear its word. On the owner's 49-line session (411 vowels) the clouds of /æ/ and /ɑ/
+/ɪ/ isn't compared with a stressed one. Just the centers, on a plain chart zoomed to where the
+vowels are (the owner's rules: no dots and circles together, no ovals, nothing over the color
+map, color only to pair two symbols). All vowels: each symbol where the native voice put it on
+average, an arrow to the same symbol where you put it (symbols pushed apart a little where they
+would cover each other). One vowel: two circles, native and yours, each centered on the mean and
+holding half of the vowels (live.py `cluster`: radius the median distance from the mean); a
+diphthong as an arrow from where it starts to where it ends (a → j), each. (Tried and dropped:
+your vowels as dots in their vowel's color over the color map, and ovals by principal component
+analysis; too busy to read.) On the owner's 49-line session (411 vowels) the clouds of /æ/ and /ɑ/
 sat clearly apart from the native ones, less open; /ɪ/ and /ə/ close to them.
 
 When you stop (after at least three lines), the session is **scored and diagnosed**: the

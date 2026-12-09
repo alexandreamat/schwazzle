@@ -280,9 +280,10 @@ function meanOf(tokens) {
   return pts[0].map((_, i) => [0, 1].map((k) => pts.reduce((t, p) => t + p[i][k], 0) / pts.length));
 }
 
-// Every stressed vowel you read, next to the native voice reading the same lines: all of
-// them by the vowel they should be, or one vowel with both clouds' ovals. Tap a dot to hear
-// its word.
+// Every stressed vowel you read, next to the native voice reading the same lines. All vowels:
+// each vowel's symbol where the native voice put it on average, an arrow to the same symbol
+// where you put it. One vowel: both as circles that hold half of the vowels (a diphthong as
+// an arrow from where it starts to where it ends). Just the centers: no dots, no colors behind.
 function drawVowelCloud() {
   const box = $("hb-vowels"), v = hb.vowels;
   if (!v || !hb.session || hb.reading) { box.innerHTML = ""; return; }
@@ -294,89 +295,83 @@ function drawVowelCloud() {
   const order = [...new Set(Object.values(accent.phones).filter((p) => p.vowel).map((p) => p.ipa))];
   const info = (ipa) => Object.values(accent.phones).find((p) => p.ipa === ipa);
   const of = (list, ipa) => list.filter((t) => t.ipa === ipa);
-  const said = order.filter((ipa) => of(v.tokens, ipa).length);
+  const said = order.filter((ipa) => of(v.tokens, ipa).length && of(v.native, ipa).length);
   const pick = said.includes(hb.vowelPick) ? hb.vowelPick : null;
   const W = Math.min(width(box) - 32, 620), H = Math.round(W * 0.8);
-  const padL = 34, padB = 30, padT = 10, padR = 10, L = 2.6;
-  const X = (z) => padL + (L - Math.max(-L, Math.min(L, z))) / (2 * L) * (W - padL - padR);
-  const Y = (z) => padT + (Math.max(-L, Math.min(L, z)) + L) / (2 * L) * (H - padT - padB);
-  const at = ([f1, f2]) => `${X(f2).toFixed(1)},${Y(f1).toFixed(1)}`;
+  const padL = 34, padB = 30, padT = 10, padR = 10, w = W - padL - padR, h = H - padT - padB;
+  // zoomed to where the vowels are (the same scale across and down), with room around them
+  const mono = said.filter((ipa) => !info(ipa)?.offglide);
+  const shown = [...new Set([...mono, ...(pick ? [pick] : [])])].flatMap((ipa) => [...meanOf(of(v.native, ipa)), ...meanOf(of(v.tokens, ipa))]);
+  for (const [ipa, list] of pick ? [[pick, v.native_clusters], [pick, v.yours_clusters]] : []) {
+    for (const c of list[ipa] || []) shown.push(c.center.map((z) => z + c.radius), c.center.map((z) => z - c.radius));
+  }
+  const lo = [0, 1].map((k) => Math.min(...shown.map((z) => z[k])) - 0.35), hi = [0, 1].map((k) => Math.max(...shown.map((z) => z[k])) + 0.35);
+  const unit = Math.min(h / (hi[0] - lo[0]), w / (hi[1] - lo[1]));
+  const mid = [0, 1].map((k) => (lo[k] + hi[k]) / 2);
+  const X = (z) => padL + w / 2 - (z - mid[1]) * unit, Y = (z) => padT + h / 2 + (z - mid[0]) * unit;
+  const xy = ([f1, f2]) => [X(f2), Y(f1)];
   const halo = `paint-order:stroke;stroke:${C.bg};stroke-width:4px;stroke-linejoin:round`;
-  const oval = (o, col) => {
-    const pts = Array.from({ length: 48 }, (_, i) => {
-      const t = (i / 48) * 2 * Math.PI, [a, b] = o.axes;
-      return at([o.center[0] + Math.cos(t) * a[0] + Math.sin(t) * b[0], o.center[1] + Math.cos(t) * a[1] + Math.sin(t) * b[1]]);
-    });
-    return `<polygon points="${pts.join(" ")}" fill="${col}" fill-opacity=".12" stroke="${col}" stroke-width="2"/>`;
+  const text = ([x, y], t, col, size, weight = 800) => `<text x="${x.toFixed(1)}" y="${(y + size / 3).toFixed(1)}" text-anchor="middle" class="ipa-t" style="font-size:${size}px;font-weight:${weight};fill:${col};${halo}">${esc(t)}</text>`;
+  // an arrow from a to b, stopping short of the symbols at both ends; none if they nearly touch
+  const arrow = ([x0, y0], [x1, y1], col, width = 2) => {
+    const d = Math.hypot(x1 - x0, y1 - y0);
+    if (d < 34) return "";
+    const ux = (x1 - x0) / d, uy = (y1 - y0) / d, ax = x0 + ux * 15, ay = y0 + uy * 15, bx = x1 - ux * 15, by = y1 - uy * 15;
+    const head = [[bx, by], [bx - ux * 9 - uy * 5, by - uy * 9 + ux * 5], [bx - ux * 9 + uy * 5, by - uy * 9 - ux * 5]];
+    return `<line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${(bx - ux * 6).toFixed(1)}" y2="${(by - uy * 6).toFixed(1)}" stroke="${col}" stroke-width="${width}"/>` +
+      `<polygon points="${head.map((p) => p.map((c) => c.toFixed(1)).join(",")).join(" ")}" fill="${col}"/>`;
   };
-  let s = `<rect x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}" fill="${C.bg}" stroke="${C.line}"/>
-    ${vowelArea(L, padL, padT, W - padL - padR, H - padT - padB, 0.3)}
+  const outline = vowelOutline().map((z, k) => `${k ? "L" : "M"}${xy(z).map((c) => c.toFixed(1)).join(",")}`).join("") + "Z";
+  let s = `<defs><clipPath id="hb-vowel-box"><rect x="${padL}" y="${padT}" width="${w}" height="${h}"/></clipPath></defs>
+    <path d="${outline}" fill="none" stroke="${C.line}" stroke-width="1.5" clip-path="url(#hb-vowel-box)"/>
     <text x="${(padL + W - padR) / 2}" y="${H - 8}" text-anchor="middle" class="muted-t">F2 — front ← → back</text>
     <text x="12" y="${(padT + H - padB) / 2}" text-anchor="middle" class="muted-t" transform="rotate(-90 12 ${(padT + H - padB) / 2})">F1 — close ↑ ↓ open</text>`;
-  const shown = [];  // the dots that can be tapped: [x, y, token, who]
-  let off = 0;  // vowels off the chart (most likely a misread formant), left out
-  const dot = (t, who, r, fill, opacity) => {
-    if (t.points.some(([f1, f2]) => Math.abs(f1) > L || Math.abs(f2) > L)) { off++; return ""; }
-    const p = t.points.at(-1);
-    shown.push([X(p[1]), Y(p[0]), t, who]);
-    const path = t.points.length > 1 ? `<polyline points="${t.points.map(at).join(" ")}" fill="none" stroke="${fill}" stroke-width="1.5" opacity="${opacity}"/>` : "";
-    return `${path}<circle cx="${X(p[1]).toFixed(1)}" cy="${Y(p[0]).toFixed(1)}" r="${r}" fill="${fill}" fill-opacity="${opacity}" stroke="${C.bg}" stroke-width="1"/>`;
-  };
-  const label = (pts, text, col, size, weight) => `<text x="${X(pts[1]).toFixed(1)}" y="${(Y(pts[0]) + size / 3).toFixed(1)}" text-anchor="middle" class="ipa-t" style="font-size:${size}px;font-weight:${weight};fill:${col};${halo}">${esc(text)}</text>`;
   if (!pick) {
-    // each vowel (not the diphthongs: they have no one place): your vowels as dots in the
-    // color of the vowel they should be, a line from the native average to yours
-    const mono = said.filter((ipa) => !info(ipa)?.offglide);
+    // where each symbol goes, pushed apart a little where two would cover each other
+    const marks = [];
     for (const ipa of mono) {
-      const native = of(v.native, ipa), mean = native.length ? meanOf(native)[0] : null;
-      const col = vowelColor(mean || meanOf(of(v.tokens, ipa))[0]);
-      for (const t of of(v.tokens, ipa)) s += dot(t, "you", 3.5, col, 0.85);
+      const col = vowelColor(meanOf(of(v.native, ipa))[0]);
+      marks.push({ ipa, col, you: false, at: xy(meanOf(of(v.native, ipa))[0]) }, { ipa, col, you: true, at: xy(meanOf(of(v.tokens, ipa))[0]) });
+    }
+    for (let round = 0; round < 40; round++) {
+      for (const m of marks) for (const o of marks) {
+        if (m === o) continue;
+        const dx = m.at[0] - o.at[0], dy = m.at[1] - o.at[1], d = Math.hypot(dx, dy) || 0.01;
+        if (d < 22) { m.at[0] += dx / d * (22 - d) / 4; m.at[1] += dy / d * (22 - d) / 4; }
+      }
     }
     for (const ipa of mono) {
-      const mine = meanOf(of(v.tokens, ipa))[0], native = of(v.native, ipa);
-      if (native.length) {
-        const m = meanOf(native)[0];
-        s += `<line x1="${X(m[1])}" y1="${Y(m[0])}" x2="${X(mine[1])}" y2="${Y(mine[0])}" stroke="${C.fg}" stroke-width="1.5" opacity=".6"/>`;
-        s += label(m, ipa, C.ref, 15, 600);
-      }
-      s += label(mine, ipa, C.you, 18, 800);
+      const [n, y] = [false, true].map((you) => marks.find((m) => m.ipa === ipa && m.you === you));
+      s += arrow(n.at, y.at, n.col);
+      s += text(n.at, ipa, n.col, 17, 600) + text(y.at, ipa, y.col, 21);
     }
   } else {
-    // one vowel: both clouds, each with its oval; the other vowels' averages faint
-    for (const ipa of said) {
-      if (ipa !== pick && !info(ipa)?.offglide) s += `<g opacity=".35">${label(meanOf(of(v.tokens, ipa))[0], ipa, C.fg, 13, 500)}</g>`;
+    // one vowel: the others faint where the native voice put them, for orientation
+    for (const ipa of mono) if (ipa !== pick) s += text(xy(meanOf(of(v.native, ipa))[0]), ipa, C.muted, 14, 500);
+    for (const [list, circles, col, who] of [[v.native, v.native_clusters, C.ref, "native"], [v.tokens, v.yours_clusters, C.you, "you"]]) {
+      const ends = meanOf(of(list, pick)).map(xy), c = circles[pick];
+      if (ends.length > 1) {  // a diphthong: from where it starts (a of aj) to where it ends (j)
+        const glide = info(pick).offglide, start = pick.endsWith(glide) && pick.length > glide.length ? pick.slice(0, -glide.length) : pick;
+        s += arrow(ends[0], ends[1], col, 3) + text(ends[0], start, col, 21) + text(ends[1], glide, col, 21);
+      } else {
+        if (c) s += `<circle cx="${ends[0][0].toFixed(1)}" cy="${ends[0][1].toFixed(1)}" r="${(c[0].radius * unit).toFixed(1)}" fill="${col}" fill-opacity=".12" stroke="${col}" stroke-width="2"/>`;
+        s += text(ends[0], pick, col, 22) + text([ends[0][0], ends[0][1] - (c ? c[0].radius * unit : 12) - 8], who, col, 12, 600);
+      }
     }
-    for (const o of v.native_ovals[pick] || []) s += oval(o, C.ref);
-    for (const o of v.yours_ovals[pick] || []) s += oval(o, C.you);
-    for (const t of of(v.native, pick)) s += dot(t, "ref", 3.5, C.ref, 0.6);
-    for (const t of of(v.tokens, pick)) s += dot(t, "you", 4.5, C.you, 0.85);
-    const parts = (list) => list.length ? meanOf(list) : [];
-    parts(of(v.native, pick)).forEach((m, i, all) => { s += label(m, all.length > 1 ? (i ? "end" : "start") : pick, C.ref, 15, 700); });
-    parts(of(v.tokens, pick)).forEach((m, i, all) => { s += label(m, all.length > 1 ? (i ? "end" : "start") : pick, C.you, 17, 800); });
   }
-  const n = v.tokens.length, chip = (ipa, text, count) => `<button class="chip" data-v="${esc(ipa)}" aria-pressed="${pick === (ipa || null)}">${text}${count ? ` <span class="muted">${count}</span>` : ""}</button>`;
-  const about = pick
-    ? `Ovals: where most of each cloud falls. Principal component analysis finds the direction the dots spread most and the one across it; each half-axis is ${v.spread} standard deviations of the dots along it, which holds about 86% of them.${info(pick)?.offglide ? " Each line runs from where the vowel starts to its dot, where it ends." : ""}`
-    : "Your vowels as dots, in the color of the vowel each should be; each symbol at the average, joined to the native voice's average on the same lines. Diphthongs: pick one above.";
+  const chip = (ipa, label, count) => `<button class="chip" data-v="${esc(ipa)}" aria-pressed="${pick === (ipa || null)}">${label}${count ? ` <span class="muted">${count}</span>` : ""}</button>`;
+  const about = !pick
+    ? "Each vowel twice: where the native voice put it reading the same lines, and an arrow to where you put it, on average. Pick a vowel for more (diphthongs too)."
+    : info(pick)?.offglide
+      ? "Each arrow runs from where the vowel starts to where it ends, on average: the native voice's and yours."
+      : "Each circle holds half of the vowels, the native voice's and yours, its symbol at their average.";
   box.innerHTML = `<div class="card"><h3>Your vowels</h3>
-    <p class="small muted">Every stressed vowel you read (${n}), next to the native voice reading the same lines. Tap a dot to hear its word.</p>
+    <p class="small muted">Every stressed vowel you read (${v.tokens.length}), next to the native voice reading the same lines.</p>
     <div class="chips">${chip("", "All vowels")}${said.map((ipa) => chip(ipa, `<span class="ipa">${esc(ipa)}</span> ${esc(info(ipa)?.example || "")}`, of(v.tokens, ipa).length)).join("")}</div>
-    <div class="legend"><span><i style="background:${C.ref}"></i>native speaker</span><span><i style="background:${C.you}"></i>you</span></div>
-    <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="touch-action:manipulation">${s}</svg>
-    <p class="small muted">${about}${off ? ` ${off} ${off === 1 ? "vowel lies" : "vowels lie"} off the chart, most likely a misread formant.` : ""}</p><p class="status small" id="hb-vowel-status"></p></div>`;
+    ${pick ? `<div class="legend"><span><i style="background:${C.ref}"></i>native speaker</span><span><i style="background:${C.you}"></i>you</span></div>` : ""}
+    <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${s}</svg>
+    <p class="small muted">${about}</p></div>`;
   for (const b of box.querySelectorAll("[data-v]")) b.addEventListener("click", () => { hb.vowelPick = b.dataset.v || null; drawVowelCloud(); });
-  const svg = box.querySelector("svg");
-  svg.addEventListener("click", async (e) => {
-    const r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    const near = shown.map((d) => [Math.hypot(d[0] - x, d[1] - y), d]).sort((a, b) => a[0] - b[0])[0];
-    const status = $("hb-vowel-status");
-    if (!near || near[0] > 24) return setStatus(status, "Tap a dot to hear its word.");
-    const [, , t, who] = near[1], line = hb.session.lines.find((l) => l.index === t.line);
-    const url = line?.[who === "ref" ? "ref_audio_url" : "you_audio_url"];
-    if (!url) return setStatus(status, "That line's recording isn't stored any more.");
-    setStatus(status, `${who === "ref" ? "Native speaker" : "You"}: “${t.word.toLowerCase()}” (/${t.ipa}/), line ${t.line + 1}`);
-    try { await decode(url); playSpan(url, t.start, t.end); } catch (err) { setStatus(status, err.message); }
-  });
 }
 
 // The points a habit costs on the accent score (1 or more: below that, one take's chance
