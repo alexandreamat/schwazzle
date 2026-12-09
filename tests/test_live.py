@@ -2,6 +2,7 @@
 targets."""
 
 import dataclasses
+import math
 import os
 import shlex
 import shutil
@@ -335,3 +336,34 @@ def test_a_short_text_is_placed_in_a_vowel_space() -> None:
     placed = live.place(Analysis(Settings(75.0, 300.0, 5000.0), (vowel,)), profile).phones[0]
     assert placed.formants_z == (1.0, 1.0, 0.71)
     assert placed.track_z == ((0.5, 0.5), (1.5, 1.5))
+
+
+def test_an_oval_follows_the_way_the_points_spread() -> None:
+    """Principal component analysis: the long axis along the line the points lie on, each
+    half-axis SPREAD standard deviations of the points along it."""
+    pts = [(t, t) for t in (-2.0, -1.0, 0.0, 1.0, 2.0)] + [(0.1, -0.1), (-0.1, 0.1)]
+    o = live.oval(pts)
+    assert o is not None and o.center == pytest.approx((0.0, 0.0))
+    (a1, a2), (b1, b2) = o.axes
+    assert abs(a1) == pytest.approx(abs(a2))  # along the diagonal
+    assert math.hypot(a1, a2) == pytest.approx(live.SPREAD * math.sqrt(10 / 6 * 2 * 1.0), rel=0.02)
+    assert math.hypot(b1, b2) < 0.2 * math.hypot(a1, a2)
+    assert live.oval(pts[:2]) is None
+
+
+def test_reduced_vowels_are_not_compared_with_stressed_ones() -> None:
+    """An unstressed vowel counts only with a symbol of its own (/ə/), not as a reduced /ɪ/."""
+    from schwazzle.measure import Phone
+
+    profile = live.Profile((500.0, 1500.0), (100.0, 500.0), 120.0, 5000.0)
+
+    def vowel(label: str, start: float) -> Phone:
+        return Phone("w", label, start, start + 0.1, 1.0, 120.0, 70.0, (600.0, 2000.0, 2500.0),
+                     (0.0, 0.0, 0.0), 0)  # fmt: skip
+
+    stop = Phone("w", "T", 0.3, 0.4, 0.0, None, 60.0, None, None, 0)
+    found = live.tokens(
+        [vowel("IH1", 0.0), vowel("IH0", 0.1), vowel("AH0", 0.2), stop], load(), profile
+    )
+    assert [t.ipa for t in found] == ["ɪ", "ə"]
+    assert found[0].points == ((1.0, 1.0),) and (found[0].start, found[0].end) == (0.0, 0.4)

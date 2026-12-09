@@ -129,7 +129,10 @@ The home page has a card for each level, the full check and the habits session:
    the native targets with room to spare, corners rounded; the live dot takes the color of
    where it is. Strong colors, not pastels: on the Intonation chart the bands must
    tell the vowels apart (six candidates were drawn side by side; this one has the most
-   contrast). (Tried and dropped: one hand-set
+   contrast). The corners' hues are mixed in OKLab (a color space where equal steps look
+   equal), then every hue is drawn as saturated as the screen allows at one lightness, so
+   neighbors stay apart; only right at the middle (schwa) does a color fade toward gray
+   (mixing as light gave pastels the owner couldn't tell apart). (Tried and dropped: one hand-set
    color per vowel, and a smooth blend over the whole square, which left the vowels crowding
    the middle nearly the same color.)
    The **Intonation** chart (Words, Phrases, the full check): the native speaker's pitch line
@@ -235,6 +238,19 @@ sentence where it showed. You move to the next line with Next (or Enter). The se
 when every habit is decided, or at the last line; found ones come with examples to play, yours
 next to the native speaker's. Habits that need the phone recognizer show as "can't check here"
 when it isn't running.
+
+**Your vowels**, when you stop: every vowel read so far on the vowel chart, next to the
+native voice reading the same lines (api.py `habits_vowels`). The same sentences, read the same
+way: in running speech every vowel sits nearer the middle than in a word said alone, so the
+targets (words said one by one) would wrongly show everyone's vowels squeezed in. Stressed
+vowels only, and the unstressed ones with a symbol of their own (/ə/ of "about"); a reduced
+/ɪ/ isn't compared with a stressed one. All vowels: yours as dots in the color of the vowel each
+should be, each symbol at your average joined to the native one. One vowel: both clouds, each
+with an oval by principal component analysis (live.py `oval`): centered on the mean, its axes
+along the direction the dots spread most and across it, each half-axis two standard deviations
+long (about 86% of the dots; one standard deviation would hold only 39% in two dimensions). Tap
+a dot to hear its word. On the owner's 49-line session (411 vowels) the clouds of /æ/ and /ɑ/
+sat clearly apart from the native ones, less open; /ɪ/ and /ə/ close to them.
 
 When you stop (after at least three lines), the session is **scored and diagnosed**: the
 accent classifier on your last 20 lines gives the score, with the native voice on the same

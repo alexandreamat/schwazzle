@@ -26,7 +26,7 @@ import shutil
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -45,7 +45,7 @@ from schwazzle.align import (
 )
 from schwazzle.align import pronunciations as dictionary_pronunciations
 from schwazzle.compare import Comparison, compare
-from schwazzle.measure import Analysis, analyze, speech_time
+from schwazzle.measure import Analysis, Phone, analyze, speech_time
 from schwazzle.problem import Problem
 from schwazzle.recognize import Recognition
 
@@ -215,6 +215,39 @@ class LineResult:
             tuple(habits.Observation.from_dict(o) for o in d.get("observations", [])),
             str(d["error"]),
         )
+
+
+@dataclass(frozen=True)
+class SessionVowels:
+    """Every vowel read in a habits session, on the vowel chart: yours placed in the vowel
+    space of the panel voice nearest your pitch, the native voice's (the same lines) in its
+    own, each vowel's cloud as an oval (live.oval). The same sentences, read the same way: a
+    vowel in running speech sits nearer the middle than in a word said alone (the targets)."""
+
+    tokens: tuple[tuple[int, live.Token], ...]  # (line index, vowel)
+    native: tuple[tuple[int, live.Token], ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "tokens": [{"line": i, **t.to_dict()} for i, t in self.tokens],
+            "native": [{"line": i, **t.to_dict()} for i, t in self.native],
+            "yours_ovals": _ovals(self.tokens),
+            "native_ovals": _ovals(self.native),
+            "spread": live.SPREAD,
+        }
+
+
+def _ovals(found: Sequence[tuple[int, live.Token]]) -> dict[str, list[dict[str, Any]]]:
+    """Each vowel's oval (a diphthong's at its onset and at its offset), if it has 3 or more."""
+    out = {}
+    for ipa in dict.fromkeys(t.ipa for _, t in found):
+        pts = [t.points for _, t in found if t.ipa == ipa]
+        size = max(len(p) for p in pts)
+        same = np.array([p for p in pts if len(p) == size])
+        ovals = [live.oval(same[:, k]) for k in range(size)]
+        if all(ovals):
+            out[ipa] = [o.to_dict() for o in ovals if o]
+    return out
 
 
 @dataclass(frozen=True)
@@ -730,6 +763,36 @@ class Practice:
         part.write_text(json.dumps(result.to_dict()), encoding="utf-8")
         part.replace(target)
         return self.habits_status(session_id)
+
+    def habits_vowels(self, session_id: str) -> SessionVowels:
+        """Every vowel read so far in a habits session, yours and the native voice's on the
+        same lines, on the vowel chart (SessionVowels)."""
+        status = self.habits_status(session_id)
+        read = []
+        for r in status.lines:
+            if r.attempt and not r.error:
+                folder = self._attempt_folder(r.attempt)
+                saved = json.loads((folder / "result.json").read_text("utf-8"))
+                read.append((r.index, saved))
+
+        def phones(saved: dict[str, Any], who: str) -> list[Phone]:
+            return [Phone.of_row(row) for row in saved[who]["analysis"]["phones"]]
+
+        pitches = [f0 for _, x in read if (f0 := x["you"]["analysis"].get("median_f0"))]
+        if not pitches:
+            return SessionVowels((), ())
+        yours = self.nearest_profile(float(np.median(pitches)))
+        native = self.vowel_places(status.voice)[0]
+        return SessionVowels(
+            tuple(
+                (i, t) for i, x in read for t in live.tokens(phones(x, "you"), self.accent, yours)
+            ),
+            tuple(
+                (i, t)
+                for i, x in read
+                for t in live.tokens(phones(x, "reference"), self.accent, native)
+            ),
+        )
 
     def habits_status(self, session_id: str) -> HabitsSession:
         """Where the evidence of a habits session stands now."""

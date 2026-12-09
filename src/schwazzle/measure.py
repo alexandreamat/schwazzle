@@ -28,9 +28,10 @@ Terms:
   which vowels it has; that is fine for comparing two speakers saying the same phrase.
 """
 
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 import numpy as np
 import parselmouth
@@ -83,6 +84,34 @@ class Phone:
     @property
     def duration(self) -> float:
         return self.end - self.start
+
+    @classmethod
+    def of_row(cls, row: Mapping[str, Any]) -> Self:
+        """A phone from its record (`Analysis.rows`), as saved with an attempt (rounded)."""
+
+        def numbers(key: str) -> tuple[float, ...] | None:
+            values = [row.get(f"f{i + 1}{key}") for i in range(N_FORMANTS)]
+            found = tuple(float(v) for v in values if v is not None)
+            return found if len(found) == N_FORMANTS else None
+
+        def track(key: str) -> Track | None:
+            t = row.get(key)
+            return tuple((float(a), float(b)) for a, b in t) if t else None
+
+        return cls(
+            str(row["word"]),
+            str(row["phone"]),
+            float(row["start"]),
+            float(row["end"]),
+            float(row["voicing"]),
+            None if row.get("f0_hz") is None else float(row["f0_hz"]),
+            None if row.get("int_db") is None else float(row["int_db"]),
+            numbers("_hz"),
+            numbers("_z"),
+            int(row.get("word_index", -1)),
+            track("track_hz"),
+            track("track_z"),
+        )
 
 
 @dataclass(frozen=True)

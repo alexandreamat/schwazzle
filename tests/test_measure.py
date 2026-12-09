@@ -72,3 +72,13 @@ def test_rows_are_flat_and_rounded(sample: Analysis) -> None:
 @pytest.mark.parametrize(("f0", "ceiling"), [(110, 5000), (210, 5500), (None, 5500)])
 def test_default_formant_ceiling(f0: float | None, ceiling: float) -> None:
     assert default_formant_ceiling(f0) == ceiling
+
+
+def test_a_saved_phone_reads_back() -> None:
+    a = analyze(SAMPLE_WAV, read_textgrid(SAMPLE_TEXTGRID))
+    for p, row in zip(a.phones, a.rows(), strict=True):
+        q = Phone.of_row(row)
+        assert (q.phone, q.word, q.word_index) == (p.phone, p.word, p.word_index)
+        assert (q.formants is None) == (p.formants is None)
+        if p.formants is not None and q.formants is not None:
+            assert q.formants == pytest.approx(p.formants, abs=0.5)

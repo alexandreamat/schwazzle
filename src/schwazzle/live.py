@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -357,12 +357,92 @@ def consensus(
     within ON_TARGET of each other doesn't count for them, unless every voice does."""
     out = {}
     for ipa in dict.fromkeys(k for v in voices for k in v):
-        group = next((g for g in apart if ipa in g), ())
-        having = [v for v in voices if ipa in v]
-        pts = [v[ipa] for v in having if not _merges(v, group)] or [v[ipa] for v in having]
-        size = max(len(p) for p in pts)
-        median = np.median(np.array([p for p in pts if len(p) == size]), axis=0)
+        median = np.median(np.array(_agreeing(voices, ipa, apart)), axis=0)
         out[ipa] = tuple((float(a), float(b)) for a, b in median)
+    return out
+
+
+def _agreeing(
+    voices: Sequence[Mapping[str, Points]], ipa: str, apart: Sequence[Sequence[str]]
+) -> list[Points]:
+    """The places of vowel `ipa` that count for its consensus (see `consensus`)."""
+    group = next((g for g in apart if ipa in g), ())
+    having = [v for v in voices if ipa in v]
+    pts = [v[ipa] for v in having if not _merges(v, group)] or [v[ipa] for v in having]
+    size = max(len(p) for p in pts)
+    return [p for p in pts if len(p) == size]
+
+
+@dataclass(frozen=True)
+class Oval:
+    """A cloud of points on the vowel chart as an oval, by principal component analysis: its
+    middle is the points' mean; its two axes point the way they spread most and across it,
+    each as long as SPREAD standard deviations of the points along it."""
+
+    center: tuple[float, float]  # F1, F2 z-scores
+    axes: tuple[tuple[float, float], tuple[float, float]]  # half-axes, the longer first
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "center": [round(v, 3) for v in self.center],
+            "axes": [[round(v, 3) for v in a] for a in self.axes],
+        }
+
+
+# Standard deviations along each axis of an oval: one that size holds about 86% of a round
+# cloud's points (one standard deviation would hold only 39% in two dimensions).
+SPREAD = 2.0
+
+
+def oval(points: Any) -> Oval | None:
+    """The oval of 3 or more [F1, F2] points (see Oval); None for fewer."""
+    a = np.asarray(points, dtype=float).reshape(-1, 2)
+    if len(a) < 3:
+        return None
+    variances, directions = np.linalg.eigh(np.cov(a.T))  # smaller first
+    axes = [directions[:, i] * SPREAD * float(np.sqrt(max(variances[i], 0.0))) for i in (1, 0)]
+    return Oval(
+        (float(a[:, 0].mean()), float(a[:, 1].mean())),
+        ((float(axes[0][0]), float(axes[0][1])), (float(axes[1][0]), float(axes[1][1]))),
+    )
+
+
+@dataclass(frozen=True)
+class Token:
+    """One vowel said in a recording, on the vowel chart (see `tokens`)."""
+
+    ipa: str
+    word: str
+    points: Points  # its middle, or a diphthong's onset and offset
+    start: float  # s, its word in its recording
+    end: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ipa": self.ipa,
+            "word": self.word,
+            "points": [[round(a, 2), round(b, 2)] for a, b in self.points],
+            "start": round(self.start, 3),
+            "end": round(self.end, 3),
+        }
+
+
+def tokens(phones: Iterable[Phone], accent: Accent, profile: Profile) -> list[Token]:
+    """The vowels of a recording (its `phones`) placed with `profile`, as the targets are:
+    each stressed vowel, and each unstressed one the accent writes with a symbol of its own (/ə/ of
+    "about"); other unstressed vowels are reduced, so not compared with a stressed target."""
+    unstressed = accent.stress_marks[:1]
+    phones = list(phones)
+    words: dict[int, tuple[float, float]] = {}
+    for p in phones:
+        a, b = words.get(p.word_index, (p.start, p.end))
+        words[p.word_index] = (min(a, p.start), max(b, p.end))
+    out = []
+    for p in phones:
+        info = accent.phone(p.phone)
+        reduced = bool(unstressed) and p.phone.endswith(unstressed) and p.phone not in accent.phones
+        if info.vowel and p.formants is not None and not reduced:
+            out.append(Token(info.ipa, p.word, points(p, accent, profile), *words[p.word_index]))
     return out
 
 

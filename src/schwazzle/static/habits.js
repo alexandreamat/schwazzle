@@ -13,6 +13,7 @@ const hb = {
   reading: false,
   timer: null,
   diagnosis: null, diagnosing: false, diagnosisError: "",  // the accent score and what moves it
+  vowels: null, vowelsFor: "", vowelPick: null,  // every vowel read so far, the one shown
 };
 const MIN_DIAGNOSIS = 3;  // lines analyzed before the score is worth working out
 // The plan grows as you read, chosen for the habits still undecided: when no more than AHEAD
@@ -36,6 +37,8 @@ const ASPECT_TEXT = {
 function openHabits() {  // afresh each time: no old session
   showScreen("habits");
   hb.session = null;
+  hb.vowels = null; hb.vowelsFor = ""; hb.vowelPick = null;
+  $("hb-vowels").innerHTML = "";
   $("hb-start").textContent = "● Start reading";
   $("hb-intro").hidden = false;
   $("hb-reader").hidden = true;
@@ -251,6 +254,131 @@ function renderDiagnosis() {
     ${gauge(d, null)}${accentsChart(d.accents, d.target)}${costs}</div>`;  // score.js
 }
 
+// ---------- your vowels: every one read so far, on the vowel chart ----------
+
+// Asked again whenever more lines were analyzed (after reading, as the score is).
+function loadVowels() {
+  const s = hb.session, box = $("hb-vowels");
+  if (!s || hb.reading) { box.innerHTML = ""; return; }
+  const key = s.id + ":" + analyzed();
+  if (!analyzed() || hb.vowelsFor === key) return;
+  hb.vowelsFor = key;
+  if (!hb.vowels) box.innerHTML = `<div class="card"><h3>Your vowels <span class="muted small spin">placing them…</span></h3></div>`;
+  api(`/api/habits/${s.id}/vowels`)
+    .then((v) => { if (hb.session?.id === s.id) { hb.vowels = v; drawVowelCloud(); } })
+    .catch((e) => {
+      if (hb.session?.id !== s.id) return;
+      hb.vowelsFor = "";
+      box.innerHTML = `<div class="card"><h3>Your vowels</h3><p class="small">${esc(e.message)}</p></div>`;
+    });
+}
+
+// The average place of some vowels: of its middle, or of a diphthong's onset and offset (over
+// those measured with both).
+function meanOf(tokens) {
+  const size = Math.max(...tokens.map((t) => t.points.length)), pts = tokens.map((t) => t.points).filter((p) => p.length === size);
+  return pts[0].map((_, i) => [0, 1].map((k) => pts.reduce((t, p) => t + p[i][k], 0) / pts.length));
+}
+
+// Every stressed vowel you read, next to the native voice reading the same lines: all of
+// them by the vowel they should be, or one vowel with both clouds' ovals. Tap a dot to hear
+// its word.
+function drawVowelCloud() {
+  const box = $("hb-vowels"), v = hb.vowels;
+  if (!v || !hb.session || hb.reading) { box.innerHTML = ""; return; }
+  if (!v.tokens.length) {
+    box.innerHTML = `<div class="card"><h3>Your vowels</h3><p class="small muted">No vowel could be measured in the lines read so far.</p></div>`;
+    return;
+  }
+  palette();
+  const order = [...new Set(Object.values(accent.phones).filter((p) => p.vowel).map((p) => p.ipa))];
+  const info = (ipa) => Object.values(accent.phones).find((p) => p.ipa === ipa);
+  const of = (list, ipa) => list.filter((t) => t.ipa === ipa);
+  const said = order.filter((ipa) => of(v.tokens, ipa).length);
+  const pick = said.includes(hb.vowelPick) ? hb.vowelPick : null;
+  const W = Math.min(width(box) - 32, 620), H = Math.round(W * 0.8);
+  const padL = 34, padB = 30, padT = 10, padR = 10, L = 2.6;
+  const X = (z) => padL + (L - Math.max(-L, Math.min(L, z))) / (2 * L) * (W - padL - padR);
+  const Y = (z) => padT + (Math.max(-L, Math.min(L, z)) + L) / (2 * L) * (H - padT - padB);
+  const at = ([f1, f2]) => `${X(f2).toFixed(1)},${Y(f1).toFixed(1)}`;
+  const halo = `paint-order:stroke;stroke:${C.bg};stroke-width:4px;stroke-linejoin:round`;
+  const oval = (o, col) => {
+    const pts = Array.from({ length: 48 }, (_, i) => {
+      const t = (i / 48) * 2 * Math.PI, [a, b] = o.axes;
+      return at([o.center[0] + Math.cos(t) * a[0] + Math.sin(t) * b[0], o.center[1] + Math.cos(t) * a[1] + Math.sin(t) * b[1]]);
+    });
+    return `<polygon points="${pts.join(" ")}" fill="${col}" fill-opacity=".12" stroke="${col}" stroke-width="2"/>`;
+  };
+  let s = `<rect x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}" fill="${C.bg}" stroke="${C.line}"/>
+    ${vowelArea(L, padL, padT, W - padL - padR, H - padT - padB, 0.3)}
+    <text x="${(padL + W - padR) / 2}" y="${H - 8}" text-anchor="middle" class="muted-t">F2 — front ← → back</text>
+    <text x="12" y="${(padT + H - padB) / 2}" text-anchor="middle" class="muted-t" transform="rotate(-90 12 ${(padT + H - padB) / 2})">F1 — close ↑ ↓ open</text>`;
+  const shown = [];  // the dots that can be tapped: [x, y, token, who]
+  let off = 0;  // vowels off the chart (most likely a misread formant), left out
+  const dot = (t, who, r, fill, opacity) => {
+    if (t.points.some(([f1, f2]) => Math.abs(f1) > L || Math.abs(f2) > L)) { off++; return ""; }
+    const p = t.points.at(-1);
+    shown.push([X(p[1]), Y(p[0]), t, who]);
+    const path = t.points.length > 1 ? `<polyline points="${t.points.map(at).join(" ")}" fill="none" stroke="${fill}" stroke-width="1.5" opacity="${opacity}"/>` : "";
+    return `${path}<circle cx="${X(p[1]).toFixed(1)}" cy="${Y(p[0]).toFixed(1)}" r="${r}" fill="${fill}" fill-opacity="${opacity}" stroke="${C.bg}" stroke-width="1"/>`;
+  };
+  const label = (pts, text, col, size, weight) => `<text x="${X(pts[1]).toFixed(1)}" y="${(Y(pts[0]) + size / 3).toFixed(1)}" text-anchor="middle" class="ipa-t" style="font-size:${size}px;font-weight:${weight};fill:${col};${halo}">${esc(text)}</text>`;
+  if (!pick) {
+    // each vowel (not the diphthongs: they have no one place): your vowels as dots in the
+    // color of the vowel they should be, a line from the native average to yours
+    const mono = said.filter((ipa) => !info(ipa)?.offglide);
+    for (const ipa of mono) {
+      const native = of(v.native, ipa), mean = native.length ? meanOf(native)[0] : null;
+      const col = vowelColor(mean || meanOf(of(v.tokens, ipa))[0]);
+      for (const t of of(v.tokens, ipa)) s += dot(t, "you", 3.5, col, 0.85);
+    }
+    for (const ipa of mono) {
+      const mine = meanOf(of(v.tokens, ipa))[0], native = of(v.native, ipa);
+      if (native.length) {
+        const m = meanOf(native)[0];
+        s += `<line x1="${X(m[1])}" y1="${Y(m[0])}" x2="${X(mine[1])}" y2="${Y(mine[0])}" stroke="${C.fg}" stroke-width="1.5" opacity=".6"/>`;
+        s += label(m, ipa, C.ref, 15, 600);
+      }
+      s += label(mine, ipa, C.you, 18, 800);
+    }
+  } else {
+    // one vowel: both clouds, each with its oval; the other vowels' averages faint
+    for (const ipa of said) {
+      if (ipa !== pick && !info(ipa)?.offglide) s += `<g opacity=".35">${label(meanOf(of(v.tokens, ipa))[0], ipa, C.fg, 13, 500)}</g>`;
+    }
+    for (const o of v.native_ovals[pick] || []) s += oval(o, C.ref);
+    for (const o of v.yours_ovals[pick] || []) s += oval(o, C.you);
+    for (const t of of(v.native, pick)) s += dot(t, "ref", 3.5, C.ref, 0.6);
+    for (const t of of(v.tokens, pick)) s += dot(t, "you", 4.5, C.you, 0.85);
+    const parts = (list) => list.length ? meanOf(list) : [];
+    parts(of(v.native, pick)).forEach((m, i, all) => { s += label(m, all.length > 1 ? (i ? "end" : "start") : pick, C.ref, 15, 700); });
+    parts(of(v.tokens, pick)).forEach((m, i, all) => { s += label(m, all.length > 1 ? (i ? "end" : "start") : pick, C.you, 17, 800); });
+  }
+  const n = v.tokens.length, chip = (ipa, text, count) => `<button class="chip" data-v="${esc(ipa)}" aria-pressed="${pick === (ipa || null)}">${text}${count ? ` <span class="muted">${count}</span>` : ""}</button>`;
+  const about = pick
+    ? `Ovals: where most of each cloud falls. Principal component analysis finds the direction the dots spread most and the one across it; each half-axis is ${v.spread} standard deviations of the dots along it, which holds about 86% of them.${info(pick)?.offglide ? " Each line runs from where the vowel starts to its dot, where it ends." : ""}`
+    : "Your vowels as dots, in the color of the vowel each should be; each symbol at the average, joined to the native voice's average on the same lines. Diphthongs: pick one above.";
+  box.innerHTML = `<div class="card"><h3>Your vowels</h3>
+    <p class="small muted">Every stressed vowel you read (${n}), next to the native voice reading the same lines. Tap a dot to hear its word.</p>
+    <div class="chips">${chip("", "All vowels")}${said.map((ipa) => chip(ipa, `<span class="ipa">${esc(ipa)}</span> ${esc(info(ipa)?.example || "")}`, of(v.tokens, ipa).length)).join("")}</div>
+    <div class="legend"><span><i style="background:${C.ref}"></i>native speaker</span><span><i style="background:${C.you}"></i>you</span></div>
+    <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="touch-action:manipulation">${s}</svg>
+    <p class="small muted">${about}${off ? ` ${off} ${off === 1 ? "vowel lies" : "vowels lie"} off the chart, most likely a misread formant.` : ""}</p><p class="status small" id="hb-vowel-status"></p></div>`;
+  for (const b of box.querySelectorAll("[data-v]")) b.addEventListener("click", () => { hb.vowelPick = b.dataset.v || null; drawVowelCloud(); });
+  const svg = box.querySelector("svg");
+  svg.addEventListener("click", async (e) => {
+    const r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const near = shown.map((d) => [Math.hypot(d[0] - x, d[1] - y), d]).sort((a, b) => a[0] - b[0])[0];
+    const status = $("hb-vowel-status");
+    if (!near || near[0] > 24) return setStatus(status, "Tap a dot to hear its word.");
+    const [, , t, who] = near[1], line = hb.session.lines.find((l) => l.index === t.line);
+    const url = line?.[who === "ref" ? "ref_audio_url" : "you_audio_url"];
+    if (!url) return setStatus(status, "That line's recording isn't stored any more.");
+    setStatus(status, `${who === "ref" ? "Native speaker" : "You"}: “${t.word.toLowerCase()}” (/${t.ipa}/), line ${t.line + 1}`);
+    try { await decode(url); playSpan(url, t.start, t.end); } catch (err) { setStatus(status, err.message); }
+  });
+}
+
 // The points a habit costs on the accent score (1 or more: below that, one take's chance
 // variation is bigger), or null.
 function cost(id) {
@@ -261,6 +389,7 @@ function cost(id) {
 // The habits, once you stop reading: what was found, then what is left (not those cleared).
 function renderHabits() {
   renderDiagnosis();
+  loadVowels();
   const s = hb.session, box = $("hb-progress");
   if (!s || hb.reading) { box.innerHTML = ""; return; }
   const by = {};

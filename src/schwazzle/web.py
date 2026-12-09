@@ -255,6 +255,14 @@ def create_app(practice: Practice) -> FastAPI:
         except UnknownSession:
             raise fail(404, "SESSION-GONE", gone) from None
 
+    @app.get("/api/habits/{session_id}/vowels")
+    def habits_vowels(session_id: str) -> dict[str, Any]:
+        """Every vowel read so far in the session, on the vowel chart."""
+        try:
+            return _guard(lambda: practice.habits_vowels(session_id)).to_dict()
+        except UnknownSession:
+            raise fail(404, "SESSION-GONE", gone) from None
+
     @app.post("/api/habits/{session_id}/diagnosis")
     def habits_diagnosis(session_id: str) -> dict[str, Any]:
         try:
