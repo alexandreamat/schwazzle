@@ -197,7 +197,7 @@ function renderFooter() {
   const stat = (state, one, many) => { const k = count(state); return `<span class="${state}"><b>${k}</b>${k === 1 ? one : many}</span>`; };
   $("hb-footer").innerHTML = `<div class="hb-stats">${stat("found", "accented speech habit", "accented speech habits")}${stat("occasional", "occasional mistake", "occasional mistakes")}</div>
     <div class="hb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${Math.max(2, pct)}%"></i></div>
-    <p class="hb-cheer"><b>${cheer} · ${pct}%</b><span class="muted">${queue}</span></p>`;
+    <div class="hb-cheer"><span>${cheer}</span><b>${pct}%</b></div>${queue ? `<p class="hb-queue small muted">${queue}</p>` : ""}`;
 }
 
 // ---------- the accent score, and what each habit costs on it ----------
