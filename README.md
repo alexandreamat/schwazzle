@@ -120,7 +120,10 @@ The home page has a card for each level, the full check and the habits session:
    axis, yours time-aligned, each colored frame by frame by the vowel being said (F1, F2
    measured at every pitch frame inside a vowel, placed with the reference voice's profile as
    on the chart; gray between vowels), the native speaker a wide pale band, you a line over it,
-   with the color key beside: the melody and the vowels at once. Without vowel measurements
+   with the color key beside: the melody and the vowels at once. The whole melody, as the ear
+   hears it: a gap in the pitch (a voiceless consonant, s, f, t, th, has none; a creaky end
+   loses it) of up to half a second is joined by a hairline, a longer one is a pause. Only the
+   vowel practice keeps to the vowels. Without vowel measurements
    (an accent with no calibration) it is the usual blue and orange.
 2. **Diphthongs**, live: the seven of American English (/ij/ fleece, /ej/ face, /aj/ price,
    /oj/ choice, /ʉw/ goose, /ow/ goat, /aw/ mouth) as arrows, the native speaker's movement; your
