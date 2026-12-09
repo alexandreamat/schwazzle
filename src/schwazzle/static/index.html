@@ -537,29 +537,26 @@ function vowelColor(z) {
     return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)).toString(16).padStart(2, "0");
   }).join("");
 }
-// The vowel triangle's outline: a little larger than TRIANGLE, its corners rounded (a smaller
-// triangle grown by r on every side), as [F1, F2] z points. Drawn as a vector shape, so its
-// edge stays sharp at any size; only the colors inside are a picture.
+// The vowel space's outline: a trapezoid, as on the IPA vowel chart (close vowels wide across
+// the top, open ones narrower at the bottom, the front edge slanting), around where the native
+// voices agree to put every vowel with room to spare, its corners rounded. [F1, F2] z points.
+// Drawn as a vector shape, so its edge stays sharp at any size; only the colors inside are a
+// picture.
+const TRAPEZOID = [[-2.2, 2.5], [-2.2, -2.4], [2.45, -1.35], [2.45, 0.6]];  // close front, close back, open back, open front
 let outline;
 function vowelOutline() {
   if (outline) return outline;
-  const mid = [0, 1].map((k) => TRIANGLE.reduce((s, p) => s + p[k], 0) / 3), r = 0.3;
-  const shrink = 1.12 * (1 - (r / Math.min(...TRIANGLE.map((p) => Math.hypot(1.12 * (p[0] - mid[0]), 1.12 * (p[1] - mid[1]))))) * 2.2);
-  const P = TRIANGLE.map((p) => [0, 1].map((j) => mid[j] + shrink * (p[j] - mid[j])));
-  // each edge's outward normal, as an angle
-  const normal = P.map((p, k) => {
-    const q = P[(k + 1) % 3], d = [q[0] - p[0], q[1] - p[1]], n = [d[1], -d[0]];
-    const out = (p[0] + q[0]) / 2 - mid[0], out2 = (p[1] + q[1]) / 2 - mid[1];
-    return Math.atan2(...(n[0] * out + n[1] * out2 < 0 ? [-n[1], -n[0]] : [n[1], n[0]]));
-  });
+  const n = TRAPEZOID.length, cut = 0.35;  // z-scores along each edge given to a rounded corner
   outline = [];
-  P.forEach((p, k) => {
-    let a0 = normal[(k + 2) % 3], a1 = normal[k];
-    while (a1 - a0 > Math.PI) a1 -= 2 * Math.PI;
-    while (a0 - a1 > Math.PI) a1 += 2 * Math.PI;
-    for (let i = 0; i <= 12; i++) {
-      const a = a0 + (a1 - a0) * i / 12;
-      outline.push([p[0] + r * Math.cos(a), p[1] + r * Math.sin(a)]);
+  TRAPEZOID.forEach((p, k) => {
+    const towards = (q) => {
+      const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      return [p[0] + (q[0] - p[0]) * cut / d, p[1] + (q[1] - p[1]) * cut / d];
+    };
+    const a = towards(TRAPEZOID[(k + n - 1) % n]), b = towards(TRAPEZOID[(k + 1) % n]);
+    for (let i = 0; i <= 8; i++) {  // a quadratic curve from a to b, bent towards the corner
+      const t = i / 8, u = 1 - t;
+      outline.push([0, 1].map((j) => u * u * a[j] + 2 * u * t * p[j] + t * t * b[j]));
     }
   });
   return outline;
@@ -577,7 +574,7 @@ function vowelMap(L) {
   }
   return (vowelMaps[L] = c.toDataURL());
 }
-// The painted triangle as SVG, over the box x, y, w, h that shows -L..L on both axes.
+// The painted vowel space as SVG, over the box x, y, w, h that shows -L..L on both axes.
 let areas = 0;
 function vowelArea(L, x, y, w, h, opacity = 1) {
   const id = "vowel-area" + ++areas;
@@ -1719,7 +1716,7 @@ function intonation(panel) {
   const m = timeMaps(), wins = windows(), targets = result.vowel_targets;
   const colored = !!(targets?.length && result.reference.vowel_z && result.you.vowel_z);
   panel.insertAdjacentHTML("beforeend", `<div class="${colored ? "vp-key" : ""}">${colored ? '<svg viewBox="0 0 96 96"></svg>' : ""}<div>
-    ${colored ? '<p class="small muted">Behind the lines, each vowel in its color: its place in the vowel triangle (left).</p>' : ""}
+    ${colored ? '<p class="small muted">Behind the lines, each vowel in its color: its place in the vowel space (left).</p>' : ""}
     ${ghost ? '<p class="small muted">Dashed: your previous take.</p>' : ""}</div></div>`);
   if (colored) vowelKey(panel.querySelector(".vp-key svg"), targets);
   const W = width(panel), laneH = 92, gap = 22, top = 18, L = 9, bottom = top + 2 * laneH + gap, H = bottom + 30;
@@ -1828,7 +1825,7 @@ function intonation(panel) {
 // A phone label's entry in the accent's table: as written, else without its stress mark.
 function phoneInfo(label) { return accent.phones?.[label] || accent.phones?.[label.replace(/\d$/, "")]; }
 
-// The color key: the vowel triangle painted with the colors, each vowel's symbol on it.
+// The color key: the vowel space painted with the colors, each vowel's symbol on it.
 function vowelKey(svg, targets) {
   const L = 2.6, n = 96, X = (z) => (L - Math.max(-L, Math.min(L, z))) / (2 * L) * n, Y = (z) => (Math.max(-L, Math.min(L, z)) + L) / (2 * L) * n;
   let s = vowelArea(L, 0, 0, n, n);

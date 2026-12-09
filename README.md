@@ -120,8 +120,10 @@ The home page has a card for each level, the full check and the habits session:
    Watt–Fabricius use the same three corners, without colors). The triangle is fixed in the
    chart's normalized space (z-scores of each speaker's own vowel space, where every voice's
    vowels spread alike), so one triangle serves every voice, fitted around both native voices'
-   vowels. Only the triangle (corners rounded) is painted on the chart; the live dot takes the
-   color of where it is. Strong colors, not pastels: on the Intonation chart the bands must
+   vowels. The chart paints the colors inside a trapezoid, as on the IPA vowel chart (close
+   vowels wide across the top, open ones narrower at the bottom; the owner's drawing), around
+   the native targets with room to spare, corners rounded; the live dot takes the color of
+   where it is. Strong colors, not pastels: on the Intonation chart the bands must
    tell the vowels apart (six candidates were drawn side by side; this one has the most
    contrast). (Tried and dropped: one hand-set
    color per vowel, and a smooth blend over the whole square, which left the vowels crowding
