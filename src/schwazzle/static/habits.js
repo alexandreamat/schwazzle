@@ -297,15 +297,16 @@ function drawVowelCloud() {
   const of = (list, ipa) => list.filter((t) => t.ipa === ipa);
   const said = order.filter((ipa) => of(v.tokens, ipa).length && of(v.native, ipa).length);
   const pick = said.includes(hb.vowelPick) ? hb.vowelPick : null;
-  const W = Math.min(width(box) - 32, 620), H = Math.round(W * 0.8);
+  const W = Math.min(width(box) - 32, 620), H = Math.round(W * (W < 480 ? 1 : 0.8));  // square on a phone
   const padL = 34, padB = 30, padT = 10, padR = 10, w = W - padL - padR, h = H - padT - padB;
   // zoomed to where the vowels are (the same scale across and down), with room around them
   const mono = said.filter((ipa) => !info(ipa)?.offglide);
-  const shown = [...new Set([...mono, ...(pick ? [pick] : [])])].flatMap((ipa) => [...meanOf(of(v.native, ipa)), ...meanOf(of(v.tokens, ipa))]);
-  for (const [ipa, list] of pick ? [[pick, v.native_clusters], [pick, v.yours_clusters]] : []) {
-    for (const c of list[ipa] || []) shown.push(c.center.map((z) => z + c.radius), c.center.map((z) => z - c.radius));
-  }
-  const lo = [0, 1].map((k) => Math.min(...shown.map((z) => z[k])) - 0.35), hi = [0, 1].map((k) => Math.max(...shown.map((z) => z[k])) + 0.35);
+  // (one vowel: zoomed to its two circles, the others only where they fall in view)
+  const shown = (pick ? [pick] : mono).flatMap((ipa) => [...meanOf(of(v.native, ipa)), ...meanOf(of(v.tokens, ipa))]);
+  const circles = pick && !info(pick)?.offglide ? [v.native_clusters[pick]?.[0], v.yours_clusters[pick]?.[0]].filter(Boolean) : [];
+  for (const c of circles) shown.push(c.center.map((z) => z + c.radius), c.center.map((z) => z - c.radius));
+  const room = pick ? 0.5 : 0.35;
+  const lo = [0, 1].map((k) => Math.min(...shown.map((z) => z[k])) - room), hi = [0, 1].map((k) => Math.max(...shown.map((z) => z[k])) + room);
   const unit = Math.min(h / (hi[0] - lo[0]), w / (hi[1] - lo[1]));
   const mid = [0, 1].map((k) => (lo[k] + hi[k]) / 2);
   const X = (z) => padL + w / 2 - (z - mid[1]) * unit, Y = (z) => padT + h / 2 + (z - mid[0]) * unit;
@@ -346,16 +347,22 @@ function drawVowelCloud() {
       s += text(n.at, ipa, n.col, 17, 600) + text(y.at, ipa, y.col, 21);
     }
   } else {
-    // one vowel: the others faint where the native voice put them, for orientation
-    for (const ipa of mono) if (ipa !== pick) s += text(xy(meanOf(of(v.native, ipa))[0]), ipa, C.muted, 14, 500);
-    for (const [list, circles, col, who] of [[v.native, v.native_clusters, C.ref, "native"], [v.tokens, v.yours_clusters, C.you, "you"]]) {
-      const ends = meanOf(of(list, pick)).map(xy), c = circles[pick];
+    // one vowel: the others faint where the native voice put them, for orientation (not over
+    // the circles)
+    for (const ipa of mono) {
+      if (ipa === pick) continue;
+      const z = meanOf(of(v.native, ipa))[0], [x, y] = xy(z);
+      const clear = circles.every((c) => Math.hypot(z[0] - c.center[0], z[1] - c.center[1]) * unit > c.radius * unit + 10);
+      if (clear && x > padL + 8 && x < padL + w - 8 && y > padT + 8 && y < padT + h - 8) s += text([x, y], ipa, C.muted, 14, 500);
+    }
+    for (const [list, clusters, col] of [[v.native, v.native_clusters, C.ref], [v.tokens, v.yours_clusters, C.you]]) {
+      const ends = meanOf(of(list, pick)).map(xy), c = clusters[pick];
       if (ends.length > 1) {  // a diphthong: from where it starts (a of aj) to where it ends (j)
         const glide = info(pick).offglide, start = pick.endsWith(glide) && pick.length > glide.length ? pick.slice(0, -glide.length) : pick;
         s += arrow(ends[0], ends[1], col, 3) + text(ends[0], start, col, 21) + text(ends[1], glide, col, 21);
       } else {
         if (c) s += `<circle cx="${ends[0][0].toFixed(1)}" cy="${ends[0][1].toFixed(1)}" r="${(c[0].radius * unit).toFixed(1)}" fill="${col}" fill-opacity=".12" stroke="${col}" stroke-width="2"/>`;
-        s += text(ends[0], pick, col, 22) + text([ends[0][0], ends[0][1] - (c ? c[0].radius * unit : 12) - 8], who, col, 12, 600);
+        s += text(ends[0], pick, col, 22);
       }
     }
   }
