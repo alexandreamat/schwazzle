@@ -516,10 +516,25 @@ function endTake(take, end) {
 }
 
 const WORD_TIMEOUT = 4000;  // ms for the server to measure a word
-async function measureTry(t0, t1) {
+function measureTry(t0, t1) {
+  const audio = heard(live, t0, t1), t = targetsOfKind()[gym.target];
+  saveTake("gym", { blob: audio, kind: gym.kind, ipa: t.ipa });
+  return measureAudio(audio);
+}
+
+LAST.gym = async (take, status) => {
+  const i = targetsOfKind().findIndex((t) => t.ipa === take.ipa);
+  if (take.kind !== gym.kind || i < 0) return setStatus(status, `The last take here was of /${take.ipa}/: open ${take.kind === "vowels" ? "Vowels" : "Diphthongs"} for it.`);
+  gym.target = i;
+  openGymTargets();
+  drawGym();
+  await measureAudio(take.blob);
+};
+
+async function measureAudio(audio) {
   const n = ++gym.try, t = targetsOfKind()[gym.target], status = $("gym-status");
   waiting(status, "Measuring…");
-  const form = new FormData(), audio = heard(live, t0, t1);
+  const form = new FormData();
   form.append("audio", audio, "try.wav");
   form.append("ipa", t.ipa);
   form.append("voice", $("voice").value);
@@ -752,7 +767,14 @@ $("drill-rec").addEventListener("click", async () => {
   } catch (e) { showError($("drill-status"), e.message, e.code); }
 });
 
+LAST.drill = async (take) => {
+  await drillText(take.text);
+  waiting($("drill-status"), "Analyzing the last take…");
+  await drillSubmit(take);
+};
+
 async function drillSubmit(take) {
+  saveTake("drill", { blob: take.blob, name: take.name, text: drill.text });
   const form = new FormData();
   form.append("audio", take.blob, take.name);
   form.append("text", drill.text);

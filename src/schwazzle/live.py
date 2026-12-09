@@ -395,6 +395,21 @@ def cluster(points: Any) -> Cluster | None:
     return Cluster((float(center[0]), float(center[1])), radius)
 
 
+def scaled(profile: Profile, yours: Sequence[Phone], theirs: Sequence[Phone]) -> Profile:
+    """`profile` (the vowel space of the speaker of `theirs`) for placing your vowels in it:
+    your formants scaled by one factor for the length of the vocal tract, from the mean
+    logarithm of F1 to F3 over the vowels of each (Nearey's log-mean normalization). Fair when
+    both read the same text; it keeps how far apart your vowels are, unlike z-scoring yours
+    in a vowel space of your own."""
+
+    def log_mean(phones: Sequence[Phone]) -> float:
+        return float(np.mean(np.log([p.formants[:3] for p in phones if p.formants])))
+
+    k = float(np.exp(log_mean(theirs) - log_mean(yours)))  # yours times k is in their scale
+    mean, sd = profile.mean, profile.sd
+    return replace(profile, mean=(mean[0] / k, mean[1] / k), sd=(sd[0] / k, sd[1] / k))
+
+
 @dataclass(frozen=True)
 class Distortion:
     """How one vowel space differs from another as a whole: the one straight-line map

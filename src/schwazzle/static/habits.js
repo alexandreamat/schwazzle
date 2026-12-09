@@ -50,6 +50,19 @@ function hbLeave() {
   if (hb.reading) hbStop();
 }
 
+// the last session read in this browser, as it stands (its lines, diagnosis and vowels)
+LAST.habits = async (take, status) => {
+  if (hb.reading) return setStatus(status, "Stop reading first.");
+  waiting(status, "Loading the last session…");
+  hb.session = await api(`/api/habits/${encodeURIComponent(take.id)}`);
+  hb.index = hb.session.plan.length; hb.pending = 0; hb.diagnosis = null; hb.diagnosisError = "";
+  hb.vowels = null; hb.vowelsFor = ""; hb.vowelPick = null;
+  $("hb-start").textContent = "● Start a new session";
+  setStatus(status, "");
+  renderHabits();
+  maybeDiagnose();
+};
+
 $("hb-start").addEventListener("click", async () => {
   const btn = $("hb-start");
   busy(btn, true);
@@ -59,6 +72,7 @@ $("hb-start").addEventListener("click", async () => {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ voice: $("voice").value, mergers: mergersSetting(), confidence: Number($("hb-confidence").value) }),
     });
+    saveTake("habits", { id: hb.session.id });
     hb.index = 0; hb.pending = 0; hb.growing = false;
     hb.diagnosis = null; hb.diagnosisError = "";
     prefetch(0, 3);

@@ -254,14 +254,18 @@ mean; about 39% of a round cloud falls inside), zoomed to the two circles, the o
 faint only where clear of them; a
 diphthong as an arrow from where it starts to where it ends (a → j), each. (Tried and dropped:
 your vowels as dots in their vowel's color over the color map, and ovals by principal component
-analysis; too busy to read.) At a glance (Settings: arrows or grid) only the stressed vowels
+analysis; too busy to read.) Your vowels are placed in the native voice's vowel space, scaled
+for the length of your vocal tract by one factor (Nearey's log-mean of F1 to F3 over both
+readings of the same lines): this keeps how far apart your vowels are. (Placing them with the
+panel voice nearest your pitch, as before, put the owner's /æ/ where the native voice says
+/ɛ/: that voice's citation words spread its vowels wider.) At a glance (Settings: arrows or grid) only the stressed vowels
 (not the accent's unstressed-only ones, /ə/), a diphthong that barely moves (less than a target's
 radius: /ij/, /ʉw/, /ow/) where it starts, one that moves from one vowel to another (/aj/)
 left out. Arrows: the native symbol in gray, an arrow to yours in the vowel's color. Grid: the
 native vowel space as a straight grid following the trapezoid, and the same grid carried by the
 one straight-line map (affine: squeezed, stretched, slanted, shifted; live.py `distortion`,
 least squares) that brings the native vowels nearest yours; its area against the native one is
-the headline (the owner's session: 48%). (Also drawn and dropped: the outlines of both spaces,
+the headline (the owner's session: 62%, nearly all front–back). (Also drawn and dropped: the outlines of both spaces,
 one small chart per vowel, a ranked list, and a grid bent through every vowel exactly, a
 thin-plate spline, which wobbled.) On the owner's 49-line session (411 vowels) the clouds of /æ/ and /ɑ/
 sat clearly apart from the native ones, less open; /ɪ/ and /ə/ close to them.

@@ -796,11 +796,17 @@ class Practice:
         def phones(saved: dict[str, Any], who: str) -> list[Phone]:
             return [Phone.of_row(row) for row in saved[who]["analysis"]["phones"]]
 
-        pitches = [f0 for _, x in read if (f0 := x["you"]["analysis"].get("median_f0"))]
-        if not pitches:
-            return SessionVowels((), ())
-        yours = self.nearest_profile(float(np.median(pitches)))
         native = self.vowel_places(status.voice)[0]
+        # yours in the native voice's vowel space, scaled for the length of your vocal tract
+        # (both read the same lines); not a panel voice's, which spreads its vowels otherwise
+        heard = [(phones(x, "you"), phones(x, "reference")) for _, x in read]
+        vowels = [
+            [p for p in ps if p.formants and self.accent.phone(p.phone).vowel]
+            for ps in ([p for a, _ in heard for p in a], [p for _, b in heard for p in b])
+        ]
+        if not all(vowels):
+            return SessionVowels((), ())
+        yours = live.scaled(native, *vowels)
         mine = tuple(
             (i, t) for i, x in read for t in live.tokens(phones(x, "you"), self.accent, yours)
         )

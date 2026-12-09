@@ -44,6 +44,8 @@
   button.live.on::before { content: "■ "; color: inherit; }
   @keyframes live-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, #1a7f37 35%, transparent); } }
   button.link { background: none; color: var(--accent); padding: 8px 0; font-weight: 500; }
+  /* for development: this browser's last take here, analyzed again */
+  button.last { display: block; margin: 14px 0 0 auto; padding: 4px 0; background: none; color: var(--muted); font-size: .75rem; font-weight: 400; opacity: .55; }
   button:disabled { opacity: .45; cursor: default; }
   /* busy(): a button whose action is under way, and a status line saying what it waits for */
   button.busy:disabled { opacity: .75; }
@@ -280,6 +282,7 @@
   <div id="hb-diagnosis"></div>
   <div id="hb-vowels"></div>
   <div id="hb-progress"></div>
+  <button class="last" data-last="habits" data-status="hb-status">↺ last take</button>
 </section>
 
 <!-- Live vowel practice: vowels or diphthongs -->
@@ -304,6 +307,7 @@
     <div id="gym-chart"></div>
   </div>
   <div id="gym-error" class="status"></div>
+  <button class="last" data-last="gym" data-status="gym-status">↺ last take</button>
 </section>
 
 <!-- Words and phrases: one text, one record button, the graphs for it -->
@@ -326,6 +330,7 @@
   <div id="drill-panel"></div>
   <div id="drill-zoom" class="chips"></div>
   <p id="drill-more" hidden><button class="link" id="drill-full">See every aspect of this take →</button></p>
+  <button class="last" data-last="drill" data-status="drill-status">↺ last take</button>
 </section>
 
 <div id="check" hidden>
@@ -344,6 +349,7 @@
   <p class="muted" id="focus"></p>
   <div class="nav"><span></span><button id="next1">Next: listen and record →</button></div>
   <div id="status1"></div>
+  <button class="last" data-last="check" data-status="status1">↺ last take</button>
 </section>
 
 <!-- Step 2 -->
@@ -368,6 +374,7 @@
     <div id="status" class="status"></div>
   </div>
   <div class="nav"><button class="link" data-go="1">← Choose another text</button></div>
+  <button class="last" data-last="check" data-status="status">↺ last take</button>
 </section>
 
 <!-- Step 3 -->
@@ -827,6 +834,42 @@ async function loadReference() {
   }
 }
 
+// ---------- last takes (for development) ----------
+
+// This browser's last take at each place (check, drill, gym, habits), kept in IndexedDB, so it
+// can be analyzed again without speaking: LAST[place](take, status) does it.
+const LAST = {};
+let takesDb = null;
+function takeStore(mode) {
+  takesDb ||= new Promise((resolve, reject) => {
+    const r = indexedDB.open("schwazzle-takes", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("takes");
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+  return takesDb.then((db) => db.transaction("takes", mode).objectStore("takes"));
+}
+function saveTake(place, take) {
+  takeStore("readwrite").then((s) => s.put(take, place)).catch(() => {});  // an aid only
+}
+function lastTake(place) {
+  return takeStore("readonly").then((s) => new Promise((resolve, reject) => {
+    const r = s.get(place);
+    r.onsuccess = () => resolve(r.result || null);
+    r.onerror = () => reject(r.error);
+  }));
+}
+for (const b of document.querySelectorAll("[data-last]")) {
+  b.addEventListener("click", async () => {
+    const status = $(b.dataset.status);
+    try {
+      const take = await lastTake(b.dataset.last);
+      if (!take) return setStatus(status, "No take saved here in this browser yet.");
+      await LAST[b.dataset.last](take, status);
+    } catch (e) { showError(status, e.message, e.code); }
+  });
+}
+
 // ---------- recording ----------
 
 $("record").addEventListener("click", async () => {
@@ -908,6 +951,7 @@ let take = null;
 function keepTake(blob, name) {
   if (blob.size < 2000) return showError($("status"), "The recording is empty. Try again, a little longer.");
   take = { blob, name, text: currentText() };
+  saveTake("check", take);
   if ($("take-audio").src) URL.revokeObjectURL($("take-audio").src);
   $("take-audio").src = URL.createObjectURL(blob);
   $("take").hidden = false;
@@ -915,6 +959,16 @@ function keepTake(blob, name) {
   setStatus($("status"), "");
 }
 $("analyze").addEventListener("click", () => take && submit(take.blob, take.name));
+
+LAST.check = async (t) => {
+  const same = Object.keys(items).find((id) => items[id].text === t.text);
+  $("item").value = same || "own";
+  if (!same) $("own").value = t.text;
+  $("item").dispatchEvent(new Event("change"));
+  keepTake(t.blob, t.name);
+  go(2);
+  await submit(t.blob, t.name);
+};
 
 async function submit(blob, name) {
   $("record").disabled = $("pick").disabled = true;

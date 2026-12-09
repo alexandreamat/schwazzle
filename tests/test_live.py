@@ -18,7 +18,7 @@ from schwazzle import api, live, score, trace
 from schwazzle.accent import load
 from schwazzle.align import MFA_ENV, read_textgrid
 from schwazzle.api import Practice
-from schwazzle.measure import Analysis, analyze
+from schwazzle.measure import Analysis, Phone, analyze
 from schwazzle.web import create_app
 
 
@@ -370,3 +370,15 @@ def test_a_distortion_is_the_straight_line_map_between_two_vowel_spaces() -> Non
     assert d.shift == pytest.approx((0.2, -0.1))
     assert live.distortion(first[:2], second[:2]) is None
     assert live.distortion([(0.0, 0.0), (1.0, 1.0), (2.0, 2.0)], second[:3]) is None  # one line
+
+
+def test_scaled_places_a_longer_vocal_tract_where_a_shorter_one_says_the_same_vowel() -> None:
+    def vowel(f1: float, f2: float, f3: float) -> Phone:
+        return Phone("a", "AA1", 0, 0.1, 1, 100, 60, (f1, f2, f3), None)
+
+    theirs = [vowel(300, 2300, 3000), vowel(700, 1200, 2600)]
+    yours = [
+        vowel(f1 * 0.9, f2 * 0.9, f3 * 0.9) for f1, f2, f3 in ((300, 2300, 3000), (700, 1200, 2600))
+    ]
+    profile = live.Profile((500, 1500), (150, 400), 100, 5000)
+    assert live.scaled(profile, yours, theirs).z(270, 2070) == pytest.approx(profile.z(300, 2300))
