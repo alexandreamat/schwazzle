@@ -292,7 +292,6 @@ def test_diagnosis(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
     assert d.target == "American" and d.lines == (1, 3, 5)
     assert [a for a, _ in d.accents][0] in ("American", "Spanish")
     assert d.you == pytest.approx(dict(d.accents)["American"])
-    assert d.breakdown is not None and set(d.breakdown.fixes) == set(score.BREAKDOWN) | {score.ALL}
     by = {e.habit.id: e for e in d.effects}
     assert by["pauses"].method == "resynthesis" and by["pauses"].lines == 3
     assert by["pauses"].share == 1 and by["pauses"].fixed.endswith("habit-pauses.wav")
@@ -308,7 +307,7 @@ def test_diagnosis(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
     client = TestClient(create_app(practice))
     r = client.post(f"/api/habits/{s.id}/diagnosis").json()
     assert r["effects"][0]["habit"]["id"] in by
-    assert any(e["fixed_url"] for e in r["effects"])
+    assert all(e["points"] == score.points(e["gain"], d.reference) for e in r["effects"])
 
 
 PRONOUNCE = {

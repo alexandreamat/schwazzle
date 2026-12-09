@@ -34,10 +34,8 @@ you.wav ──► resynth (one feature corrected) ──► score again ──�
    of the target accent.
 4. **Resynthesise** (done): pitch and duration with PSOLA; vowels by turning the LPC filter's
    roots nearest F1 and F2 to the target formants and refiltering the original excitation.
-5. **Explain** (done): correct one feature at a time with step 4 (duration, intonation,
-   vowels, then all three), re-score, and report the change as that feature's share of the
-   accent; what all three leave is the share of consonants and voice quality. Plus word
-   muting, and per habit in the habits session.
+5. **Explain** (done): per habit in the habits session, correct it with step 4 (or mute its
+   words), re-score, and show the change as the points that habit costs. Plus word muting.
 6. **Practice loop** (done): levels from vowels to phrases, live feedback, every take scored
    against the native voice.
 
@@ -131,7 +129,7 @@ The home page has a card for each level, the full check and the habits session:
    it, stress.py `emphasis`, the same measure as the Accentometer's main emphasis habit),
    duration & rhythm and intonation, and how native the take sounds:
    the quick accent score (one run of the classifier, a second or two; the full check's
-   breakdown of what moves it takes a minute). Not on Words: on one word the classifier
+   score with its words takes longer). Not on Words: on one word the classifier
    doesn't hear even the native voice as American (2-3% for "house" and "about", 35% for a
    sentence), so a word's score would be noise.
 
@@ -145,6 +143,10 @@ Every take there, and in the full check, is also checked for the Accentometer's 
 showed, each with your words and the native's to play, and how many others were checked and
 didn't show. One take can't tell a habit from a slip; the Accentometer can. The full check
 link opens on the same take, and from a word back to it.
+
+Every recording, yours and the native voice's, is set to the same speech level when it comes
+in (audio.py `level`: its speech at −20 dB, peaks under −1 dB), so they play equally loud: a
+phone records some 25 dB below the synthesised voice.
 
 **Accentometer** looks for patterns rather than single slips. You read line after line, at
 most 30 (habits.yaml, `lines`), alternating six common words (`words.yaml`, the most frequent English
@@ -196,13 +198,13 @@ corrected on its own and the lines scored again, so the score is explained by yo
   to the native speaker's, in your voice (see You, corrected), against your recording;
 - consonant and voicing habits, which resynthesis can't change: the words where the habit
   showed are silenced, against silencing as many of your other words; if the score rises
-  more, those words pull it down. A rougher estimate, and labelled so.
+  more, those words pull it down. A rougher estimate.
 
 Each habit is measured on up to three of the lines where it showed most. Its points in such a
-line, times the share of lines it shows in, is what fixing it is worth on average; the list is
-ranked by that, and changes under a point are folded away as no clear effect. Above the list,
-the same split as the accent score card (below): the latest eight lines corrected whole for
-timing, pitch and vowels, and what is left.
+line, times the share of lines it shows in, is what it costs on average: shown on the habit
+itself ("−13 points"), only when it is a point or more (below that, or below zero, one take's
+chance variation is bigger). The page doesn't say how it is measured, nor sum the points:
+the habits overlap, so they don't add up to the points missing.
 
 The live vowel chart opens straight away, with nothing to record first: your voice is placed
 with the reference voice's vowel space (see Live analysis), so pick the reference voice nearest
@@ -287,21 +289,14 @@ an accent classifier hears American English in it, as points of the native voice
 same text (native = 100, capped there), and which accents it hears most (a classification as
 well as a score): wav2vec 2.0 fine-tuned to tell 28 accents of English apart (`ylacombe/accent-classifier`,
 CC BY-NC 4.0, set per accent in `accent.yaml` with the label to aim for). Its probability for
-"American" is the score. On the owner's takes it gave 15–45%, Kokoro's voices 63–78%. Then:
+"American" is the score. On the owner's takes it gave 15–45%, Kokoro's voices 63–78%. Then
+**which words**: each word muted in turn; a word whose removal raises the score more than
+your typical word sounded foreign to the classifier (red), less (green).
 
-- **where the missing points are**: the points between you and the native voice, split into
-  what timing, pitch and vowels set to the native speaker's win back together, and what is
-  left after them: consonants and voice quality, which resynthesis can't change;
-- **what moves it**: your recording resynthesised with its durations, its F0 contour or its
-  vowels set to the native speaker's, and all three, scored again, each against the plain
-  resynthesis (resynthesis alone costs a few points). The bars are the change in points; on
-  "Glue the sheet to the dark blue background" intonation gave +14 and rhythm +1. Each version
-  can be heard;
-- **which words**: each word muted in turn; a word whose removal raises the score more than
-  your typical word sounded foreign to the classifier (red), less (green).
-
-Consonants can't be resynthesised, so their share is only what is left; the word shading is
-where they show. Tried and rejected: a Spanish/English/Arabic/... L1
+Dropped: splitting the missing points into timing, pitch and vowels (each set to the native
+speaker's) and "what is left" (consonants, voice quality). The owner found it unreadable
+(a correction could lose points, and the parts didn't add up), and the habits' own points
+say the same thing per habit. Tried and rejected: a Spanish/English/Arabic/... L1
 classifier (`dima806/multiple_accent_classification`) that answered 98–99% one way or the other
 and flipped between takes of the same text, too coarse to follow progress.
 

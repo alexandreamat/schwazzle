@@ -199,8 +199,7 @@ def test_accent_score(client: TestClient, practice: Practice, fakes: Fakes) -> N
     attempt = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
     s = client.post(f"/api/attempts/{attempt.id}/score").json()
     assert 0 <= s["you"] <= 1 and s["reference"] == pytest.approx(s["you"], abs=1e-3)
-    assert set(s["fixes"]) == {"duration", "intonation", "vowels", "duration+intonation+vowels"}
-    assert s["score"] == 100 and s["gap"] is None  # the same recording as the reference
+    assert s["score"] == 100  # the same recording as the reference
     assert len(s["accents"]) == 3 and dict(s["accents"])["American"] == s["you"]
     words = read_textgrid(SAMPLE_TEXTGRID).words
     assert [w["word"] for w in s["words"]] == [w.label for w in words]
@@ -214,11 +213,11 @@ def test_quick_accent_score(client: TestClient, practice: Practice, fakes: Fakes
     attempt = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
     before = fakes.scored
     s = client.post(f"/api/attempts/{attempt.id}/score?quick=true").json()
-    assert s["score"] == 100 and s["fixes"] == {} and s["words"] == []
+    assert s["score"] == 100 and s["words"] == []
     assert len(s["accents"]) == 3
     assert fakes.scored - before <= 3  # you, the reference (once), the accents heard in you
     full = client.post(f"/api/attempts/{attempt.id}/score").json()
-    assert full["fixes"]  # the full score is still made when asked
+    assert full["words"]  # the full score is still made when asked
 
 
 def test_an_attempt_shows_the_accents_habits(client: TestClient) -> None:

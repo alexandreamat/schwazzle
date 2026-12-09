@@ -204,7 +204,7 @@ function renderFooter() {
     <p class="small"><b>${cheer} · ${pct}%</b><span class="muted">${n(count("found"), "accented speech habit", "accented speech habits")} found · ${n(count("occasional"), "occasional mistake", "occasional mistakes")}${queue}</span></p>`;
 }
 
-// ---------- the accent score, and which habits move it ----------
+// ---------- the accent score, and what each habit costs on it ----------
 
 const analysed = () => hb.session ? hb.session.lines.filter((l) => !l.error).length : 0;
 
@@ -228,7 +228,7 @@ async function diagnose() {
     if (hb.session?.id === id) hb.diagnosisError = e.message;
   } finally {
     hb.diagnosing = false;
-    renderDiagnosis();
+    renderHabits();
   }
 }
 
@@ -246,35 +246,16 @@ function renderDiagnosis() {
   }
   if (!d) { box.innerHTML = ""; return; }
   palette();
-  let h = `<div class="card score"><h3>Accent score: <span style="color:${C.you}">${d.score}</span><span class="muted small"> / 100 native</span></h3>
-    ${gauge(d, null)}${accentsChart(d.accents, d.target)}`;  // score.js
-  if (d.breakdown) h += gapChart(d.breakdown.gap) + fixesChart(d.breakdown.fix_points, false);
-  const shown = d.effects.filter(clear);
-  if (shown.length) {
-    const most = Math.max(1, ...shown.map((e) => Math.abs(e.points)));
-    h += `<h4 style="margin:14px 0 4px">Points gained by fixing</h4><ul class="hb-list">${shown.map((e) => effectRow(e, most)).join("")}</ul>`;
-  }
-  box.innerHTML = h + `</div>`;
-  for (const b of box.querySelectorAll("[data-whole]")) b.addEventListener("click", () => playWhole(b));
+  const costs = d.effects.some((e) => e.points >= 1) ? `<p class="small muted">Each habit below shows the points it costs you.</p>` : "";
+  box.innerHTML = `<div class="card score"><h3>Accent score: <span style="color:${C.you}">${d.score}</span><span class="muted small"> / 100 native</span></h3>
+    ${gauge(d, null)}${accentsChart(d.accents, d.target)}${costs}</div>`;  // score.js
 }
 
-function effectRow(e, most) {
-  const w = Math.min(100, Math.abs(e.points) / most * 100);
-  const plays = e.fixed_url
-    ? `<span class="plays"><button class="y" data-whole="${esc(e.plain_url)}">▶ you</button><button class="r" data-whole="${esc(e.fixed_url)}">▶ fixed</button></span>` : "";
-  return `<li><div class="hb-row"><span class="hb-gain">+${e.points}</span><b>${esc(e.habit.name)}</b></div>
-    <span class="hb-p hb-wide"><i style="width:${w.toFixed(0)}%"></i></span>${plays}</li>`;
-}
-
-// A gain of a point or more: below that, one take's chance variation is bigger.
-const clear = (e) => e.points >= 1;
-
-async function playWhole(b) {
-  const url = b.dataset.whole;
-  try {
-    const buf = await decode(url);
-    playSpan(url, 0, buf.duration, b, "you");
-  } catch (err) { showError($("hb-status"), "Couldn't play it: " + err.message); }
+// The points a habit costs on the accent score (1 or more: below that, one take's chance
+// variation is bigger), or null.
+function cost(id) {
+  const e = hb.diagnosis?.effects.find((x) => x.habit.id === id);
+  return e && e.points >= 1 ? e.points : null;
 }
 
 // The habits, once you stop reading: what was found, then what is left (not those cleared).
@@ -303,9 +284,9 @@ function habitRow(x, s) {
   // how sure the habit is yours: 0 (surely not) to 1 (surely)
   const meter = x.chances && x.state !== "unavailable"
     ? `<span class="hb-p"><i style="width:${(100 * x.p).toFixed(0)}%"></i></span><span class="small muted">${x.hits}/${x.chances}</span>` : "";
-  const shows = ["found", "occasional", "checking"].includes(x.state);
+  const shows = ["found", "occasional", "checking"].includes(x.state), points = shows ? cost(x.id) : null;
   const examples = shows ? x.examples.map((e, k) => exampleChip(e, k, x.id, s)).join("") : "";
-  return `<li><div class="hb-row"><b>${esc(x.name)}</b> <span class="chip-aspect">${esc(ASPECT_TEXT[x.aspect] || x.aspect)}</span>
+  return `<li><div class="hb-row"><b>${esc(x.name)}</b>${points ? ` <span class="hb-cost">−${points} ${points === 1 ? "point" : "points"}</span>` : ""} <span class="chip-aspect">${esc(ASPECT_TEXT[x.aspect] || x.aspect)}</span>
     ${shows ? `<button class="link small" data-practise="${esc(x.id)}">Practise →</button>` : ""}</div>
     <div class="small muted">${esc(x.about)}</div>
     ${meter ? `<div class="hb-ev">${meter}</div>` : ""}

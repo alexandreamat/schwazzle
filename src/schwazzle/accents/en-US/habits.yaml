@@ -37,13 +37,13 @@ habits:
   # ---- sounds: what the phone recogniser heard (needs it running) ----
   - id: th
     aspect: sounds
-    name: The th sounds
+    name: th
     about: The th of "think" and "this" said as another sound, such as s, t, f, d or z.
     kind: substituted
     phones: [TH, DH]
   - id: r
     aspect: sounds
-    name: The American r
+    name: r
     about: The r of "red" and "car" said as another sound (a tapped or rolled r) or left out.
     kind: substituted
     phones: [R]
@@ -61,7 +61,7 @@ habits:
     phones: [Z]
   - id: sh-ch
     aspect: sounds
-    name: sh, ch, j and the s of "measure"
+    name: sh, ch, j, zh
     about: The sounds of "ship", "chip", "jump" and "measure" swapped for one another or for s.
     kind: substituted
     phones: [SH, CH, JH, ZH]
@@ -85,14 +85,14 @@ habits:
     phones: [NG]
   - id: final-consonants
     aspect: sounds
-    name: Final consonants dropped
+    name: Dropped final consonants
     about: The last consonant of a word left out ("las" for "last").
     kind: deleted
     phones: [consonants]
     position: final
   - id: vowel-before-s
     aspect: sounds
-    name: Extra vowel before s + consonant
+    name: Extra vowel before s
     about: A vowel added before s followed by another consonant at the start of a word
       ("eSpain", "estreet").
     kind: inserted_before
@@ -101,7 +101,7 @@ habits:
     before: {phones: [consonants]}
   - id: vowel-after-consonant
     aspect: sounds
-    name: Extra vowel after final consonants
+    name: Extra vowel at word end
     about: A short vowel added after a word's last consonant ("bigə", "streetə").
     kind: inserted_after
     phones: [consonants]
@@ -110,7 +110,7 @@ habits:
   # ---- vowels: their quality, on the vowel chart (formants) ----
   - id: kit
     aspect: vowels
-    name: The vowel of "ship" (KIT)
+    name: KIT ("ship")
     about: Your KIT vowel lands away from the native one, often toward the vowel of "sheep".
     kind: vowel
     tolerance: 0.35
@@ -118,7 +118,7 @@ habits:
     stress: "12"
   - id: fleece
     aspect: vowels
-    name: The vowel of "sheep" (FLEECE)
+    name: FLEECE ("sheep")
     about: Your FLEECE vowel lands away from the native one.
     kind: vowel
     tolerance: 0.35
@@ -126,7 +126,7 @@ habits:
     stress: "12"
   - id: dress
     aspect: vowels
-    name: The vowel of "bed" (DRESS)
+    name: DRESS ("bed")
     about: Your DRESS vowel lands away from the native one.
     kind: vowel
     tolerance: 0.35
@@ -134,7 +134,7 @@ habits:
     stress: "12"
   - id: trap
     aspect: vowels
-    name: The vowel of "cat" (TRAP)
+    name: TRAP ("cat")
     about: Your TRAP vowel lands away from the native one, often toward the vowel of "cut" or
       "bed".
     kind: vowel
@@ -143,7 +143,7 @@ habits:
     stress: "12"
   - id: strut
     aspect: vowels
-    name: The vowel of "cup" (STRUT)
+    name: STRUT ("cup")
     about: Your STRUT vowel lands away from the native one, often toward the vowel of "cop".
     kind: vowel
     tolerance: 0.35
@@ -151,7 +151,7 @@ habits:
     stress: "12"
   - id: lot-thought
     aspect: vowels
-    name: The vowels of "cot" and "caught" (LOT, THOUGHT)
+    name: LOT, THOUGHT ("cot", "caught")
     about: Your LOT and THOUGHT vowels land away from the native ones.
     kind: vowel
     tolerance: 0.45  # LOT and THOUGHT vary most between native speakers
@@ -159,7 +159,7 @@ habits:
     stress: "12"
   - id: foot-goose
     aspect: vowels
-    name: The vowels of "full" and "fool" (FOOT, GOOSE)
+    name: FOOT, GOOSE ("full", "fool")
     about: Your FOOT and GOOSE vowels land away from the native ones (American GOOSE is said
       further forward than in most languages).
     kind: vowel
@@ -168,7 +168,7 @@ habits:
     stress: "12"
   - id: nurse
     aspect: vowels
-    name: The vowel of "bird" (NURSE)
+    name: NURSE ("bird")
     about: Your NURSE vowel, an r-coloured vowel, lands away from the native one.
     kind: vowel
     tolerance: 0.35
@@ -176,7 +176,7 @@ habits:
     stress: "12"
   - id: schwa
     aspect: vowels
-    name: Schwa, the weak vowel
+    name: Schwa
     about: Full vowels where English uses the short, neutral schwa ("bAnAnA" with three a's
       instead of "bənænə").
     kind: vowel
@@ -184,7 +184,7 @@ habits:
     tolerance: 0.35
   - id: flat-diphthongs
     aspect: vowels
-    name: Diphthongs said as one vowel
+    name: Flat diphthongs
     about: The vowels of "face", "goat", "price", "mouth" and "choice" move from one vowel
       to another; yours hardly move.
     kind: flat
@@ -193,7 +193,7 @@ habits:
   # ---- voicing ----
   - id: final-devoicing
     aspect: voicing
-    name: Voiced consonants lose their voice at the end of words
+    name: Final devoicing
     about: The b, d, g, v, z... at the end of "cab", "bed", "bag", "have", "eyes" said
       without the voice, like p, t, k, f, s.
     kind: devoiced
@@ -203,7 +203,7 @@ habits:
   # ---- length ----
   - id: weak-vowels-long
     aspect: length
-    name: Weak vowels kept full length
+    name: Long weak vowels
     about: Unstressed vowels as long as stressed ones. English makes them short.
     kind: longer
     threshold: 1.5
@@ -211,7 +211,7 @@ habits:
     stress: "0"
   - id: lengthening-before-voiced
     aspect: length
-    name: No longer vowel before b, d, g, v, z
+    name: Short vowels before b, d, g, z
     about: English lengthens a vowel before a voiced consonant at the end of a word ("bead"
       is longer than "beat"); yours stay short, so "bead" can sound like "beat".
     kind: shorter
@@ -223,7 +223,7 @@ habits:
   # ---- stress ----
   - id: word-stress
     aspect: stress
-    name: Stress on the wrong syllable
+    name: Wrong word stress
     about: The strongest syllable of the word (longest, loudest, highest) isn't the one the
       native speaker stresses ("deVELop" said "DEvelop").
     kind: stress
@@ -250,7 +250,7 @@ habits:
     threshold: 0.7  # your pitch range at most this share of the reference's
   - id: no-final-fall
     aspect: intonation
-    name: Statements don't fall at the end
+    name: No final fall
     about: At the end of a statement, American English pitch falls; yours stays level or
       rises.
     kind: fall
@@ -258,7 +258,7 @@ habits:
     threshold: 1.5  # semitones below the speaker's usual pitch that count as a fall
   - id: main-emphasis
     aspect: intonation
-    name: Main emphasis on another word
+    name: Wrong sentence stress
     about: The biggest pitch movement of the sentence, which marks the most important word,
       falls on a different word than the native speaker's.
     kind: nucleus

@@ -305,7 +305,6 @@ class Diagnosis:
     accents: tuple[tuple[str, float], ...]  # the accents heard in you, most likely first
     lines: tuple[int, ...]  # the lines scored
     effects: tuple[HabitEffect, ...]  # biggest gain first
-    breakdown: score.Breakdown | None = None  # on the latest BREAKDOWN_LINES of them
 
     def to_dict(self) -> dict[str, Any]:
         ref = self.reference
@@ -317,7 +316,6 @@ class Diagnosis:
             "lines": list(self.lines),
             "effects": [e.to_dict() | {"points": score.points(e.gain, ref)} for e in self.effects],
             "score": score.points(self.you, ref, cap=True),  # the native voice: 100
-            "breakdown": None if self.breakdown is None else self.breakdown.to_dict(ref),
         }
 
     @classmethod
@@ -329,7 +327,6 @@ class Diagnosis:
             tuple((str(a), float(p)) for a, p in d["accents"]),
             tuple(int(i) for i in d["lines"]),
             tuple(e for e in (_effect(x, accent) for x in d["effects"]) if e is not None),
-            None if d.get("breakdown") is None else score.Breakdown.from_dict(d["breakdown"]),
         )
 
 
@@ -344,7 +341,6 @@ def _effect(d: dict[str, Any], accent: Accent) -> HabitEffect | None:
 # habit on at most EFFECT_LINES of the lines where it showed most; it needs MIN_DIAGNOSIS
 # lines analysed.
 DIAGNOSIS_LINES, EFFECT_LINES, MIN_DIAGNOSIS = 20, 3, 3
-BREAKDOWN_LINES = 8  # the latest lines corrected whole (score.BREAKDOWN), to split the score
 TOP_ACCENTS = 4
 
 _ORDER = {"found": 0, "occasional": 1, "checking": 2, "waiting": 3, "cleared": 4, "unavailable": 5}
@@ -552,12 +548,6 @@ class Practice:
             x = score.samples(folder / "you.wav")
             you = p(x)
             ref = self._reference_score(saved["text"], saved["voice"])
-            variants = {
-                "+".join(f) or "none": p(score.samples(self.file(self.corrected(attempt_id, f))))
-                for f in ([], *([x] for x in score.BREAKDOWN), list(score.BREAKDOWN))
-                if not quick
-            }
-            baseline = variants.pop("none", None)
             heard: tuple[tuple[str, float], ...] = ()
             if self._accents is not None:
                 d = self._accents_of(folder / "you.wav")
@@ -566,12 +556,10 @@ class Practice:
                 self.accent.scorer.target,
                 you,
                 ref,
-                {k: v - baseline for k, v in variants.items()} if baseline is not None else {},
                 ()
                 if quick
                 else score.word_effects(x, read_textgrid(folder / "you.TextGrid"), you, p),
                 heard,
-                baseline,
             )
             stored = result.to_dict()
             (cached_quick if quick else cached).write_text(json.dumps(stored), encoding="utf-8")
@@ -762,25 +750,7 @@ class Practice:
             tuple(heard),
             tuple(r.index for r in lines),
             tuple(effects),
-            self._breakdown(lines[-BREAKDOWN_LINES:], target),
         )
-
-    def _breakdown(self, lines: list[LineResult], target: str) -> score.Breakdown:
-        """The score of `lines` as they are, resynthesised plain, and corrected (each of
-        score.BREAKDOWN, then all), averaged over the lines."""
-        variants = [[], *([x] for x in score.BREAKDOWN), list(score.BREAKDOWN)]
-        totals = {"+".join(v): 0.0 for v in variants}
-        you = 0.0
-        for r in lines:
-            folder = self._attempt_folder(r.attempt)
-            you += self._accents_of(folder / "you.wav").get(target, 0.0)
-            for v in variants:
-                name = "+".join(v)
-                wav = self.file(self._resynthesis(folder, f"corrected-{name or 'none'}", v))
-                totals[name] += self._accents_of(wav).get(target, 0.0)
-        n = len(lines)
-        plain = totals.pop("") / n
-        return score.Breakdown(you / n, plain, {k: t / n - plain for k, t in totals.items()})
 
     def _habit_effect(
         self, standing: habits.Standing, lines: list[LineResult], target: str

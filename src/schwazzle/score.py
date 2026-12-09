@@ -7,11 +7,6 @@ It judges the whole recording at once, without the text, much as a listener does
 
 What moves it is found by changing one thing and scoring again (a counterfactual):
 
-- corrections: your recording resynthesised with its durations, its F0 contour or its vowels
-  set to the reference's, and with all three (resynth.py; BREAKDOWN). Resynthesis itself
-  changes the sound a little, so each version is compared with the plain resynthesis, not
-  with the original. All three together leave what resynthesis can't change: consonants,
-  voice quality, and how the classifier hears your voice itself (Breakdown.gap);
 - words: your recording with one word replaced by near-silence. Taking any word away changes
   the score a little (less speech to judge), so each word's effect is counted from the median
   effect: a word whose removal raises the score more than most sounded foreign to the
@@ -47,52 +42,6 @@ Probability = Callable[[np.ndarray], float]
 Distribution = Callable[[np.ndarray], dict[str, float]]
 
 
-# The corrections whose effect on the score is measured, each alone and all together (ALL).
-BREAKDOWN = ("duration", "intonation", "vowels")
-ALL = "+".join(BREAKDOWN)
-
-
-@dataclass(frozen=True)
-class Breakdown:
-    """What the score is made of: yours, your plain resynthesis's, and each correction's
-    change from that (BREAKDOWN alone, and ALL), as probabilities of the target accent."""
-
-    you: float
-    plain: float
-    fixes: dict[str, float]
-
-    def gap(self, reference: float) -> dict[str, int] | None:
-        """The points between you and the native voice (100), split: `explained` by timing,
-        pitch and vowels together, `left` after them (consonants, voice quality), and what
-        resynthesis alone costs or adds (`resynthesis`, part of neither). None without a gap
-        or without ALL."""
-        you = points(self.you, reference)
-        if ALL not in self.fixes or you >= 100 or reference <= 0:
-            return None
-        plain = points(self.plain, reference)
-        corrected = points(self.plain + self.fixes[ALL], reference)
-        return {
-            "points": 100 - you,
-            "resynthesis": plain - you,
-            "explained": corrected - plain,
-            "left": max(0, 100 - corrected),
-        }
-
-    def to_dict(self, reference: float) -> dict[str, Any]:
-        return {
-            "you": round(self.you, 3),
-            "plain": round(self.plain, 3),
-            "fixes": {k: round(v, 3) for k, v in self.fixes.items()},
-            "fix_points": {k: points(v, reference) for k, v in self.fixes.items()},
-            "gap": self.gap(reference),
-        }
-
-    @classmethod
-    def from_dict(cls, d: dict[str, Any]) -> "Breakdown":
-        fixes = {str(k): float(v) for k, v in d["fixes"].items()}
-        return cls(float(d["you"]), float(d["plain"]), fixes)
-
-
 @dataclass(frozen=True)
 class WordEffect:
     index: int  # the word's index in the text
@@ -109,11 +58,8 @@ class AccentScore:
     target: str  # the accent scored, e.g. "American"
     you: float  # probability of `target` for your recording
     reference: float  # the same for the reference voice saying the same text
-    fixes: dict[str, float]  # correction (BREAKDOWN, ALL) -> its score minus the plain
-    # resynthesis's
     words: tuple[WordEffect, ...]
     accents: tuple[tuple[str, float], ...] = ()  # the accents heard in you, most likely first
-    plain: float | None = None  # the plain resynthesis's score (None: stored before it was)
 
     def to_dict(self) -> dict[str, Any]:
         ref = self.reference
@@ -121,16 +67,10 @@ class AccentScore:
             "target": self.target,
             "you": round(self.you, 3),
             "reference": round(ref, 3),
-            "fixes": {k: round(v, 3) for k, v in self.fixes.items()},
             "words": [w.to_dict() | {"points": points(w.change, ref)} for w in self.words],
             # relative to the native voice (100)
             "score": points(self.you, ref, cap=True),
-            "fix_points": {k: points(v, ref) for k, v in self.fixes.items()},
             "accents": [[a, round(p, 3)] for a, p in self.accents],
-            "plain": None if self.plain is None else round(self.plain, 3),
-            "gap": None
-            if self.plain is None
-            else Breakdown(self.you, self.plain, self.fixes).gap(ref),
         }
 
     @classmethod
@@ -139,12 +79,10 @@ class AccentScore:
             str(d["target"]),
             float(d["you"]),
             float(d["reference"]),
-            {str(k): float(v) for k, v in d["fixes"].items()},
             tuple(
                 WordEffect(int(w["index"]), str(w["word"]), float(w["change"])) for w in d["words"]
             ),
             tuple((str(a), float(p)) for a, p in d.get("accents", ())),
-            None if d.get("plain") is None else float(d["plain"]),
         )
 
 
