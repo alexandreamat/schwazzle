@@ -14,9 +14,11 @@ tts:
     af_heart: American, female
     am_michael: American, male
 
-# Live practice (live.py): one word per monophthong, said once to measure a speaker's vowel
-# space (by the reference voice and by you), so live vowel positions can be compared.
-calibration: beet, bit, bet, bat, bot, bought, book, boot, but
+# Live practice (live.py): the h_d words of Hillenbrand et al. (1995), one per vowel, each
+# between /h/ and /d/ so its neighbors barely color it. Each reference voice says them in a
+# few orders: they measure its vowel space and place its vowel targets (a vowel not among
+# them is placed with its `words`, phones.yaml).
+calibration: heed, hid, hayed, head, had, hod, hawed, hoed, hood, who'd, hud, heard
 
 # Accent score (score.py): an accent classifier from Hugging Face and the accent to aim
 # for, one of its labels. wav2vec 2.0, 28 accents of English (American, Spanish, Latin

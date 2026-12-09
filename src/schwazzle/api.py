@@ -515,23 +515,26 @@ class Practice:
 
     def live_setup(self, voice: str | None = None) -> LiveSetup:
         """The reference voice's vowel space and vowel targets, for live practice. Made from
-        reference recordings (the profile words, the vowels' example words, each vowel's
-        words), which are cached like any other."""
+        reference recordings (the calibration words in a few orders, the vowels' example
+        words, the words of each vowel not among the calibration words), which are cached
+        like any other."""
         if not self.accent.calibration:
             raise ValueError("live practice isn't set up for this accent")
         _, voice = self._check(self.accent.calibration, voice)
         if voice not in self._live:
-            profile = live.Profile.of(self.reference(self.accent.calibration, voice).analysis)
+            takes = [self.reference(t, voice).analysis for t in live.calibration_takes(self.accent)]
+            profile = live.Profile.of(takes[0])
             examples = self.reference(live.examples_text(self.accent), voice)
             vowels = dict.fromkeys(p for p in self.accent.phones.values() if p.vowel)
+            done = live.calibrated(takes, self.accent)
             words = {
                 v.ipa: self.reference(", ".join(v.target_words), voice).analysis
                 for v in vowels
-                if v.target_words
+                if v.target_words and v.ipa not in done
             }
             self._live[voice] = LiveSetup(
                 profile,
-                live.targets(examples.analysis, words, self.accent, profile),
+                live.targets(examples.analysis, takes, words, self.accent, profile),
                 examples.audio,
                 live.ON_TARGET,
             )

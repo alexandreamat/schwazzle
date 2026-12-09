@@ -292,26 +292,46 @@ second a word plus 1.5 s, or the recognizer hearing over 1.5 times the reference
 four): "Say just: …". Technical details go to the server log.
 
 **Live analysis** (live.py). The page streams the microphone to the server over a WebSocket
-(16-bit samples, about 16 kHz); the server measures each new 50 ms with the same Praat
-algorithms as the full analysis and sends back a frame every 20 ms: loudness, F0, and F1/F2 as
-z-scores against the reference voice's vowel space, measured on a short list of words
-(accent.yaml, `calibration`), using the median of the last five frames, so one frame where
-the tracker confuses two formants doesn't jump the dot. Your own vowel space isn't measured, so
-a voice much higher or lower than the reference's lands shifted: pick the nearest voice. On target means within 0.65 standard deviations.
+(16-bit samples, about 16 kHz); the server measures each new 50 ms with the same algorithms as
+the full analysis and sends back a frame every 20 ms: loudness, F0, and F1/F2 as z-scores
+against the reference voice's vowel space, measured on a short list of words (accent.yaml,
+`calibration`), using the median of the last five frames, so one frame where the tracker
+confuses two formants doesn't jump the dot. Your own vowel space isn't measured, so a voice
+much higher or lower than the reference's lands shifted: pick the nearest voice. On target
+means within 0.65 standard deviations. The server measures the native voices when it starts,
+so the first live session doesn't lag (it did by about a second).
 
-**Where a native vowel sits** (the circle): the median over eight words with that vowel
-(phones.yaml `words`), said one by one by the native voice, not one word. The same voice moves
-a vowel from word to word by 0.2-0.45 z; one "cat" in a list came out 0.8-0.9 z more open
-than the median of eight æ words, in both voices, more than a circle's radius, so a good æ
-read as far off. The words are mostly one syllable with the vowel between stops or fricatives
-(an American æ before a nasal, "man", is raised). The median places the vowels closer
-together than single citation words did; that is how American English is: æ is barely more
-open than ɛ (Hillenbrand et al. 1995, men: F1 588 and 580 Hz), so their circles overlap; the
-two differ more in length and a slight glide. (Tried and dropped, on the owner's 169 vowels
-from 33 takes: scaling your formants by vocal-tract length, measured from formant spacing
-(ΔF), instead of picking the native voice nearest your pitch. It placed his vowels no
-better on the male voice, 58% on target against 57%, and much worse on the female one, 40%:
-two voices differ in more than size.)
+**How formants are measured** (measure.py `formants`). A voice is a buzz at its pitch plus
+overtones at every multiple of it; the mouth's resonances (formants) only show as which
+overtones are loud. Praat's usual tracker (Burg's LPC) fitted straight to the sound tends to
+land on single overtones when they are far apart, as in a higher voice: the female voice's
+/ɪ/ read F1 735 Hz, 4 times her pitch, where American women average 483 (Hillenbrand et al.
+1995). So the overtones are smoothed out first (the cepstrum above 0.6 pitch periods is
+dropped) and LPC is fitted to what is left, the outline of the resonances. Live, it measures
+every 5 ms: frame-to-frame steps of the dot went from 0.31 z (median, Burg every 20 ms) to
+0.20, the largest from 1.31 to 1.00, at 10% of real time.
+
+**Where a native vowel sits** (the circle). Test: the male and female voices speak the same
+accent, so after each is placed with its own vowel space, every vowel should land on the
+other voice's same vowel (tests/test_live.py, slow). Real speakers pass it under Lobanov
+(Hillenbrand's 45 men and 48 women: 12 of 12 vowels nearest their partner, raw Hz 2 of 12).
+The native voices passed only 6 of 12 when measured with Burg on eight words per vowel ("cat,
+bat, back..."): the tracker read the female voice's overtones, and the consonants around a
+vowel pull it, so the same voice's words disagreed (half of the eight words matched the other
+half 32-52% of the time). Now each voice says Hillenbrand's h_d words (heed, hid, hayed,
+head, had, hod, hawed, hoed, hood, who'd, hud, heard: /h/ barely colors a vowel) three times
+in different orders; a vowel's target is the median of its three, measured with the tracker
+above: 11 of 12 match. The two voices still differ a little in "had" (the female voice opens
+it more, as on the West Coast) and "hawed" (the male voice rounds it toward "hoed"); both are
+American. Vowels without an h_d word (the diphthongs of "price", "mouth", "choice", the
+unstressed ones) keep the median over their eight words (phones.yaml `words`). æ is barely
+more open than ɛ in American English (Hillenbrand, men: F1 588 and 580 Hz), so their circles
+can overlap; the two differ more in length and a slight glide. (Tried and dropped, on the
+owner's 169 vowels from 33 takes: scaling your formants by vocal-tract length, measured from
+formant spacing (ΔF), instead of picking the native voice nearest your pitch. It placed his
+vowels no better on the male voice, 58% on target against 57%, and much worse on the female
+one, 40%: two voices differ in more than size. Other normalizations, Nearey, Watt-Fabricius,
+log-Lobanov, and a formant ceiling per voice, did no better than Lobanov on the native voices.)
 
 Two ways to practice a vowel. By sound is real time (streaming): the frames are drawn as they
 come, and nothing is detected or judged. By word is batch (record, then analyze), without a

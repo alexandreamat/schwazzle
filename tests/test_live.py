@@ -2,6 +2,10 @@
 targets."""
 
 import dataclasses
+import os
+import shlex
+import shutil
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -12,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from schwazzle import api, live, score, trace
 from schwazzle.accent import load
-from schwazzle.align import read_textgrid
+from schwazzle.align import MFA_ENV, read_textgrid
 from schwazzle.api import Practice
 from schwazzle.measure import analyze
 from schwazzle.web import create_app
@@ -54,7 +58,8 @@ def test_the_native_voice_nearest_yours_is_picked() -> None:
     frames = stream(tracker, x, rate)
     assert tracker.voice == "like you" and tracker.profile == you
     voiced = [f for f in frames if f.f0 is not None]
-    assert voiced[0].z is not None  # a dot from the first frame of voice
+    speech = read_textgrid(SAMPLE_TEXTGRID).phones[0].start  # before it, room noise
+    assert next(f for f in voiced if f.t >= speech).z is not None  # a dot from the first frame
     assert sum(f.z is not None for f in voiced) > 0.7 * len(voiced)
     assert live.nearest_voice({"a": you, "b": high}, 1.6 * you.median_f0) == "b"
 
@@ -264,3 +269,31 @@ def test_vowel_quality_along_the_pitch_line() -> None:
     z = live.vowel_track(analysis, live.Profile.of(analysis))
     placed = np.array([p for p in z if p is not None])
     assert len(z) == len(analysis.pitch) and np.all(np.abs(np.median(placed, axis=0)) < 1.0)
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(
+    shutil.which(shlex.split(os.environ.get(MFA_ENV, "mfa"))[0]) is None,
+    reason=f"Montreal Forced Aligner not installed (`mfa` on PATH, or set {MFA_ENV})",
+)
+def test_male_and_female_voices_place_vowels_alike(tmp_path: Path) -> None:
+    """The male and female reference voices speak the same accent, so once each is placed with
+    its own vowel space, each vowel of the calibration words lands nearest the other voice's
+    same vowel, for all but at most two of them (the voices say "had" and "hawed" a little
+    differently: README). Synthesizes and aligns the reference words: about a minute."""
+    practice = Practice(tmp_path, load())
+    voices = list(practice.accent.voices)
+    assert len(voices) == 2
+    ipas = live.calibrated(
+        [practice.reference(practice.accent.calibration, voices[0]).analysis], practice.accent
+    )
+    places = [
+        {t.ipa: t.points[0] for t in practice.live_setup(v).targets if t.ipa in ipas}
+        for v in voices
+    ]
+    shared = sorted(set(places[0]) & set(places[1]))
+    assert len(shared) >= 10
+    a = np.array([places[0][k] for k in shared])
+    b = np.array([places[1][k] for k in shared])
+    nearest = np.linalg.norm(a[:, None] - b[None], axis=2).argmin(axis=1)
+    assert (nearest == np.arange(len(shared))).sum() >= len(shared) - 2

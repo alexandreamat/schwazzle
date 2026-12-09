@@ -407,7 +407,18 @@ def default_app() -> FastAPI:
         threading.Thread(
             target=score.warm_up, args=(chosen.scorer.model, chosen.scorer.target), daemon=True
         ).start()
-    return create_app(Practice(data, chosen))
+    practice = Practice(data, chosen)
+    if chosen.calibration:  # the native voices' vowel spaces: the first live session can't wait
+        threading.Thread(target=_warm_live, args=(practice,), daemon=True).start()
+    return create_app(practice)
+
+
+def _warm_live(practice: Practice) -> None:
+    for v in practice.accent.voices:
+        try:
+            practice.live_setup(v)
+        except Exception:  # noqa: BLE001  the first live session will try again and report it
+            log.exception("couldn't prepare live practice for %s", v)
 
 
 def main() -> None:

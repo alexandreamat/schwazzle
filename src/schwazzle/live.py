@@ -1,7 +1,7 @@
 """Live practice: vowels and pitch, two ways.
 
 Real time (streaming): the browser streams the microphone in small chunks; a `Tracker`
-measures each new bit with the same Praat algorithms as the full analysis (measure.py) and
+measures each new bit with the same algorithms as the full analysis (measure.py) and
 returns one `Frame` every STEP seconds: loudness, F0, and F1/F2 as Lobanov z-scores. Nothing
 is decided from them: the page just draws them.
 
@@ -16,28 +16,29 @@ that position is one a human vowel can have (within MAX_Z of your mean).
 Lobanov z-scores need the speaker's vowel space: the mean and spread of their F1 and F2.
 A whole-text analysis takes them from that text's vowels. Live, there is no text, so they
 come from a `Profile`: the reference voice's, measured on a short list of words, one per
-vowel (accent.yaml, `calibration`). Your voice is placed with it too, so it must be the
-reference voice nearest yours: a lower voice has every resonance lower, and against a higher
-voice's profile all its vowels land off target (the owner's FLEECE: none of 218 frames in its
-circle against the female voice, 88 of 239 against the male one). Given every reference
-voice's profile, a Tracker picks that voice itself (`nearest_voice`) after PICK_VOICE seconds
-of your voice. Until then it places your vowels with the profile it was given (the voice last
-used), the pitch searched over the whole human range: dots from the first word, even in a room
-too noisy to pick a voice at all.
+vowel (accent.yaml, `calibration`; they place the native targets too). Your voice is placed
+with it too, so it must be the reference voice nearest yours: a lower voice has every
+resonance lower, and against a higher voice's profile all its vowels land off target (the
+owner's FLEECE: none of 218 frames in its circle against the female voice, 88 of 239 against
+the male one). Given every reference voice's profile, a Tracker picks that voice itself
+(`nearest_voice`) after PICK_VOICE seconds of your voice. Until then it places your vowels
+with the profile it was given (the voice last used), the pitch searched over the whole human
+range: dots from the first word, even in a room too noisy to pick a voice at all.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+import random
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 import parselmouth
 
-from schwazzle.accent import Accent
-from schwazzle.measure import Analysis, Phone, default_formant_ceiling
+from schwazzle.accent import Accent, PhoneInfo
+from schwazzle.measure import Analysis, Phone, default_formant_ceiling, formants
 
 STEP = 0.02  # s between frames
 CONTEXT = 0.1  # s of earlier sound analyzed with each new chunk (pitch needs a few periods)
@@ -49,6 +50,8 @@ PICK_VOICE, PICK_RUN = 0.5, 3
 # frames: F1 and F2 are the median of the last few voiced frames, so one frame the formant
 # tracker misread does not move the dot
 SMOOTH = 5
+# Times each reference voice says the calibration words, in different orders (`calibration_takes`).
+CALIBRATION_TAKES = 3
 # How close to a target (z-score distance) counts as on it. Two native voices (Kokoro's
 # af_heart and am_michael) land in each other's circles 65% of the time at 0.5, 70% at 0.65,
 # 81% at 0.75; 0.65 still keeps apart the vowels Spanish speakers merge (KIT and FLEECE are
@@ -197,9 +200,7 @@ class Tracker:
         pitch = sound.to_pitch_ac(
             time_step=STEP, pitch_floor=self.pitch_floor, pitch_ceiling=self.pitch_ceiling
         )
-        formant = sound.to_formant_burg(
-            time_step=STEP, max_number_of_formants=5, maximum_formant=self.formant_ceiling
-        )
+        formant = formants(sound, self.formant_ceiling, pitch)  # every 5 ms: steadier
         harmonicity = sound.to_harmonicity_cc(time_step=STEP / 2, minimum_pitch=self.pitch_floor)
         out = []
         half = int(LEVEL_WINDOW * self.rate / 2)
@@ -306,41 +307,66 @@ class Target:
         }
 
 
+def calibration_takes(accent: Accent) -> tuple[str, ...]:
+    """The calibration words (accent.yaml) in CALIBRATION_TAKES orders, the first as written:
+    a word said in different places of a list comes out a little different each time."""
+    words = [w.strip() for w in accent.calibration.split(",")]
+    takes = [", ".join(words)]
+    for k in range(1, CALIBRATION_TAKES):
+        w = words[:]
+        random.Random(k).shuffle(w)
+        takes.append(", ".join(w))
+    return tuple(takes)
+
+
 def targets(
-    examples: Analysis, words: Mapping[str, Analysis], accent: Accent, profile: Profile
+    examples: Analysis,
+    takes: Sequence[Analysis],
+    words: Mapping[str, Analysis],
+    accent: Accent,
+    profile: Profile,
 ) -> tuple[Target, ...]:
     """Each vowel of `accent` where the reference says it, in the reference's z-scores: the
-    median over its words (`words`: by IPA, a recording of the vowel's `target_words`), each
-    point (a diphthong's onset, offset) on its own. Its example word is played from
-    `examples` (a recording of the example words, `examples_text`)."""
+    median over its tokens in `takes` (recordings of `calibration_takes`) or, for a vowel not
+    among them, in `words` (by IPA, a recording of the vowel's `target_words`). Each point (a
+    diphthong's onset, offset) on its own. Its example word is played from `examples` (a
+    recording of the example words, `examples_text`)."""
     out = []
     for info in dict.fromkeys(p for p in accent.phones.values() if p.vowel):
-        example = next(
-            (
-                p
-                for p in examples.phones
-                if p.word.lower() == info.example.lower()
-                and accent.phone(p.phone).ipa == info.ipa
-                and p.formants is not None
-            ),
-            None,
-        )
-        rec = words.get(info.ipa)
-        if example is None or rec is None:
+        # the word to play; the aligner may have heard another vowel in it (a "thought" said
+        # with the vowel of "lot"): it is only played
+        said = [p for p in examples.phones if p.word.lower() == info.example.lower()]
+        example = next((p for p in said if accent.phone(p.phone).ipa == info.ipa), None)
+        example = example or next((p for p in said if p.formants is not None), None)
+        if example is None:
             continue
-        tokens = [
-            points(p, accent, profile)
-            for p in rec.phones
-            if p.formants is not None and accent.phone(p.phone).ipa == info.ipa
-        ]
+        tokens = _tokens(takes, accent, profile, info.ipa)
+        if not tokens and info.ipa in words:
+            tokens = _tokens((words[info.ipa],), accent, profile, info.ipa)
         size = max((len(t) for t in tokens), default=0)
         tokens = [t for t in tokens if len(t) == size]  # a diphthong too short to track: out
         if not tokens:
             continue
         median = np.median(np.array(tokens), axis=0)  # tokens x points x (F1, F2)
         pts = tuple((float(a), float(b)) for a, b in median)
-        out.append(_target(examples, accent, example, pts))
+        out.append(_target(examples, info, example, pts))
     return tuple(out)
+
+
+def calibrated(takes: Sequence[Analysis], accent: Accent) -> set[str]:
+    """The vowels (IPA) the calibration words have: their targets come from them."""
+    return {accent.phone(p.phone).ipa for a in takes for p in a.phones if p.formants is not None}
+
+
+def _tokens(
+    recordings: Sequence[Analysis], accent: Accent, profile: Profile, ipa: str
+) -> list[tuple[tuple[float, float], ...]]:
+    return [
+        points(p, accent, profile)
+        for a in recordings
+        for p in a.phones
+        if p.formants is not None and accent.phone(p.phone).ipa == ipa
+    ]
 
 
 def vowel_track(analysis: Analysis, profile: Profile) -> list[list[float] | None]:
@@ -368,9 +394,8 @@ def points(p: Phone, accent: Accent, profile: Profile) -> tuple[tuple[float, flo
 
 
 def _target(
-    analysis: Analysis, accent: Accent, p: Phone, pts: tuple[tuple[float, float], ...]
+    analysis: Analysis, info: PhoneInfo, p: Phone, pts: tuple[tuple[float, float], ...]
 ) -> Target:
-    info = accent.phone(p.phone)
     word = [q for q in analysis.phones if q.word_index == p.word_index]
     glide = info.offglide
     split = glide and len(pts) > 1 and info.ipa.endswith(glide) and len(info.ipa) > len(glide)

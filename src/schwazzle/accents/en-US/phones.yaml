@@ -17,7 +17,8 @@
 #   offglide  for a diphthong: the glide it ends in (j or w). Its onset and offset are
 #             compared, not one point in the middle.
 #   words     a vowel's words (the example first), said one by one by the reference voice:
-#             its target on the vowel chart is the median over them. One word alone is not
+#             for a vowel not among the calibration words (accent.yaml, which place the
+#             others), its target on the vowel chart is the median over them. One word alone is not
 #             enough: the same voice's vowel moves from word to word, and one "cat" in a list
 #             came out 0.8-0.9 z more open than the median of eight æ words (both voices),
 #             more than a target circle's radius. Mostly one syllable, the vowel between

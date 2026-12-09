@@ -1,13 +1,21 @@
 """Per-phone acoustics: formants, pitch, intensity and duration (step 1, `analyze`).
 
-All measurements are Praat's algorithms, through Parselmouth.
+Pitch and loudness are Praat's algorithms, through Parselmouth; formants are LPC fitted to
+the cepstrally smoothed spectrum (`formants`).
 
 Terms:
 - formants (F1, F2, F3): resonances of the vocal tract. F1 rises as the jaw opens, F2 rises
   as the tongue moves forward, F3 drops for an English /r/. Measured for vowels only.
-- formant ceiling: the highest frequency Burg's method looks for 5 formants under. Too low
+- formant ceiling: the highest frequency the tracker looks for 5 formants under. Too low
   and two formants merge, too high and noise counts as one. It scales with vocal-tract
   length, so it depends on the speaker.
+- harmonics: a voice is a buzz at its pitch (F0) plus overtones at 2 x F0, 3 x F0... The
+  mouth's resonances (formants) only show as which overtones are loud. LPC fitted straight
+  to the sound (Praat's Burg method) tends to land on single overtones when they are far
+  apart, as in a higher voice: a woman's /ɪ/ read F1 735 Hz, 4 x her F0, where American
+  women average 483. So the overtones are smoothed out first: the spectrum's fine ripple
+  (the cepstrum above 0.6 pitch periods) is dropped, and LPC is fitted to what is left, the
+  outline of the resonances. Male and female voices then agree vowel for vowel (README).
 - voicing: share of the phone during which the vocal folds vibrate (Praat finds a pitch).
   Pitch is only reported for a phone voiced at least half the time, so a voiceless /s/
   does not inherit the pitch of the vowel next to it.
@@ -39,6 +47,12 @@ N_FORMANTS = 3
 MIN_TRACK_DURATION, TRACK_STEP = 0.1, 0.005
 
 type Track = tuple[tuple[float, float], ...]  # (F1, F2) at a vowel's onset and offset
+
+# Formant tracker (`formants`): analysis window, pre-emphasis from this frequency up (as
+# Praat), cepstral smoothing below LIFTER pitch periods, LPC poles kept as formants only
+# within these frequency and bandwidth limits.
+FORMANT_WINDOW, PRE_EMPHASIS, LIFTER = 0.03, 50.0, 0.6
+MIN_FORMANT, MAX_BANDWIDTH = 150.0, 700.0
 
 # dB above the noise floor for a frame to count as speech (`speech_time`).
 SPEECH_ABOVE_FLOOR = 12.0
@@ -142,7 +156,7 @@ def analyze(
     if formant_ceiling is None:
         voiced = f0[f0 > 0]
         formant_ceiling = default_formant_ceiling(float(np.median(voiced)) if voiced.size else None)
-    formant = sound.to_formant_burg(max_number_of_formants=5, maximum_formant=formant_ceiling)
+    formant = formants(sound, formant_ceiling, pitch)
     intensity = sound.to_intensity(minimum_pitch=pitch_floor)
     db_t, db = intensity.xs(), intensity.values[0]
 
@@ -177,6 +191,74 @@ def analyze(
         _formants_at(formant, t) if any(a <= t < b for a, b in vowels) else None for t, _ in track
     )
     return Analysis(settings, tuple(lobanov(raw)), track, loudness, vowel)
+
+
+class Formants:
+    """Formant frequencies per analysis frame; NaN where a formant wasn't found."""
+
+    def __init__(self, times: np.ndarray, values: np.ndarray) -> None:
+        self.times, self.values = times, values  # values: frames x formants (Hz)
+
+    def get_value_at_time(self, i: int, t: float) -> float:
+        """Formant `i` (1 = F1) at `t`, between the two nearest frames (as Praat)."""
+        if not self.times.size or not self.times[0] <= t <= self.times[-1]:
+            return float("nan")
+        return float(np.interp(t, self.times, self.values[:, i - 1]))
+
+
+def formants(
+    sound: parselmouth.Sound,
+    ceiling: float,
+    pitch: parselmouth.Pitch,
+    time_step: float = 0.005,
+    n_formants: int = 5,
+) -> Formants:
+    """Track formants under `ceiling` Hz: per frame, LPC fitted to the spectrum with the pitch
+    harmonics smoothed out (see "harmonics" above). `pitch` sets the smoothing per frame."""
+    x = sound.resample(2 * ceiling)
+    rate = x.sampling_frequency
+    y = x.values[0]
+    y = np.append(y[:1], y[1:] - np.exp(-2 * np.pi * PRE_EMPHASIS / rate) * y[:-1])
+    n = int(FORMANT_WINDOW * rate)
+    times = np.arange(x.xmin + FORMANT_WINDOW / 2, x.xmax - FORMANT_WINDOW / 2 + 1e-9, time_step)
+    if not times.size:
+        return Formants(times, np.zeros((0, n_formants)))
+    starts = np.round((times - x.xmin) * rate).astype(int) - n // 2
+    idx = np.clip(starts[:, None] + np.arange(n), 0, y.size - 1)
+    frames = y[idx] * np.hanning(n)
+    nfft = 1 << int(np.ceil(np.log2(4 * n)))
+    cep = np.fft.irfft(np.log(np.abs(np.fft.rfft(frames, nfft)) ** 2 + 1e-12), nfft)
+    f0_t, f0 = pitch.xs(), pitch.selected_array["frequency"]
+    voiced = f0 > 0
+    f0 = np.interp(times, f0_t[voiced], f0[voiced]) if voiced.any() else np.full(times.size, 150.0)
+    q = np.clip((LIFTER * rate / f0).astype(int), 2 * n_formants + 3, nfft // 2 - 1)
+    k = np.arange(nfft)
+    cep[(k[None, :] >= q[:, None]) & (k[None, :] <= nfft - q[:, None])] = 0
+    envelope = np.exp(np.fft.rfft(cep, nfft).real)
+    order = 2 * n_formants + 2
+    autocorr = np.fft.irfft(envelope, nfft)[:, : order + 1]
+    values = np.full((times.size, n_formants), np.nan)
+    for j, r in enumerate(autocorr):
+        roots = np.roots(_levinson(r, order))
+        roots = roots[roots.imag > 0]
+        freq = np.angle(roots) * rate / (2 * np.pi)
+        bandwidth = -np.log(np.abs(roots)) * rate / np.pi
+        keep = np.sort(
+            freq[(freq > MIN_FORMANT) & (freq < ceiling - 50) & (bandwidth < MAX_BANDWIDTH)]
+        )
+        values[j, : min(n_formants, keep.size)] = keep[:n_formants]
+    return Formants(times, values)
+
+
+def _levinson(r: np.ndarray, order: int) -> np.ndarray:
+    """LPC coefficients from autocorrelation `r` (Levinson-Durbin recursion)."""
+    a = np.zeros(order + 1)
+    a[0], err = 1.0, r[0]
+    for i in range(1, order + 1):
+        k = -(r[i] + a[1:i] @ r[i - 1 : 0 : -1]) / err
+        a[1 : i + 1] = a[1 : i + 1] + k * np.r_[a[i - 1 : 0 : -1], 1.0]
+        err *= 1 - k * k
+    return a
 
 
 def _formants_at(formant: Any, t: float) -> tuple[float, float] | None:
