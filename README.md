@@ -119,8 +119,11 @@ The home page has a card for each level, the full check and the habits session:
    edge's. No standard vowel-to-color mapping turned up (normalization methods such as
    Watt–Fabricius use the same three corners, without colors). The triangle is fixed in the
    chart's normalized space (z-scores of each speaker's own vowel space, where every voice's
-   vowels spread alike), so one triangle serves every voice. Only the triangle is painted on
-   the chart; the live dot takes the color of where it is. (Tried and dropped: one hand-set
+   vowels spread alike), so one triangle serves every voice, fitted around both native voices'
+   vowels. Only the triangle (corners rounded) is painted on the chart; the live dot takes the
+   color of where it is. Strong colors, not pastels: on the Intonation chart the bands must
+   tell the vowels apart (six candidates were drawn side by side; this one has the most
+   contrast). (Tried and dropped: one hand-set
    color per vowel, and a smooth blend over the whole square, which left the vowels crowding
    the middle nearly the same color.)
    The **Intonation** chart (Words, Phrases, the full check): the native speaker's pitch line
