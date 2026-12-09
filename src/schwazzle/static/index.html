@@ -514,18 +514,36 @@ const aspectsOf = (t) => [t.aspect, ...(t.also || [])];
 function esc(x) { return String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); }
 
 // ---------- vowel color ----------
-// Every vowel quality has a color, learned on the vowel chart (painted with it) and seen again
-// on the pitch line. The chart's corners: close front (FLEECE) blue, close back (GOOSE) violet,
-// open back (FATHER) orange, open front (TRAP) green; in between, their blend, made in OKLab
-// (where an even mix looks even), so the central vowels (schwa) come out a neutral gray.
-// `z`: [F1, F2] as z-scores, as on the chart (F1 up = open, F2 up = front).
-const VOWEL_CORNERS = ["#4f8dff", "#9b6bff", "#ff8c52", "#3fc27a"].map(oklab);  // close front, close back, open back, open front
-const VOWEL_SPAN = 1.3;  // z-scores from the center where a corner's color is reached
-function vowelColor([z1, z2]) {
-  const t = (z) => Math.max(0, Math.min(1, (z + VOWEL_SPAN) / (2 * VOWEL_SPAN)));
-  const front = t(z2), open = t(z1), [cf, cb, ob, of] = VOWEL_CORNERS;
-  return hexOf([0, 1, 2].map((k) => (1 - open) * (front * cf[k] + (1 - front) * cb[k]) + open * (front * of[k] + (1 - front) * ob[k])));
+// Every vowel has its own color (phones.yaml `color`), learned on the vowel chart (painted
+// with them) and seen again under the pitch line. A point of the chart takes the colors of the
+// native speaker's vowels nearest it, blended (in OKLab, where an even mix looks even) by
+// inverse distance to the 4th power: each vowel's own area is its color, with short blends at
+// the borders. Only where the vowels are is painted (vowelMap), not the empty corners.
+// `z`: [F1, F2] as z-scores (F1 up = open, F2 up = front); `targets`: the reference voice's
+// vowels (the live setup's targets).
+const VOWEL_REACH = 0.9;  // z-scores around a vowel that are painted
+const vowelAnchors = new WeakMap();
+function anchorsOf(targets) {
+  if (!vowelAnchors.has(targets)) {
+    const color = {};
+    for (const p of Object.values(accent.phones)) if (p.color) color[p.ipa] = p.color;
+    vowelAnchors.set(targets, targets.filter((t) => !t.diphthong && color[t.ipa]).map((t) => ({ z: t.points[0], lab: oklab(color[t.ipa]) })));
+  }
+  return vowelAnchors.get(targets);
 }
+// The blended color (OKLab) at z, and how far z is from the nearest vowel.
+function vowelBlend(z, targets) {
+  const lab = [0, 0, 0];
+  let sum = 0, near = Infinity;
+  for (const a of anchorsOf(targets)) {
+    const d2 = (z[0] - a.z[0]) ** 2 + (z[1] - a.z[1]) ** 2, w = 1 / (d2 + 1e-4) ** 2;
+    near = Math.min(near, Math.sqrt(d2));
+    sum += w;
+    for (const k of [0, 1, 2]) lab[k] += w * a.lab[k];
+  }
+  return sum ? { lab: lab.map((v) => v / sum), near } : { lab: oklab("#989898"), near: 0 };
+}
+function vowelColor(z, targets) { return hexOf(vowelBlend(z, targets).lab); }
 function oklab(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
@@ -538,25 +556,31 @@ function hexOf([L, a, b]) {
   const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * q, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * q, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * q];
   return "#" + rgb.map((c) => { c = Math.max(0, Math.min(1, c)); return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)).toString(16).padStart(2, "0"); }).join("");
 }
-// The vowel chart's area painted with vowelColor, as an image to stretch over it (L: the
-// chart's half-width in z-scores; front on the left, close at the top, as drawn).
-const vowelMaps = {};
-function vowelMap(L) {
-  if (vowelMaps[L]) return vowelMaps[L];
-  const n = 48, c = document.createElement("canvas");
+// The vowel chart painted with the vowels' colors, as an image to stretch over it (L: the
+// chart's half-width in z-scores; front on the left, close at the top, as drawn): within
+// VOWEL_REACH of a vowel, fading out just past it.
+const vowelMaps = new WeakMap();
+function vowelMap(L, targets) {
+  const cache = vowelMaps.get(targets) || {};
+  vowelMaps.set(targets, cache);
+  if (cache[L]) return cache[L];
+  const n = 96, c = document.createElement("canvas");
   c.width = c.height = n;
-  const g = c.getContext("2d");
+  const g = c.getContext("2d"), img = g.createImageData(n, n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    g.fillStyle = vowelColor([-L + (y + 0.5) / n * 2 * L, L - (x + 0.5) / n * 2 * L]);
-    g.fillRect(x, y, 1, 1);
+    const { lab, near } = vowelBlend([-L + (y + 0.5) / n * 2 * L, L - (x + 0.5) / n * 2 * L], targets);
+    const hex = hexOf(lab), i = 4 * (y * n + x);
+    for (const k of [0, 1, 2]) img.data[i + k] = parseInt(hex.slice(1 + 2 * k, 3 + 2 * k), 16);
+    img.data[i + 3] = Math.round(255 * Math.max(0, Math.min(1, (VOWEL_REACH + 0.35 - near) / 0.35)));
   }
-  return (vowelMaps[L] = c.toDataURL());
+  g.putImageData(img, 0, 0);
+  return (cache[L] = c.toDataURL());
 }
 
 // A traced line (an F0 contour, a path on the vowel chart) drawn as a ribbon: as thick as the
 // voice is loud, thin where it fades, smoothed a little, tapering at both ends of each run.
 // `runs`: arrays of [x, y, level, ...], level in dB below the loudest (null: unknown, mid
-// width; -Infinity: no voice, a hairline).
+// width).
 function ribbon(runs, col, { max = 7, min = 1, opacity = 1, attrs = "" } = {}) {
   let d = "";
   for (const run of runs) {
@@ -568,7 +592,6 @@ function ribbon(runs, col, { max = 7, min = 1, opacity = 1, attrs = "" } = {}) {
       return [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3];
     });
     const w = run.map(([, , level], i) => {
-      if (level === -Infinity) return 0.5;
       const loud = level === null || level === undefined ? 0.5 : Math.max(0, Math.min(1, 1 + level / 30));
       const taper = Math.min(1, (i + 1) / 3, (n - i) / 3);
       return (min + (max - min) * loud) * taper / 2;
@@ -583,27 +606,6 @@ function ribbon(runs, col, { max = 7, min = 1, opacity = 1, attrs = "" } = {}) {
   }
   return d ? `<path d="${d}" fill="${col}" fill-opacity="${opacity}" stroke="${col}" stroke-opacity="${opacity}" stroke-width="1" stroke-linejoin="round" ${attrs}/>` : "";
 }
-// The same line in a color per point (`paint`: a point -> a color), as short round-capped
-// strokes, as thick as the voice is loud (a hairline where there is no voice). `edge`: a
-// color to draw it in first, a little wider, so it stands apart from what is under it.
-function paintedLine(runs, paint, { max = 7, min = 1, opacity = 1, edge = null } = {}) {
-  const width = (level) => (level === -Infinity ? 1
-    : min + (max - min) * (level === null || level === undefined ? 0.5 : Math.max(0, Math.min(1, 1 + level / 30))));
-  let under = "", over = "";
-  for (const run of runs) {
-    const n = run.length;
-    // a three-point mean, so the tracker's frame-to-frame jitter doesn't show (as ribbon)
-    const y = run.map((_, i) => (run[Math.max(0, i - 1)][1] + run[i][1] + run[Math.min(n - 1, i + 1)][1]) / 3);
-    for (let i = 0; i + 1 < n; i++) {
-      const w = Math.min(width(run[i][2]), width(run[i + 1][2]));
-      const seg = `x1="${run[i][0].toFixed(1)}" y1="${y[i].toFixed(1)}" x2="${run[i + 1][0].toFixed(1)}" y2="${y[i + 1].toFixed(1)}" stroke-linecap="round"`;
-      if (edge) under += `<line ${seg} stroke="${edge}" stroke-width="${(w + 3).toFixed(1)}"/>`;
-      over += `<line ${seg} stroke="${paint(run[i + 1][2] === -Infinity ? run[i + 1] : run[i])}" stroke-width="${w.toFixed(1)}"/>`;
-    }
-  }
-  return `<g opacity="${opacity}" pointer-events="none">${under}${over}</g>`;
-}
-
 // Settings (the Settings menu) are the one thing remembered in this browser; pages are not.
 const SETTINGS_KEY = "schwazzle.settings";
 let voicePicked = false;  // the voice chosen, by you or from your voice (live.js useVoice)
@@ -1694,91 +1696,122 @@ function voicing(panel) {
 
 // ---------- Intonation ----------
 
-// The pitch (F0) contours of both speakers on one axis, yours time-aligned to the reference.
-// Where the vowels were measured (vowel_z), each line also takes the color of the vowel being
-// said, frame by frame (vowelColor, the vowel chart's colors), gray between vowels: the melody
-// and the vowels at once. The native speaker is then a wide pale band, you a line over it;
-// otherwise, the usual blue and orange.
+// The pitch (F0) contours, the native speaker's above yours: one scale (semitones from each
+// speaker's usual pitch), one time line (yours time-aligned to the reference, so the words
+// line up), in two lanes, so neither line hides the other. The whole melody, as the ear hears
+// it: pitch exists only while the voice sounds, so a voiceless consonant (s, f, t, th...) or a
+// creaky end leaves a gap; one of up to BRIDGE is joined by a dotted line, a longer one is a
+// pause. Behind each line, each vowel shaded in its color (vowelColor) as that speaker said it
+// (the median of its frames; a diphthong from its start to its end): the same color behind
+// both lines, the same vowel.
+const BRIDGE = 0.5;  // s
+let shades = 0;  // for the gradients' ids
 function intonation(panel) {
   header(panel, "Intonation");
-  const ra = result.reference.analysis, ya = result.you.analysis, wins = windows();
-  const rz = result.reference.vowel_z, yz = result.you.vowel_z, colored = !!(rz && yz);
-  const paint = (pt) => (pt[3] ? vowelColor(pt[3]) : C.muted);
-  const band = "linear-gradient(90deg, #4f8dff, #9b6bff, #ff8c52, #3fc27a)";
-  panel.insertAdjacentHTML("beforeend", colored
-    ? `<div class="vp-key"><svg viewBox="0 0 96 96"></svg><div><div class="legend"><span><i style="background:${band};opacity:.45;height:10px"></i>reference</span><span><i style="background:${band}"></i>you, time-aligned to the reference</span>${ghost ? '<span><i style="background:var(--you);opacity:.45"></i>dashed: your previous take</span>' : ""}</div>
-      <p class="small muted">The lines take the color of the vowel being said (the vowel chart, left), gray between vowels: the same color in the same place, the same vowel. Thin: no voice there (s, f, t...), joined up.</p></div></div>`
-    : `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span><span><i style="background:var(--you)"></i>you, time-aligned to the reference</span>${ghost ? '<span><i style="background:var(--you);opacity:.45"></i>dashed: your previous take</span>' : ""}<span>thin: no voice there (s, f, t...), joined up</span></div>`);
-  if (colored) vowelKey(panel.querySelector(".vp-key svg"));
-  const W = width(panel), H = 200, top = 10, plotH = H - 60, m = timeMaps(), L = 9;
+  const m = timeMaps(), wins = windows(), targets = result.vowel_targets;
+  const colored = !!(targets?.length && result.reference.vowel_z && result.you.vowel_z);
+  panel.insertAdjacentHTML("beforeend", `<div class="${colored ? "vp-key" : ""}">${colored ? '<svg viewBox="0 0 96 96"></svg>' : ""}<div class="legend">
+    <span><i style="background:var(--ref)"></i>native speaker</span><span><i style="background:var(--you)"></i>you, time-aligned</span>
+    <span><i style="background:none;border-top:2px dotted var(--muted);height:0"></i>no voice there (s, f, t...)</span>
+    ${ghost ? '<span><i style="background:var(--you);opacity:.45"></i>dashed: your previous take</span>' : ""}
+    ${colored ? "<span>shaded: each vowel in its color (the key)</span>" : ""}</div></div>`);
+  if (colored) vowelKey(panel.querySelector(".vp-key svg"), targets);
+  const W = width(panel), laneH = 92, gap = 22, top = 18, L = 9, bottom = top + 2 * laneH + gap, H = bottom + 52;
+  const lanes = [
+    { who: "ref", rec: result.reference, map: (t) => t, col: C.ref, y0: top, name: "native speaker" },
+    { who: "you", rec: result.you, map: m.youToRef, col: C.you, y0: top + laneH + gap, name: "you" },
+  ];
+  for (const lane of lanes) lane.Y = (st) => lane.y0 + (L - Math.max(-L, Math.min(L, st))) / (2 * L) * laneH;
+  const med = (v) => { const x = [...v].sort((a, b) => a - b); return x[Math.floor(x.length / 2)]; };
   for (const win of wins) {
-    const span = win.r1 - win.r0;
-    const X = (t) => (t - win.r0) / span * W, Y = (st) => top + (L - Math.max(-L, Math.min(L, st))) / (2 * L) * plotH;
-    // The whole melody, as the ear hears it: pitch exists only while the voice sounds, so a
-    // voiceless consonant (s, f, t, th...) or a creaky end leaves a gap; a gap of up to
-    // BRIDGE is joined by a thin straight line (no voice there: no width, no vowel), a longer
-    // one is a pause. Points: [x, y, loudness, vowel] (loudness: dB below the loudest; vowel:
-    // its F1, F2 z-scores, null between vowels).
-    const BRIDGE = 0.5;
-    const runsOf = (a, map, zs = null) => {
-      if (!a.median_f0) return [];
-      const runs = [];
+    const span = win.r1 - win.r0, X = (t) => (t - win.r0) / span * W;
+    // a contour in runs of voice ([x, y, loudness], loudness in dB below the loudest) and the
+    // gaps to bridge ([end of one run, start of the next])
+    const contour = (a, map, Y) => {
+      const runs = [], bridges = [];
+      if (!a.median_f0) return { runs, bridges };
       let prev = -1;
       a.pitch.forEach(([t, f], i) => {
         const tt = map(t);
         if (tt < win.r0 || tt > win.r1) { prev = -1; return; }
-        const pt = [X(tt), Y(12 * Math.log2(f / a.median_f0)), a.loudness?.[i] ?? null, zs?.[i] ?? null];
-        if (prev < 0 || t - prev > BRIDGE) runs.push([]);
-        else if (t - prev > 0.03) {
-          const [x, y] = runs.at(-1).at(-1);
-          runs.at(-1).push([x + 0.01, y, -Infinity, null], [pt[0] - 0.01, pt[1], -Infinity, null]);
+        const pt = [X(tt), Y(12 * Math.log2(f / a.median_f0)), a.loudness?.[i] ?? null];
+        if (prev < 0 || t - prev > 0.03) {
+          if (prev >= 0 && t - prev <= BRIDGE) bridges.push([runs.at(-1).at(-1), pt]);
+          runs.push([]);
         }
         runs.at(-1).push(pt);
         prev = t;
       });
-      return runs;
+      return { runs, bridges };
     };
     const line = (runs) => runs.map((r) => "M" + r.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join("L")).join("");
     let s = "";
-    for (const st of [-6, 0, 6]) {
-      s += `<line x1="0" x2="${W}" y1="${Y(st)}" y2="${Y(st)}" stroke="${st ? C.grid : C.axis}"/>
-        <text x="${W}" y="${Y(st) - 3}" text-anchor="end" class="muted-t">${st ? (st > 0 ? "+" : "") + st + " st" : "median F0"}</text>`;
+    for (const lane of lanes) {
+      const a = lane.rec.analysis, zs = lane.rec.vowel_z, y1 = lane.y0 + laneH;
+      // each vowel's color behind the line, from its frames' F1, F2
+      if (colored) {
+        for (const p of a.phones) {
+          const info = phoneInfo(p.phone);
+          if (!info?.vowel) continue;
+          const z = a.pitch.flatMap(([t], i) => (t >= p.start && t < p.end && zs[i] ? [zs[i]] : []));
+          const x0 = Math.max(0, X(lane.map(p.start))), x1 = Math.min(W, X(lane.map(p.end)));
+          if (!z.length || x1 <= x0) continue;
+          const at = (part) => vowelColor([med(part.map((v) => v[0])), med(part.map((v) => v[1]))], targets);
+          let fill = at(z);
+          if (info.offglide && z.length > 2) {  // a diphthong: from its start to its end
+            const id = "shade" + ++shades, k = Math.max(1, Math.round(z.length / 3));
+            s += `<defs><linearGradient id="${id}"><stop offset="0" stop-color="${at(z.slice(0, k))}"/><stop offset="1" stop-color="${at(z.slice(-k))}"/></linearGradient></defs>`;
+            fill = `url(#${id})`;
+          }
+          s += `<rect x="${x0.toFixed(1)}" y="${lane.y0}" width="${(x1 - x0).toFixed(1)}" height="${laneH}" fill="${fill}" fill-opacity=".35"/>`;
+        }
+      }
+      for (const st of [-6, 0, 6]) s += `<line x1="0" x2="${W}" y1="${lane.Y(st)}" y2="${lane.Y(st)}" stroke="${st ? C.grid : C.axis}"/>`;
+      s += `<text x="0" y="${lane.y0 - 5}" class="muted-t" style="font-size:11px">${lane.name}</text>`;
+      if (lane.who === "ref") {
+        for (const st of [-6, 0, 6]) s += `<text x="${W}" y="${lane.Y(st) - 3}" text-anchor="end" class="muted-t">${st ? (st > 0 ? "+" : "") + st + " st" : "median F0"}</text>`;
+      }
+      s += `<line x1="0" x2="${W}" y1="${lane.y0}" y2="${lane.y0}" stroke="${C.grid}"/><line x1="0" x2="${W}" y1="${y1}" y2="${y1}" stroke="${C.grid}"/>`;
     }
-    // Phones and words under the contour, so each rise and fall can be placed.
-    for (const p of ra.phones) {
+    // Phones and words under the lanes, so each rise and fall can be placed.
+    for (const p of result.reference.analysis.phones) {
       if (p.end <= win.r0 || p.start >= win.r1) continue;
       const x0 = Math.max(0, X(p.start)), x1 = Math.min(W, X(p.end));
-      s += `<line x1="${x0}" x2="${x0}" y1="${top}" y2="${top + plotH}" stroke="${C.grid}"/>`;
-      s += label(x0, x1, top + plotH + 16, accent.phones?.[p.phone]?.ipa || ipaOf(p.phone), "ipa-t muted-t", 14);
+      for (const lane of lanes) s += `<line x1="${x0}" x2="${x0}" y1="${lane.y0}" y2="${lane.y0 + laneH}" stroke="${C.grid}"/>`;
+      s += label(x0, x1, bottom + 16, phoneInfo(p.phone)?.ipa || ipaOf(p.phone), "ipa-t muted-t", 14);
     }
     for (const w of win.words) {
       const x0 = Math.max(0, X(w.start)), x1 = Math.min(W, X(w.end));
-      s += `<g class="hit" data-word="${w.index}"><rect x="${x0 + 1}" y="${top + plotH + 24}" width="${Math.max(1, x1 - x0 - 2)}" height="20" rx="4" fill="${C.chip}"/>
-        ${label(x0, x1, top + plotH + 38, w.word, "", 13)}</g>`;
+      s += `<g class="hit" data-word="${w.index}"><rect x="${x0 + 1}" y="${bottom + 24}" width="${Math.max(1, x1 - x0 - 2)}" height="20" rx="4" fill="${C.chip}"/>
+        ${label(x0, x1, bottom + 38, w.word, "", 13)}</g>`;
     }
+    const you = lanes[1];
     // Your previous take of the same text, faint, to see what changed (practice screens).
-    if (ghost) s += `<path d="${line(runsOf(ghost.you.analysis, timeMaps(ghost).youToRef))}" fill="none" stroke="${C.you}" stroke-width="2" stroke-dasharray="5 4" opacity=".45" pointer-events="none"/>`;
-    // Each contour is drawn twice: visibly, and as a wide invisible stroke that takes the taps.
-    for (const [who, runs, col] of [["ref", runsOf(ra, (t) => t, rz), C.ref], ["you", runsOf(ya, m.youToRef, yz), C.you]]) {
-      // colored: the native speaker a wide pale band, you a line over it, edged so it stands apart
-      s += (!colored ? ribbon(runs, col, { opacity: 0.9, attrs: 'pointer-events="none"' })
-        : who === "ref" ? paintedLine(runs, paint, { min: 4, max: 13, opacity: 0.45 })
-          : paintedLine(runs, paint, { min: 1.5, max: 5, edge: C.bg })) +
-        `<path class="curve" data-curve="${who}" d="${line(runs)}" fill="none" stroke="transparent" stroke-width="18" stroke-linejoin="round"><title>${who === "ref" ? "Reference" : "You"}</title></path>`;
+    if (ghost) s += `<path d="${line(contour(ghost.you.analysis, timeMaps(ghost).youToRef, you.Y).runs)}" fill="none" stroke="${C.you}" stroke-width="2" stroke-dasharray="5 4" opacity=".45" pointer-events="none"/>`;
+    // Each contour: its bridges dotted, its runs as ribbons, and a wide invisible stroke that
+    // takes the taps.
+    for (const lane of lanes) {
+      const { runs, bridges } = contour(lane.rec.analysis, lane.map, lane.Y);
+      for (const [[x0, y0], [x1, y1]] of bridges) {
+        s += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${lane.col}" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round" pointer-events="none"/>`;
+      }
+      s += ribbon(runs, lane.col, { opacity: 0.95, attrs: 'pointer-events="none"' }) +
+        `<path class="curve" data-curve="${lane.who}" d="${line(runs)}" fill="none" stroke="transparent" stroke-width="18" stroke-linejoin="round"><title>${lane.name}</title></path>`;
     }
-    for (const [p, i] of pairsInView()) {
+    // where your pitch differs most from the native speaker's: on your lane
+    for (const [p] of pairsInView()) {
       if (!p.aspects.includes("pitch") || !p.ref_time) continue;
       const mid = (p.ref_time[0] + p.ref_time[1]) / 2;
       if (mid < win.r0 || mid > win.r1) continue;
-      const x = X(mid);
+      const x = X(mid), y = you.y0 + 11;
       s += `<g><title>${esc(p.notes[p.aspects.indexOf("pitch")])}</title>
-        <circle cx="${x}" cy="${top + 10}" r="9" fill="${C.bad}"/><text x="${x}" y="${top + 14}" text-anchor="middle" style="fill:${C.bg};font-weight:700">!</text>
-        <text x="${x + 13}" y="${top + 14}" class="bad-t">${p.pitch_st > 0 ? "+" : ""}${Math.round(p.pitch_st)} st</text></g>`;
+        <circle cx="${x}" cy="${y}" r="9" fill="${C.bad}"/><text x="${x}" y="${y + 4}" text-anchor="middle" style="fill:${C.bg};font-weight:700">!</text>
+        <text x="${x + 13}" y="${y + 4}" class="bad-t">${p.pitch_st > 0 ? "+" : ""}${Math.round(p.pitch_st)} st</text></g>`;
     }
     panel.insertAdjacentHTML("beforeend", `<div class="phrase">${phraseTitle(win, wins.length > 1)}<svg viewBox="0 0 ${W} ${H}" height="${H}">${s}</svg></div>`);
     const svg = panel.lastElementChild.querySelector("svg");
-    addAxis(svg, "ref", X, top, top + plotH, W);
-    addAxis(svg, "you", (t) => X(m.youToRef(t)), top, top + plotH, W);
+    addAxis(svg, "ref", X, lanes[0].y0, lanes[0].y0 + laneH, W);
+    addAxis(svg, "you", (t) => X(m.youToRef(t)), you.y0, you.y0 + laneH, W);
     // A tap on a contour plays the word under it, in that speaker's recording.
     for (const el of svg.querySelectorAll(".curve")) {
       el.addEventListener("click", (e) => {
@@ -1793,20 +1826,19 @@ function intonation(panel) {
   notesList(panel, "pitch", { plays: false });
 }
 
-// The color key: the vowel chart painted with its colors, with the native speaker's vowels on
-// it (the live chart's targets).
-async function vowelKey(svg) {
+// A phone label's entry in the accent's table: as written, else without its stress mark.
+function phoneInfo(label) { return accent.phones?.[label] || accent.phones?.[label.replace(/\d$/, "")]; }
+
+// The color key: the vowel chart painted with the vowels' colors, each vowel's symbol on it.
+function vowelKey(svg, targets) {
   const L = 2.6, n = 96, X = (z) => (L - Math.max(-L, Math.min(L, z))) / (2 * L) * n, Y = (z) => (Math.max(-L, Math.min(L, z)) + L) / (2 * L) * n;
-  let s = `<image href="${vowelMap(L)}" x="0" y="0" width="${n}" height="${n}" preserveAspectRatio="none"/>`;
+  let s = `<rect width="${n}" height="${n}" fill="${C.bg}" stroke="${C.line}"/><image href="${vowelMap(L, targets)}" x="0" y="0" width="${n}" height="${n}" preserveAspectRatio="none"/>`;
+  for (const t of targets) {
+    if (t.diphthong) continue;
+    const [z1, z2] = t.points[0];
+    s += `<text x="${X(z2)}" y="${Y(z1) + 4}" text-anchor="middle" class="ipa-t" style="font-size:12px;font-weight:700;fill:${C.fg}">${esc(t.ipa)}</text>`;
+  }
   svg.innerHTML = s;
-  try {
-    for (const t of (await getSetup()).targets) {
-      if (t.diphthong) continue;
-      const [z1, z2] = t.points[0];
-      s += `<text x="${X(z2)}" y="${Y(z1) + 4}" text-anchor="middle" class="ipa-t" style="font-size:12px;font-weight:700;fill:#111">${esc(t.ipa)}</text>`;
-    }
-    svg.innerHTML = s;
-  } catch { /* the key stays a plain color square */ }
 }
 
 // IPA for a phone label from the comparison (the accent's table is keyed without stress marks).

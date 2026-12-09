@@ -112,19 +112,23 @@ The home page has a card for each level, the full check and the habits session:
    example word and pause, and its vowel is found and measured, drawn as a dot, and the circle
    turns green if it landed in it.
 
-   **Vowel color.** Every vowel quality has a color, and the chart is painted with them (the
-   live dot takes the color of where it is): close front (FLEECE) blue, close back (GOOSE)
-   violet, open back (FATHER) orange, open front (TRAP) green, blended in between (in OKLab,
-   where an even mix looks even), so the central vowels (schwa) are a neutral gray. The
-   **Intonation** chart (Words, Phrases, the full check) uses them: both pitch lines on one
-   axis, yours time-aligned, each colored frame by frame by the vowel being said (F1, F2
-   measured at every pitch frame inside a vowel, placed with the reference voice's profile as
-   on the chart; gray between vowels), the native speaker a wide pale band, you a line over it,
-   with the color key beside: the melody and the vowels at once. The whole melody, as the ear
-   hears it: a gap in the pitch (a voiceless consonant, s, f, t, th, has none; a creaky end
-   loses it) of up to half a second is joined by a hairline, a longer one is a pause. Only the
-   vowel practice keeps to the vowels. Without vowel measurements
-   (an accent with no calibration) it is the usual blue and orange.
+   **Vowel color.** Every vowel has its own color (phones.yaml `color`: ten hues evenly
+   spaced around the color wheel, in order around the chart, schwa gray), so each is told
+   apart at a glance; the first try, one smooth blend from corner to corner, left the vowels,
+   which crowd the middle, nearly the same color. A point takes the colors of the native
+   speaker's vowels nearest it (blended in OKLab by inverse distance to the 4th power: each
+   vowel's own area is its color), and only where the vowels are is painted, not the empty
+   corners. The chart is painted with them; the live dot takes the color of where it is.
+   The **Intonation** chart (Words, Phrases, the full check): the native speaker's pitch line
+   above yours, one scale, one time line (yours time-aligned, so the words line up), two lanes
+   so neither hides the other; behind each line, each vowel shaded in its color as that speaker
+   said it (F1, F2 at every pitch frame inside it, their median; a diphthong from its start to
+   its end), with the color key beside. Your vowels are placed with the native voice nearest
+   yours, as on the live chart (a deeper voice has lower resonances throughout, which would
+   otherwise color all of yours as back vowels). The whole melody, as the ear hears it: a gap
+   in the pitch (a voiceless consonant, s, f, t, th, has none; a creaky end loses it) of up to
+   half a second is dotted across, a longer one is a pause. Only the vowel practice keeps to
+   the vowels. Without vowel measurements (an accent with no calibration) there is no shading.
 2. **Diphthongs**, live: the seven of American English (/ij/ fleece, /ej/ face, /aj/ price,
    /oj/ choice, /ʉw/ goose, /ow/ goat, /aw/ mouth) as arrows, the native speaker's movement; your
    voice draws its path; by word, the start and end circles turn green where it started and ended.

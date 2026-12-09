@@ -31,6 +31,7 @@ class PhoneInfo:
     vowel: bool
     heard: str = ""  # the phone recognizer's symbol for it, if not `ipa`
     offglide: str | None = None  # a diphthong's final glide (j, w); None: not a diphthong
+    color: str = ""  # a monophthong's color (#rrggbb): on the vowel chart and the pitch line
 
     @property
     def recognized(self) -> str:
@@ -47,6 +48,7 @@ class PhoneInfo:
             "example": self.example,
             "vowel": self.vowel,
             "offglide": self.offglide,
+            "color": self.color,
         }
 
 
@@ -303,6 +305,7 @@ def load(code: str = DEFAULT) -> Accent:
                 bool(v.get("vowel")),
                 str(v.get("heard", "")),
                 str(v["offglide"]) if v.get("offglide") else None,
+                str(v.get("color", "")),
             )
             for k, v in phones["phones"].items()
         },

@@ -382,7 +382,7 @@ function drawGym() {
   gym.scale = { X, Y };
   let s = `<defs><marker id="gym-end" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${C.ref}"/></marker></defs>
     <rect x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}" fill="${C.bg}" stroke="${C.line}"/>
-    <image href="${vowelMap(L)}" x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}" preserveAspectRatio="none" opacity=".3"/>
+    <image href="${vowelMap(L, gym.setup.targets)}" x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}" preserveAspectRatio="none" opacity=".3"/>
     <text x="${(padL + W - padR) / 2}" y="${H - 8}" text-anchor="middle" class="muted-t">F2 — front ← → back</text>
     <text x="12" y="${(padT + H - padB) / 2}" text-anchor="middle" class="muted-t" transform="rotate(-90 12 ${(padT + H - padB) / 2})">F1 — close ↑ ↓ open</text>`;
   const t = targetsOfKind()[gym.target];
@@ -463,7 +463,7 @@ function drawTrace() {
   }
   if (gym.stroke.length && gymMode() === "sound") {  // by word is judged after, not drawn live
     s += ribbon(runs(gym.stroke), C.you, { max: 8 });
-    s += `<circle cx="${X(now.z[1])}" cy="${Y(now.z[0])}" r="9" fill="${vowelColor(now.z)}" stroke="${C.fg}" stroke-width="2"/>`;
+    s += `<circle cx="${X(now.z[1])}" cy="${Y(now.z[0])}" r="9" fill="${vowelColor(now.z, gym.setup.targets)}" stroke="${C.fg}" stroke-width="2"/>`;
   }
   g.innerHTML = s;
 }
