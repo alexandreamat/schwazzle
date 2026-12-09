@@ -375,8 +375,8 @@ def _agreeing(
 
 @dataclass(frozen=True)
 class Cluster:
-    """A cloud of vowels on the vowel chart as one circle: centered on their mean, as big as
-    holds half of them (its radius the median distance from the mean)."""
+    """A cloud of vowels on the vowel chart as one circle: centered on their mean, its radius
+    their standard deviation (of F1 and of F2 together: the root of the two variances' mean)."""
 
     center: tuple[float, float]  # F1, F2 z-scores
     radius: float
@@ -391,7 +391,7 @@ def cluster(points: Any) -> Cluster | None:
     if len(a) < 3:
         return None
     center = a.mean(axis=0)
-    radius = float(np.median(np.linalg.norm(a - center, axis=1)))
+    radius = float(np.sqrt(a.var(axis=0, ddof=1).mean()))
     return Cluster((float(center[0]), float(center[1])), radius)
 
 

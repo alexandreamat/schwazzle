@@ -282,7 +282,7 @@ function meanOf(tokens) {
 
 // Every stressed vowel you read, next to the native voice reading the same lines. All vowels:
 // each vowel's symbol where the native voice put it on average, an arrow to the same symbol
-// where you put it. One vowel: both as circles that hold half of the vowels (a diphthong as
+// where you put it. One vowel: both as circles, their radius the standard deviation (a diphthong as
 // an arrow from where it starts to where it ends). Just the centers: no dots, no colors behind.
 function drawVowelCloud() {
   const box = $("hb-vowels"), v = hb.vowels;
@@ -364,7 +364,7 @@ function drawVowelCloud() {
     ? "Each vowel twice: where the native voice put it reading the same lines, and an arrow to where you put it, on average. Pick a vowel for more (diphthongs too)."
     : info(pick)?.offglide
       ? "Each arrow runs from where the vowel starts to where it ends, on average: the native voice's and yours."
-      : "Each circle holds half of the vowels, the native voice's and yours, its symbol at their average.";
+      : "Each circle is the native voice's vowels or yours: its symbol at their average, its radius their standard deviation.";
   box.innerHTML = `<div class="card"><h3>Your vowels</h3>
     <p class="small muted">Every stressed vowel you read (${v.tokens.length}), next to the native voice reading the same lines.</p>
     <div class="chips">${chip("", "All vowels")}${said.map((ipa) => chip(ipa, `<span class="ipa">${esc(ipa)}</span> ${esc(info(ipa)?.example || "")}`, of(v.tokens, ipa).length)).join("")}</div>

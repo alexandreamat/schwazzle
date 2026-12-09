@@ -337,10 +337,10 @@ def test_a_short_text_is_placed_in_a_vowel_space() -> None:
     assert placed.track_z == ((0.5, 0.5), (1.5, 1.5))
 
 
-def test_a_cluster_is_a_circle_holding_half_of_its_vowels() -> None:
-    c = live.cluster([(0.0, 1.0), (0.0, -1.0), (1.0, 0.0), (-3.0, 0.0), (2.0, 0.0)])
+def test_a_cluster_is_a_circle_as_big_as_its_standard_deviation() -> None:
+    c = live.cluster([(0.0, 1.0), (0.0, -1.0), (1.0, 0.0), (-1.0, 0.0)])
     assert c is not None and c.center == pytest.approx((0.0, 0.0))
-    assert c.radius == pytest.approx(1.0)  # distances 1, 1, 1, 3, 2
+    assert c.radius == pytest.approx((2 / 3) ** 0.5)  # each variance 2/3 (n - 1 = 3)
     assert live.cluster([(0.0, 0.0), (1.0, 1.0)]) is None
 
 

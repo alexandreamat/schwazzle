@@ -248,8 +248,9 @@ vowels only, and the unstressed ones with a symbol of their own (/ə/ of "about"
 vowels are (the owner's rules: no dots and circles together, no ovals, nothing over the color
 map, color only to pair two symbols). All vowels: each symbol where the native voice put it on
 average, an arrow to the same symbol where you put it (symbols pushed apart a little where they
-would cover each other). One vowel: two circles, native and yours, each centered on the mean and
-holding half of the vowels (live.py `cluster`: radius the median distance from the mean); a
+would cover each other). One vowel: two circles, native and yours, each centered on the mean, its radius the standard
+deviation of the vowels (live.py `cluster`: F1 and F2 together, the root of their variances'
+mean; about 39% of a round cloud falls inside); a
 diphthong as an arrow from where it starts to where it ends (a → j), each. (Tried and dropped:
 your vowels as dots in their vowel's color over the color map, and ovals by principal component
 analysis; too busy to read.) On the owner's 49-line session (411 vowels) the clouds of /æ/ and /ɑ/
