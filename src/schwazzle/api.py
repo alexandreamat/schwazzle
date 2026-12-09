@@ -394,6 +394,8 @@ class Practice:
         self._accents = accents
         self._locks: dict[str, threading.Lock] = {}
         self._live: dict[str, LiveSetup] = {}
+        self._places: dict[str, tuple[live.Profile, dict[str, live.Points]]] = {}
+        self._targets: dict[str, live.Points] | None = None
         self._locks_lock = threading.Lock()
 
     def reference(self, text: str, voice: str | None = None) -> Recording:
@@ -465,8 +467,7 @@ class Practice:
         setup = self.live_setup(voice) if self.accent.calibration else None
         yours = None
         if setup and you.analysis.median_f0:
-            voices = {v: self.live_setup(v).reference for v in self.accent.voices}
-            yours = voices[live.nearest_voice(voices, you.analysis.median_f0)]
+            yours = self.nearest_profile(you.analysis.median_f0)
         result = Attempt(
             attempt_id, text, voice, ref, you, comparison, tuple(found),
             setup.reference if setup else None, setup.targets if setup else (), yours,
@@ -514,40 +515,66 @@ class Practice:
         return spectrum.spectral_slice(self.file(side["audio"]), start, end, ceiling=ceiling)
 
     def live_setup(self, voice: str | None = None) -> LiveSetup:
-        """The reference voice's vowel space and vowel targets, for live practice. Made from
-        reference recordings (the calibration words in a few orders, the vowels' example
-        words, the words of each vowel not among the calibration words), which are cached
-        like any other."""
+        """The vowel targets for live practice, where the panel voices agree (`targets`), with
+        `voice`'s vowel space and its recording of the vowels' example words."""
         if not self.accent.calibration:
             raise ValueError("live practice isn't set up for this accent")
         _, voice = self._check(self.accent.calibration, voice)
         if voice not in self._live:
-            takes = [self.reference(t, voice).analysis for t in live.calibration_takes(self.accent)]
-            profile = live.Profile.of(takes[0])
             examples = self.reference(live.examples_text(self.accent), voice)
-            vowels = dict.fromkeys(p for p in self.accent.phones.values() if p.vowel)
-            done = live.calibrated(takes, self.accent)
-            words = {
-                v.ipa: self.reference(", ".join(v.target_words), voice).analysis
-                for v in vowels
-                if v.target_words and v.ipa not in done
-            }
             self._live[voice] = LiveSetup(
-                profile,
-                live.targets(examples.analysis, takes, words, self.accent, profile),
+                self.vowel_places(voice)[0],
+                live.targets(examples.analysis, self.targets(), self.accent),
                 examples.audio,
                 live.ON_TARGET,
             )
         return self._live[voice]
 
+    def vowel_places(self, voice: str) -> tuple[live.Profile, dict[str, live.Points]]:
+        """A reference voice's vowel space, and where it says each vowel in it: from its
+        recordings of the calibration words in a few orders and of the words of each vowel not
+        among them, which are cached like any other."""
+        if voice not in self._places:
+            takes = [self.reference(t, voice).analysis for t in live.calibration_takes(self.accent)]
+            profile = live.Profile.of(takes[0])
+            done = live.calibrated(takes, self.accent)
+            words = {
+                v.ipa: self.reference(", ".join(v.target_words), voice).analysis
+                for v in dict.fromkeys(p for p in self.accent.phones.values() if p.vowel)
+                if v.target_words and v.ipa not in done
+            }
+            self._places[voice] = (profile, live.vowel_places(takes, words, self.accent, profile))
+        return self._places[voice]
+
+    def targets(self) -> dict[str, live.Points]:
+        """Each vowel where the panel voices agree to put it (live.consensus)."""
+        if self._targets is None:
+            apart = [[self.accent.phone(p).ipa for p in m.phones] for m in self.accent.mergers]
+            places = [self.vowel_places(v)[1] for v in self.accent.panel]
+            self._targets = live.consensus(places, apart)
+        return self._targets
+
+    def profiles(self) -> dict[str, live.Profile]:
+        """Every panel voice's vowel space, to place a voice with the one nearest it."""
+        return {v: self.vowel_places(v)[0] for v in self.accent.panel}
+
+    def nearest_profile(self, f0: float) -> live.Profile:
+        """The vowel space of the panel voice whose pitch is nearest `f0` (Hz)."""
+        profiles = self.profiles()
+        return profiles[live.nearest_voice(profiles, f0)]
+
+    def voice_to_hear(self, f0: float) -> str:
+        """The voice to listen to whose pitch is nearest `f0` (Hz)."""
+        profiles = self.profiles()
+        return live.nearest_voice({v: profiles[v] for v in self.accent.voices}, f0)
+
     def word_vowel(
         self, upload: Path, ipa: str, voice: str | None = None
     ) -> tuple[tuple[float, float], ...]:
         """One recorded try at a vowel's example word: the aligner finds the word's sounds,
-        and the vowel `ipa` is measured over its span, as the targets are, in the reference
-        voice's z-scores. Empty if it couldn't be measured."""
+        and the vowel `ipa` is measured over its span, as the targets are, in the z-scores of
+        the panel voice nearest yours. Empty if it couldn't be measured."""
         setup = self.live_setup(voice)
-        profile = setup.reference
         target = next((t for t in setup.targets if t.ipa == ipa), None)
         if target is None:
             raise ValueError(f"no target vowel {ipa!r}")
@@ -563,10 +590,10 @@ class Practice:
                 raise AttemptError(
                     "WORD-NOT-FOUND", f"I couldn't find “{target.example}” in that. Try again."
                 ) from e
-            analysis = analyze(
-                wav, alignment, accent=self.accent, formant_ceiling=profile.formant_ceiling
-            )
-        return live.word_vowel(analysis, self.accent, profile, ipa)
+            analysis = analyze(wav, alignment, accent=self.accent)
+        if analysis.median_f0 is None:
+            return ()
+        return live.word_vowel(analysis, self.accent, self.nearest_profile(analysis.median_f0), ipa)
 
     def accent_score(self, attempt_id: str, quick: bool = False) -> score.AccentScore:
         """How much the accent classifier hears the target accent in an attempt, in the
@@ -921,7 +948,7 @@ class Practice:
         if len(text) > MAX_TEXT:
             raise ValueError(f"text too long ({len(text)} characters; at most {MAX_TEXT})")
         voice = voice or self.accent.default_voice
-        if voice not in self.accent.voices:
+        if voice not in self.accent.panel:
             raise ValueError(f"unknown voice {voice!r}")
         return text, voice
 

@@ -1,4 +1,5 @@
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -92,7 +93,7 @@ def fakes() -> Fakes:
 def practice(tmp_path: Path, fakes: Fakes) -> Practice:
     return Practice(
         tmp_path,
-        load(),
+        replace(load(), panel_voices=()),  # the live targets from the two voices: faster
         synthesize=fakes.synthesize,
         align=fakes.align,
         recognize=fakes.recognize,

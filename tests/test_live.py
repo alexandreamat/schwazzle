@@ -206,6 +206,28 @@ def test_live_setup(practice: Practice) -> None:
     setup = practice.live_setup()
     assert setup.reference.sd[0] > 0
     assert setup.tolerance > 0
+    # one set of targets, whichever voice says the examples
+    other = practice.live_setup(list(practice.accent.voices)[1])
+    assert [t.points for t in other.targets] == [t.points for t in setup.targets]
+    assert set(practice.profiles()) == set(practice.accent.panel)
+
+
+def test_the_panel_has_every_voice_to_hear() -> None:
+    accent = load()
+    assert len(accent.panel) == 20 and set(accent.voices) <= set(accent.panel)
+
+
+def test_targets_are_where_the_voices_agree() -> None:
+    """The median of the voices, each vowel on its own; a voice that merges two vowels the
+    accent keeps apart doesn't count for them."""
+    a = {"i": ((-1.0, 2.0),), "ɑ": ((1.0, -1.0),), "ɔ": ((0.5, -1.5),)}
+    b = {"i": ((-1.2, 1.8),), "ɑ": ((1.2, -0.8),), "ɔ": ((0.6, -1.4),)}
+    merged = {"i": ((-1.4, 1.6),), "ɑ": ((1.0, -1.0),), "ɔ": ((1.1, -1.1),)}
+    out = live.consensus([a, b, merged], apart=[["ɑ", "ɔ"]])
+    assert out["i"] == ((-1.2, 1.8),)
+    assert out["ɑ"] == ((1.1, -0.9),) and out["ɔ"] == ((0.55, -1.45),)
+    # every voice merging them: all count
+    assert live.consensus([merged], apart=[["ɑ", "ɔ"]])["ɔ"] == ((1.1, -1.1),)
 
 
 def test_every_vowel_has_words() -> None:
@@ -282,14 +304,12 @@ def test_male_and_female_voices_place_vowels_alike(tmp_path: Path) -> None:
     same vowel, for all but at most two of them (the voices say "had" and "hawed" a little
     differently: README). Synthesizes and aligns the reference words: about a minute."""
     practice = Practice(tmp_path, load())
-    voices = list(practice.accent.voices)
-    assert len(voices) == 2
+    voices = ["af_heart", "am_michael"]
     ipas = live.calibrated(
         [practice.reference(practice.accent.calibration, voices[0]).analysis], practice.accent
     )
     places = [
-        {t.ipa: t.points[0] for t in practice.live_setup(v).targets if t.ipa in ipas}
-        for v in voices
+        {k: p[0] for k, p in practice.vowel_places(v)[1].items() if k in ipas} for v in voices
     ]
     shared = sorted(set(places[0]) & set(places[1]))
     assert len(shared) >= 10

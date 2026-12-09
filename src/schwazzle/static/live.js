@@ -347,11 +347,12 @@ $("gym-live").addEventListener("click", async () => {
   setStatus($("gym-status"), "");
   busy($("gym-live"), true);
   try {
-    // dots at once with the current voice; until you've chosen one, the server also picks
-    // the native voice nearest yours from your first words and switches to it (useVoice)
+    // dots at once with the current voice's vowel space; from your first words the server
+    // places you with the panel voice nearest yours and, until you've chosen a voice to hear,
+    // switches to the one nearest yours (useVoice)
     await startLive({
-      profile: gym.setup.reference, hello: { voices: !voicePicked }, onFrames: gymFrames, status: $("gym-status"),
-      answer: [2, "I hear your voice, but can't place it on the chart. Try the other native voice in Settings."],
+      profile: gym.setup.reference, hello: { voices: true }, onFrames: gymFrames, status: $("gym-status"),
+      answer: [2, "I hear your voice, but can't place it on the chart. Hold a vowel a little longer, like “ah”."],
     });
     gymLiveButton(true);
   } catch (e) { showError($("gym-status"), e.message, e.code || "MIC-ERROR"); }
@@ -364,8 +365,8 @@ function gymLiveButton(on) {
   $("gym-live").classList.toggle("on", on);
 }
 
-// The native voice nearest yours, picked by the server from your first words (live.py
-// nearest_voice): from then on the chart is that voice's, and so is Settings.
+// The voice to hear nearest yours, picked by the server from your first words (live.py
+// nearest_voice): from then on it says the examples, and Settings shows it.
 async function useVoice(voice) {
   voicePicked = true;
   const changed = voice !== $("voice").value;
@@ -375,9 +376,9 @@ async function useVoice(voice) {
     gym.setup = await getSetup();
     await decode(gym.setup.audio_url);
   } catch (e) { return showError($("gym-error"), e.message, e.code); }
-  gym.stroke = [];  // placed with the other voice
+  gym.stroke = [];
   drawGym();
-  setStatus($("gym-status"), changed ? `Compared with ${accent.voices[voice]}: the native voice nearest yours (Settings).` : "");
+  setStatus($("gym-status"), changed ? `Playing ${accent.voices[voice]}: the native voice nearest yours (Settings).` : "");
 }
 
 function drawGym() {
@@ -427,7 +428,7 @@ function drawGym() {
     });
   }
   s += `<g id="gym-trace"></g>`;
-  box.innerHTML = `<div class="legend"><span><i style="background:${C.ref}"></i>native speaker (${esc(accent.voices[$("voice").value] || "")})</span><span><i style="background:${C.you}"></i>you, live</span><span><i style="background:${C.you};opacity:.5"></i>your last try</span></div>
+  box.innerHTML = `<div class="legend"><span><i style="background:${C.ref}"></i>native speakers (where ${accent.panel.length} voices agree)</span><span><i style="background:${C.you}"></i>you, live</span><span><i style="background:${C.you};opacity:.5"></i>your last try</span></div>
     <svg viewBox="0 0 ${W} ${H}" height="${H}" style="max-width:${W}px">${s}</svg>`;
   drawTrace();
 }
@@ -510,7 +511,7 @@ function endTake(take, end) {
   gym.vowel = null;
   gym.stroke = [];
   if (gymMode() === "word") return measureTry(take.start - 0.3, end);
-  if (!take.placed) return problem(status, "OFF-CHART", "I heard your voice, but not where a vowel can be. Try the reference voice nearest yours (in Settings).");
+  if (!take.placed) return problem(status, "OFF-CHART", "I heard your voice, but not where a vowel can be. Say the word again, clearly.");
   setStatus(status, "");
 }
 

@@ -15,15 +15,18 @@ that position is one a human vowel can have (within MAX_Z of your mean).
 
 Lobanov z-scores need the speaker's vowel space: the mean and spread of their F1 and F2.
 A whole-text analysis takes them from that text's vowels. Live, there is no text, so they
-come from a `Profile`: the reference voice's, measured on a short list of words, one per
-vowel (accent.yaml, `calibration`; they place the native targets too). Your voice is placed
-with it too, so it must be the reference voice nearest yours: a lower voice has every
-resonance lower, and against a higher voice's profile all its vowels land off target (the
-owner's FLEECE: none of 218 frames in its circle against the female voice, 88 of 239 against
-the male one). Given every reference voice's profile, a Tracker picks that voice itself
-(`nearest_voice`) after PICK_VOICE seconds of your voice. Until then it places your vowels
-with the profile it was given (the voice last used), the pitch searched over the whole human
-range: dots from the first word, even in a room too noisy to pick a voice at all.
+come from a `Profile`: a reference voice's, measured on a short list of words, one per vowel
+(accent.yaml, `calibration`). Each voice of the panel (accent.yaml, tts `panel`: every voice
+the text-to-speech has for the accent) says them, is placed with its own profile, and the
+vowel targets are where the panel agrees (`consensus`): one set for everyone, whichever voice
+plays the examples. Your voice is placed with the profile of the panel voice nearest yours: a
+lower voice has every resonance lower, and against a higher voice's profile all its vowels
+land off target (the owner's FLEECE: none of 218 frames in its circle against the female
+voice, 88 of 239 against the male one). Given every panel voice's profile, a Tracker picks
+that voice itself (`nearest_voice`) after PICK_VOICE seconds of your voice. Until then it
+places your vowels with the profile it was given (the voice last used), the pitch searched
+over the whole human range: dots from the first word, even in a room too noisy to pick a
+voice at all.
 """
 
 from __future__ import annotations
@@ -39,6 +42,8 @@ import parselmouth
 
 from schwazzle.accent import Accent, PhoneInfo
 from schwazzle.measure import Analysis, Phone, default_formant_ceiling, formants
+
+Points = tuple[tuple[float, float], ...]  # F1, F2 z-scores: a vowel's middle, or onset and offset
 
 STEP = 0.02  # s between frames
 CONTEXT = 0.1  # s of earlier sound analyzed with each new chunk (pitch needs a few periods)
@@ -285,7 +290,7 @@ def _harmonics(x: np.ndarray, i: int, f0: float, rate: float) -> int:
 
 @dataclass(frozen=True)
 class Target:
-    """Where the reference voice puts one vowel, on the live chart."""
+    """Where the reference voices agree to put one vowel, on the live chart (`consensus`)."""
 
     ipa: str
     example: str  # a word with it
@@ -319,18 +324,57 @@ def calibration_takes(accent: Accent) -> tuple[str, ...]:
     return tuple(takes)
 
 
-def targets(
-    examples: Analysis,
+def vowel_places(
     takes: Sequence[Analysis],
     words: Mapping[str, Analysis],
     accent: Accent,
     profile: Profile,
-) -> tuple[Target, ...]:
-    """Each vowel of `accent` where the reference says it, in the reference's z-scores: the
-    median over its tokens in `takes` (recordings of `calibration_takes`) or, for a vowel not
-    among them, in `words` (by IPA, a recording of the vowel's `target_words`). Each point (a
-    diphthong's onset, offset) on its own. Its example word is played from `examples` (a
-    recording of the example words, `examples_text`)."""
+) -> dict[str, Points]:
+    """Where one reference voice says each vowel of `accent`, in its own z-scores: the median
+    over its tokens in `takes` (recordings of `calibration_takes`) or, for a vowel not among
+    them, in `words` (by IPA, a recording of the vowel's `target_words`). Each point (a
+    diphthong's onset, offset) on its own."""
+    out = {}
+    for info in dict.fromkeys(p for p in accent.phones.values() if p.vowel):
+        tokens = _tokens(takes, accent, profile, info.ipa)
+        if not tokens and info.ipa in words:
+            tokens = _tokens((words[info.ipa],), accent, profile, info.ipa)
+        size = max((len(t) for t in tokens), default=0)
+        tokens = [t for t in tokens if len(t) == size]  # a diphthong too short to track: out
+        if tokens:
+            median = np.median(np.array(tokens), axis=0)  # tokens x points x (F1, F2)
+            out[info.ipa] = tuple((float(a), float(b)) for a, b in median)
+    return out
+
+
+def consensus(
+    voices: Sequence[Mapping[str, Points]], apart: Sequence[Sequence[str]] = ()
+) -> dict[str, Points]:
+    """Each vowel where the reference voices agree to put it: the median over the voices
+    (`vowel_places`), each placed in its own vowel space, so no one voice's way of saying it
+    (or a misread formant) moves it. `apart`: groups of vowels (IPA) the accent keeps apart
+    though many speakers merge them (accent.yaml, mergers): a voice that says two of a group
+    within ON_TARGET of each other doesn't count for them, unless every voice does."""
+    out = {}
+    for ipa in dict.fromkeys(k for v in voices for k in v):
+        group = next((g for g in apart if ipa in g), ())
+        having = [v for v in voices if ipa in v]
+        pts = [v[ipa] for v in having if not _merges(v, group)] or [v[ipa] for v in having]
+        size = max(len(p) for p in pts)
+        median = np.median(np.array([p for p in pts if len(p) == size]), axis=0)
+        out[ipa] = tuple((float(a), float(b)) for a, b in median)
+    return out
+
+
+def _merges(places: Mapping[str, Points], group: Sequence[str]) -> bool:
+    """Whether a voice says two vowels of `group` within ON_TARGET of each other."""
+    pts = [np.array(places[g][0]) for g in group if g in places]
+    return any(np.linalg.norm(a - b) < ON_TARGET for i, a in enumerate(pts) for b in pts[i + 1 :])
+
+
+def targets(examples: Analysis, places: Mapping[str, Points], accent: Accent) -> tuple[Target, ...]:
+    """Each vowel of `accent` at `places` (`consensus`), its example word played from
+    `examples` (one voice's recording of the example words, `examples_text`)."""
     out = []
     for info in dict.fromkeys(p for p in accent.phones.values() if p.vowel):
         # the word to play; the aligner may have heard another vowel in it (a "thought" said
@@ -338,18 +382,8 @@ def targets(
         said = [p for p in examples.phones if p.word.lower() == info.example.lower()]
         example = next((p for p in said if accent.phone(p.phone).ipa == info.ipa), None)
         example = example or next((p for p in said if p.formants is not None), None)
-        if example is None:
-            continue
-        tokens = _tokens(takes, accent, profile, info.ipa)
-        if not tokens and info.ipa in words:
-            tokens = _tokens((words[info.ipa],), accent, profile, info.ipa)
-        size = max((len(t) for t in tokens), default=0)
-        tokens = [t for t in tokens if len(t) == size]  # a diphthong too short to track: out
-        if not tokens:
-            continue
-        median = np.median(np.array(tokens), axis=0)  # tokens x points x (F1, F2)
-        pts = tuple((float(a), float(b)) for a, b in median)
-        out.append(_target(examples, info, example, pts))
+        if example is not None and info.ipa in places:
+            out.append(_target(examples, info, example, places[info.ipa]))
     return tuple(out)
 
 
@@ -393,9 +427,7 @@ def points(p: Phone, accent: Accent, profile: Profile) -> tuple[tuple[float, flo
     return tuple(profile.z(f1, f2) for f1, f2 in track)
 
 
-def _target(
-    analysis: Analysis, info: PhoneInfo, p: Phone, pts: tuple[tuple[float, float], ...]
-) -> Target:
+def _target(analysis: Analysis, info: PhoneInfo, p: Phone, pts: Points) -> Target:
     word = [q for q in analysis.phones if q.word_index == p.word_index]
     glide = info.offglide
     split = glide and len(pts) > 1 and info.ipa.endswith(glide) and len(info.ipa) > len(glide)

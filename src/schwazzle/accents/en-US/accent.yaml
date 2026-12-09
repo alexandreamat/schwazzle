@@ -13,11 +13,18 @@ tts:
   voices:  # the first is the default
     af_heart: American, female
     am_michael: American, male
+  # Every American voice Kokoro has. They all say the calibration words below; each vowel's
+  # live target is where they agree (the median, each placed in its own vowel space), so no
+  # one voice's way of saying it moves it. Your voice is placed with the one whose pitch is
+  # nearest yours.
+  panel: [af_alloy, af_aoede, af_bella, af_heart, af_jessica, af_kore, af_nicole, af_nova,
+    af_river, af_sarah, af_sky, am_adam, am_echo, am_eric, am_fenrir, am_liam, am_michael,
+    am_onyx, am_puck, am_santa]
 
 # Live practice (live.py): the h_d words of Hillenbrand et al. (1995), one per vowel, each
-# between /h/ and /d/ so its neighbors barely color it. Each reference voice says them in a
-# few orders: they measure its vowel space and place its vowel targets (a vowel not among
-# them is placed with its `words`, phones.yaml).
+# between /h/ and /d/ so its neighbors barely color it. Each panel voice says them in a few
+# orders: they measure its vowel space and where it says each vowel (a vowel not among them
+# is placed with its `words`, phones.yaml).
 calibration: heed, hid, hayed, head, had, hod, hawed, hoed, hood, who'd, hud, heard
 
 # Accent score (score.py): an accent classifier from Hugging Face and the accent to aim
@@ -37,9 +44,10 @@ recognizer:
     - [ɝ, ɚ]  # the model has no [ɝ]
 
 # Mergers: sounds with different labels that many native speakers say alike. Each one is a
-# setting on the page, off by default (the sounds are kept apart). When on, the merged
-# labels are shown with the first one's symbol, the recognizer's symbols for them count as
-# the same, and your vowel is compared with the reference's tokens of any of them.
+# setting on the page, off by default (the sounds are kept apart; their live targets come
+# from the panel voices that keep them apart). When on, the merged labels are shown with the
+# first one's symbol, the recognizer's symbols for them count as the same, and your vowel is
+# compared with the reference's tokens of any of them.
 mergers:
   - id: cot-caught
     name: cot–caught merger

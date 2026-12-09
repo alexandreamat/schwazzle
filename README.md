@@ -142,14 +142,16 @@ The home page has a card for each level, the full check and the habits session:
    /oj/ choice, /ʉw/ goose, /ow/ goat, /aw/ mouth) as arrows, the native speaker's movement; your
    voice draws its path; by word, the start and end circles turn green where it started and ended.
 
-Both are placed against the native voice nearest yours: a lower voice has every vowel
-resonance lower, and against the female voice the owner's FLEECE never landed in its circle (0
-of 218 frames; 88 of 239 against the male voice). The first time, the server picks that voice
-from half a second of your voice, counted only in unbroken stretches of voice (a room's noise
-passes as voice for a frame or two at a time), and Settings keep it (live.py `nearest_voice`);
-choosing a voice in Settings yourself does the same. The chart never waits for that pick: until
-it's made, your vowels are placed with the voice last used, from your first word (a noisy room
-once gave no half second of clear voice, and the chart drew nothing for a whole take). The chart's key names the voice.
+The targets are the same whichever voice you listen to: where Kokoro's 20 American voices agree
+(below). Your vowels are placed against the vowel space of the one of the 20 nearest yours: a
+lower voice has every vowel resonance lower, and against the female voice the owner's FLEECE
+never landed in its circle (0 of 218 frames; 88 of 239 against the male voice). The server
+picks it every session from half a second of your voice, counted only in unbroken stretches of
+voice (a room's noise passes as voice for a frame or two at a time; live.py `nearest_voice`).
+Until you choose a voice to hear in Settings, it also switches that to the one nearest yours.
+The chart never waits for the pick: until it's made, your vowels are placed with the voice
+last used, from your first word (a noisy room once gave no half second of clear voice, and the
+chart drew nothing for a whole take).
 
 Two kinds of microphone button: **Live** (green, Vowels and Diphthongs: measured as you speak)
 and **Record** (red dot: Words, Phrases and the full check, a take analyzed when you stop).
@@ -323,7 +325,13 @@ head, had, hod, hawed, hoed, hood, who'd, hud, heard: /h/ barely colors a vowel)
 in different orders; a vowel's target is the median of its three, measured with the tracker
 above: 11 of 12 match. The two voices still differ a little in "had" (the female voice opens
 it more, as on the West Coast) and "hawed" (the male voice rounds it toward "hoed"); both are
-American. Vowels without an h_d word (the diphthongs of "price", "mouth", "choice", the
+American. So the targets don't hang on one voice's way of speaking: all 20 of Kokoro's American
+voices (11 female, 9 male; accent.yaml `panel`) say the h_d words, each is placed in its own
+vowel space, and a vowel's target is the median over the voices (live.py `consensus`). They
+agree closely: a voice sits 0.13-0.38 z from the targets on average (af_nova 0.68, two vowels
+misread). About half of them merge cot and caught ("hawed" within 0.65 z of "hod"); the
+accent keeps the two apart by default, so those two targets come from the 10 voices that do
+(0.77 z apart, against 0.49 with every voice). Vowels without an h_d word (the diphthongs of "price", "mouth", "choice", the
 unstressed ones) keep the median over their eight words (phones.yaml `words`). æ is barely
 more open than ɛ in American English (Hillenbrand, men: F1 588 and 580 Hz), so their circles
 can overlap; the two differ more in length and a slight glide. (Tried and dropped, on the

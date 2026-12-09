@@ -303,24 +303,17 @@ def create_app(practice: Practice) -> FastAPI:
 
     @app.websocket("/api/live")
     async def live_stream(ws: WebSocket) -> None:
-        """First message: JSON {"rate": Hz, "profile": {...} or null, "voices": true to switch
-        to the reference voice nearest yours once it's known}. Then binary messages of 16-bit
+        """First message: JSON {"rate": Hz, "profile": {...} or null, "voices": true to place
+        you with the panel voice nearest yours once it's known}. Then binary messages of 16-bit
         little-endian mono samples; each is answered with {"n": how many have come (to time
-        the round trip), "frames": [...]: the frames it completes, "voice": the voice picked,
-        once it is}. A text message
+        the round trip), "frames": [...]: the frames it completes, "voice": the voice to hear
+        nearest yours, once it is known}. A text message
         {"perf": {...}} is the page's timings, kept with the session's record (trace.py)."""
         await ws.accept()
         try:
             hello = await ws.receive_json()
             profile = live.Profile.from_dict(hello["profile"]) if hello.get("profile") else None
-            voices = (
-                {
-                    v: (await run_in_threadpool(practice.live_setup, v)).reference
-                    for v in practice.accent.voices
-                }
-                if hello.get("voices")
-                else None
-            )
+            voices = await run_in_threadpool(practice.profiles) if hello.get("voices") else None
             tracker = live.Tracker(float(hello["rate"]), profile, voices)
             record = journal.live(hello)
         except (ValueError, KeyError, TypeError) as e:
@@ -346,8 +339,8 @@ def create_app(practice: Practice) -> FastAPI:
                 ms = (time.perf_counter() - start) * 1000
                 record.chunk(data, ms, len(frames), sum(f.z is not None for f in frames))
                 reply: dict[str, Any] = {"n": n, "frames": [f.to_dict() for f in frames]}
-                if tracker.voice:
-                    reply["voice"] = tracker.voice
+                if tracker.profile and tracker.voice:  # placed with the panel voice nearest yours
+                    reply["voice"] = practice.voice_to_hear(tracker.profile.median_f0)
                 await ws.send_json(reply)
         except WebSocketDisconnect:
             pass
@@ -414,7 +407,7 @@ def default_app() -> FastAPI:
 
 
 def _warm_live(practice: Practice) -> None:
-    for v in practice.accent.voices:
+    for v in practice.accent.voices:  # the first measures every panel voice: the targets
         try:
             practice.live_setup(v)
         except Exception:  # noqa: BLE001  the first live session will try again and report it

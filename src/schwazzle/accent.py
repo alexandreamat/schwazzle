@@ -183,6 +183,8 @@ class Accent:
     words: tuple[str, ...] = ()  # common words, for the habits session
     habits: tuple[Habit, ...] = ()
     session: Session | None = None
+    # voices whose vowels set the live targets (live.py, consensus); `voices` if empty
+    panel_voices: tuple[str, ...] = ()
 
     def with_mergers(self, ids: Iterable[str]) -> "Accent":
         """This accent with mergers `ids` switched on: their labels share one symbol, the
@@ -243,11 +245,18 @@ class Accent:
     def default_voice(self) -> str:
         return next(iter(self.voices))
 
+    @property
+    def panel(self) -> tuple[str, ...]:
+        """The voices whose vowels set the live targets: every voice of the panel, and every
+        voice to listen to."""
+        return tuple(dict.fromkeys((*self.panel_voices, *self.voices)))
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "code": self.code,
             "name": self.name,
             "voices": self.voices,
+            "panel": list(self.panel),
             "phones": {k: v.to_dict() for k, v in self.phones.items()},
             "mergers": [m.to_dict() for m in self.mergers],
             "merged": [m.id for m in self.merged],
@@ -328,6 +337,7 @@ def load(code: str = DEFAULT) -> Accent:
         if "recognizer" in meta
         else None,
         calibration=str(meta.get("calibration", "")),
+        panel_voices=tuple(map(str, meta["tts"].get("panel", ()))),
         scorer=Scorer(str(meta["scorer"]["model"]), str(meta["scorer"]["target"]))
         if "scorer" in meta
         else None,
