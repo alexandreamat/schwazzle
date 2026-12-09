@@ -37,7 +37,6 @@ function openHabits() {  // afresh each time: no old session
   showScreen("habits");
   hb.session = null;
   $("hb-start").textContent = "● Start reading";
-  $("hb-footer").hidden = true;
   $("hb-intro").hidden = false;
   $("hb-reader").hidden = true;
   $("hb-progress").innerHTML = "";
@@ -64,7 +63,6 @@ $("hb-start").addEventListener("click", async () => {
     hb.reading = true;
     $("hb-intro").hidden = true;
     $("hb-reader").hidden = false;
-    $("hb-footer").hidden = false;
     setStatus($("hb-status"), "");
     beginLine();
     hb.timer = setInterval(tick, 1000);
@@ -83,10 +81,9 @@ function prefetch(from, n) {
 }
 
 function beginLine() {
-  const plan = hb.session.plan, line = plan[hb.index], next = plan[hb.index + 1];
+  const line = hb.session.plan[hb.index];
   $("hb-now").textContent = line.text;
   $("hb-now").classList.toggle("words", line.kind === "words");
-  $("hb-next").textContent = next ? next.text : "";
   hb.voiced = 0;
   hb.chunks = [];
   hb.rec = new MediaRecorder(live.stream);
@@ -116,8 +113,6 @@ function adopt(s) {
   const plan = s.plan.length >= hb.session.plan.length ? s.plan : hb.session.plan;
   if (s.lines.length >= hb.session.lines.length) hb.session = s;
   hb.session.plan = plan;
-  const next = plan[hb.index + 1];
-  if (hb.reading && next) $("hb-next").textContent = next.text;
 }
 
 // Moves on to the next line, and sends the one just read (if it was read: a line with
@@ -176,7 +171,6 @@ function hbStop() {
   clearInterval(hb.timer);
   setTimeout(stopLive, 500);  // after the last line's recorder has stopped
   $("hb-reader").hidden = true;
-  $("hb-footer").hidden = true;
   $("hb-intro").hidden = false;
   $("hb-start").textContent = "● Start a new session";
   renderHabits();
@@ -191,17 +185,19 @@ function tick() {
   renderFooter();
 }
 
-// At the bottom of the screen while reading: how far, a word of encouragement, and only the
-// count of what was found so far (the habits themselves are shown at the end).
+// Under the line being read: the count of what was found so far, big (the habits themselves
+// are shown at the end), how far, and a word of encouragement.
 function renderFooter() {
   const s = hb.session, pct = s.progress;
   const count = (state) => s.habits.filter((h) => h.state === state).length;
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
   const cheer = pct < 10 ? "Good start: keep reading" : pct < 45 ? "Keep going" : pct < 60 ? "Halfway there"
     : pct < 85 ? "Keep going, you're doing great" : pct < 100 ? "Almost done" : "Done";
-  const queue = hb.pending ? ` · analysing ${n(hb.pending, "line", "lines")}…` : "";
-  $("hb-footer").innerHTML = `<div class="hb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${Math.max(2, pct)}%"></i></div>
-    <p class="small"><b>${cheer} · ${pct}%</b><span class="muted">${n(count("found"), "accented speech habit", "accented speech habits")} found · ${n(count("occasional"), "occasional mistake", "occasional mistakes")}${queue}</span></p>`;
+  const queue = hb.pending ? `analysing ${n(hb.pending, "line", "lines")}…` : "";
+  const stat = (state, one, many) => { const k = count(state); return `<span class="${state}"><b>${k}</b>${k === 1 ? one : many}</span>`; };
+  $("hb-footer").innerHTML = `<div class="hb-stats">${stat("found", "accented speech habit", "accented speech habits")}${stat("occasional", "occasional mistake", "occasional mistakes")}</div>
+    <div class="hb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${Math.max(2, pct)}%"></i></div>
+    <p class="hb-cheer"><b>${cheer} · ${pct}%</b><span class="muted">${queue}</span></p>`;
 }
 
 // ---------- the accent score, and what each habit costs on it ----------

@@ -187,10 +187,11 @@ so one odd word, said again and again, is not a habit. A habit whose rate sits n
 tolerance is decided once the rate is known well enough (its interval narrower than 0.3):
 **occasional** if more likely above, cleared if below. So that a session always ends, the
 certainty asked for eases as lines are read, down to 75% at the last line, where a habit
-still undecided goes to occasional or cleared, whichever is likelier. While you read, a bar at
-the bottom of the screen shows how far you are (the share of lines read, or of habits decided
-if more) and only counts what was found; the habits themselves are shown when you stop, the
-cleared ones left out. Each habit found, occasional or still checking links to its exercise: vowels and
+still undecided goes to occasional or cleared, whichever is likelier. While you read, the
+screen is, top to bottom: the line to read (only that one, large), the counts found so far
+(accented speech habits, occasional mistakes, in big figures), a bar for how far you are (the
+share of lines read, or of habits decided if more), and Next and Stop at the bottom, in reach
+of a thumb. The habits themselves are shown when you stop, the cleared ones left out. Each habit found, occasional or still checking links to its exercise: vowels and
 diphthongs in the vowel gym, the rest in the Words or Phrases drill on the newest word or
 sentence where it showed. You move to the next line with Next (or Enter). The session stops
 when every habit is decided, or at the last line; found ones come with examples to play, yours

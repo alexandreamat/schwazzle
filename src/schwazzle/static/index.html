@@ -180,17 +180,23 @@
   .notes li { border-top: 1px solid var(--line); padding: 8px 2px 0; }
 
   /* Habits session */
-  .hb-now { font-size: 1.7rem; line-height: 1.35; margin: 18px 0 6px; min-height: 2.7em; }
-  .hb-now.words { word-spacing: .25em; }
-  .hb-next { font-size: 1.1rem; color: var(--muted); margin: 0 0 16px; min-height: 1.5em; }
+  /* reading: the screen's height, top to bottom: the line to read (taking the free space), then
+     at the bottom, in reach of a thumb: what was found, how far, and Next */
+  #hb-reader:not([hidden]) { display: flex; flex-direction: column; gap: 14px; min-height: calc(100dvh - 140px); }
+  .hb-card { flex: 1; display: flex; align-items: center; justify-content: center; margin: 0; }
+  .hb-now { font-size: 1.9rem; line-height: 1.35; margin: 0; text-align: center; }
+  .hb-now.words { word-spacing: .3em; }
+  .hb-dock { position: sticky; bottom: 0; background: var(--bg); padding: 4px 0 calc(8px + env(safe-area-inset-bottom)); }
+  .hb-dock .row { margin: 12px 0 0; }
+  .hb-dock button { padding: 16px; font-size: 1.1rem; }
+  .hb-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 12px; text-align: center; font-size: 1rem; }
+  .hb-stats span { display: flex; flex-direction: column; line-height: 1.2; }
+  .hb-stats b { font-size: 2.2rem; line-height: 1.1; }
+  .hb-stats .found b { color: var(--bad); }
+  .hb-stats .occasional b { color: var(--you); }
+  .hb-cheer { margin: 8px 0 0; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 1rem; }
   .hb-intro { display: flex; justify-content: center; margin: 48px 0; }
   .hb-intro button { font-size: 1.3rem; padding: 20px 40px; border-radius: 16px; }
-  /* the progress, at the bottom of the screen: a bar that keeps moving, and a word of encouragement */
-  .hb-footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-    background: var(--bg); border-top: 1px solid var(--line); }
-  .hb-footer > * { max-width: 888px; margin: 0 auto; }
-  .hb-footer p { margin: 6px auto 0; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  #habits:has(.hb-footer:not([hidden])) { padding-bottom: 90px; }
   .hb-bar, .hb-p { display: block; height: 8px; border-radius: 4px; background: var(--meter); overflow: hidden; }
   .hb-bar { height: 12px; border-radius: 6px; }
   .hb-bar i, .hb-p i { display: block; height: 100%; background: var(--accent); transition: width .6s; }
@@ -246,17 +252,18 @@
   <h2>Accentometer</h2>
   <div id="hb-intro" class="hb-intro"><button id="hb-start">● Start reading</button></div>
   <div id="hb-reader" hidden>
-    <p class="hb-now" id="hb-now"></p>
-    <p class="hb-next" id="hb-next" aria-label="Next line"></p>
-    <div class="row">
-      <button class="grow" id="hb-advance">Next line ⏎</button>
-      <button class="secondary" id="hb-stop">■ Stop</button>
+    <div class="card hb-card"><p class="hb-now" id="hb-now"></p></div>
+    <div class="hb-dock">
+      <div id="hb-footer" class="hb-footer"></div>
+      <div class="row">
+        <button class="grow" id="hb-advance">Next line ⏎</button>
+        <button class="secondary" id="hb-stop">■ Stop</button>
+      </div>
     </div>
   </div>
   <div id="hb-status" class="status small"></div>
   <div id="hb-diagnosis"></div>
   <div id="hb-progress"></div>
-  <div id="hb-footer" class="hb-footer" hidden></div>
 </section>
 
 <!-- Live vowel practice: vowels or diphthongs -->
