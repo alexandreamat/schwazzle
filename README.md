@@ -135,8 +135,8 @@ once gave no half second of clear voice, and the chart drew nothing for a whole 
 
 Two kinds of microphone button: **Live** (green, Vowels and Diphthongs: measured as you speak)
 and **Record** (red dot: Words, Phrases and the full check, a take analysed when you stop).
-3. **Words**: one word from any item (or your own); while you record your F0 contour is drawn
-   live over the native speaker's; when you stop, the take is analysed at once and you get, for
+3. **Words**: one word from any item (or your own); nothing is drawn while you record (a live
+   pitch line only made you wait twice); when you stop, the take is analysed and you get, for
    a word of two or more syllables, its stress; then its intonation, phone recognition and
    duration & rhythm. Stress: each vowel's prominence for both speakers as a circle, the
    biggest filled (the stressed syllable), and under it its three cues, each against the

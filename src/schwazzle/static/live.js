@@ -586,7 +586,7 @@ for (const b of $("gym-mode").querySelectorAll("[data-mode]")) {
 
 // ---------- words and phrases: one text, record, the graphs ----------
 
-const drill = { kind: "words", text: "", ref: null, result: null, prev: null, fromCheck: false, pendingText: null, frames: [], state: {}, visit: 0 };
+const drill = { kind: "words", text: "", ref: null, result: null, prev: null, fromCheck: false, pendingText: null, state: {}, visit: 0 };
 
 function fillDrillItems() {
   const sel = $("drill-item");
@@ -677,7 +677,7 @@ async function drillText(text, force = false) {
   drill.text = text;
   drill.ref = drill.result = drill.prev = null;
   showSay();
-  $("drill-panel").innerHTML = $("drill-live").innerHTML = $("drill-zoom").innerHTML = $("drill-score").innerHTML = "";
+  $("drill-panel").innerHTML = $("drill-zoom").innerHTML = $("drill-score").innerHTML = "";
   $("drill-more").hidden = true;
   setStatus($("drill-status"), "");
   // the native recording first: until it's in, its button and Record wait, spinning
@@ -730,43 +730,18 @@ $("drill-rec").addEventListener("click", async () => {
     return;
   }
   if (!drill.text) return showError($("drill-status"), "Choose or type something to practise first.");
-  drill.frames = [];
   try {
+    // nothing drawn while you speak: the take is analysed when you stop. The stream still
+    // tells a silent microphone or a room with no voice in it (startLive's watchdogs).
     const onFrames = (fs, error, code) => {
       if (!fs) return showError($("drill-status"), error, code);
-      drill.frames.push(...fs);
-      if (fs.some((f) => f.st !== null)) shown();  // your pitch, drawn
-      drawSoon(drawLivePitch);
+      if (fs.some((f) => f.f0)) shown();  // "Recording…" is the answer while you speak
     };
     await startLive({ record: true, onFrames, status: $("drill-status") });
-    setStatus($("drill-status"), "");
+    setStatus($("drill-status"), "Recording… tap Stop when you've said it.");
     btn.textContent = "Stop recording"; btn.classList.add("recording");
-    drawLivePitch();
   } catch (e) { showError($("drill-status"), e.message, e.code); }
 });
-
-// While recording: your F0 contour as you speak, over the native speaker's (faint), both in
-// semitones from the speaker's usual pitch, starting together at the first voiced sound.
-function drawLivePitch() {
-  if (!live) return;  // a redraw queued before the take ended
-  palette();
-  const box = $("drill-live"), W = width(box), H = 150, L = 9, top = 8, plotH = H - 30;
-  const ra = drill.ref?.analysis, mine = drill.frames.filter((f) => f.st !== null);
-  const refPts = ra?.median_f0 ? ra.pitch.map(([t, f]) => [t, 12 * Math.log2(f / ra.median_f0)]) : [];
-  const t0you = mine.length ? mine[0].t : 0, t0ref = refPts.length ? refPts[0][0] : 0;
-  // A fixed time scale: the native speaker's line and half as long again. Yours grows from the
-  // left at the same speed, from your first voiced sound; past the right edge it scrolls.
-  const span = Math.max(2, 1.5 * (refPts.length ? refPts.at(-1)[0] - t0ref : 0));
-  const shift = Math.max(0, (mine.length ? mine.at(-1).t - t0you : 0) - span + 0.2);
-  const X = (t) => (t - shift) / span * W, Y = (st) => top + (L - Math.max(-L, Math.min(L, st))) / (2 * L) * plotH;
-  // [t, st, loudness] in runs of voice, for ribbon()
-  const runs = (pts) => { const out = []; let prev = -1; for (const [t, st, level] of pts) { if (prev < 0 || t - prev > 0.05) out.push([]); out.at(-1).push([X(t), Y(st), level]); prev = t; } return out; };
-  let s = `<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="${C.axis}"/><text x="${W}" y="${Y(0) - 3}" text-anchor="end" class="muted-t">your usual pitch</text>`;
-  s += ribbon(runs(refPts.map(([t, st], i) => [t - t0ref, st, ra.loudness?.[i] ?? null])), C.ref, { opacity: 0.45 });
-  s += ribbon(runs(mine.map((f) => [f.t - t0you, f.st, f.level])), C.you, { opacity: 0.95 });
-  box.innerHTML = `<div class="legend"><span><i style="background:${C.ref};opacity:.5"></i>native speaker</span><span><i style="background:${C.you}"></i>you, live</span><span>intonation</span></div>
-    <svg viewBox="0 0 ${W} ${H}" height="${H}">${s}</svg>`;
-}
 
 async function drillSubmit(take) {
   const form = new FormData();
@@ -775,7 +750,7 @@ async function drillSubmit(take) {
   form.append("voice", $("voice").value);
   form.append("mergers", mergersSetting().join(","));
   const visit = drill.visit, text = drill.text;
-  $("drill-live").innerHTML = "";
+  setStatus($("drill-status"), "");  // the button says Processing
   try {
     const r = await api("/api/attempt", { method: "POST", body: form });
     await Promise.all([decode(r.reference.audio_url), decode(r.you.audio_url)]);
