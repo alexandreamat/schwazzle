@@ -286,8 +286,8 @@ def create_app(practice: Practice) -> FastAPI:
 
     @app.websocket("/api/live")
     async def live_stream(ws: WebSocket) -> None:
-        """First message: JSON {"rate": Hz, "profile": {...} or null, "voices": true to have the
-        reference voice nearest yours picked instead}. Then binary messages of 16-bit
+        """First message: JSON {"rate": Hz, "profile": {...} or null, "voices": true to switch
+        to the reference voice nearest yours once it's known}. Then binary messages of 16-bit
         little-endian mono samples; each is answered with {"n": how many have come (to time
         the round trip), "frames": [...]: the frames it completes, "voice": the voice picked,
         once it is}. A text message
@@ -301,7 +301,7 @@ def create_app(practice: Practice) -> FastAPI:
                     v: (await run_in_threadpool(practice.live_setup, v)).reference
                     for v in practice.accent.voices
                 }
-                if hello.get("voices") and profile is None
+                if hello.get("voices")
                 else None
             )
             tracker = live.Tracker(float(hello["rate"]), profile, voices)

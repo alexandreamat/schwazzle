@@ -43,16 +43,19 @@ def test_tracker_matches_the_full_analysis() -> None:
 
 def test_the_native_voice_nearest_yours_is_picked() -> None:
     """Given two reference voices, the one whose pitch is nearest the speaker's (a man, about
-    100 Hz here) is picked after half a second of voice, and vowels are placed with it."""
+    100 Hz here) is picked after half a second of voice and vowels are placed with it; until
+    then they are placed with the voice last used, from the first frame of voice: the chart
+    never waits (it once drew nothing for a whole take in a noisy room)."""
     sound = parselmouth.Sound(str(SAMPLE_WAV))
     x, rate = sound.values[0], sound.sampling_frequency
     you = live.Profile.of(analyze(SAMPLE_WAV, read_textgrid(SAMPLE_TEXTGRID)))
     high = dataclasses.replace(you, median_f0=2 * you.median_f0)
-    tracker = live.Tracker(rate, voices={"higher": high, "like you": you})
+    tracker = live.Tracker(rate, high, voices={"higher": high, "like you": you})
     frames = stream(tracker, x, rate)
     assert tracker.voice == "like you" and tracker.profile == you
-    placed = [f for f in frames if f.z is not None]
-    assert placed and placed[0].t > 0.5  # none before the voice is picked
+    voiced = [f for f in frames if f.f0 is not None]
+    assert voiced[0].z is not None  # a dot from the first frame of voice
+    assert sum(f.z is not None for f in voiced) > 0.7 * len(voiced)
     assert live.nearest_voice({"a": you, "b": high}, 1.6 * you.median_f0) == "b"
 
 
@@ -182,13 +185,16 @@ def test_live_websocket_picks_the_voice(practice: Practice) -> None:
     rate = int(sound.sampling_frequency)
     client = TestClient(create_app(practice))
     replies = []
+    first = practice.live_setup(practice.accent.default_voice).reference.to_dict()
     with client.websocket_connect("/api/live") as ws:
-        ws.send_json({"rate": rate, "profile": None, "voices": True})
+        ws.send_json({"rate": rate, "profile": first, "voices": True})  # as the page does
         for i in range(0, pcm.size, rate // 10):
             ws.send_bytes(pcm[i : i + rate // 10].tobytes())
             replies.append(ws.receive_json())
     picked = [r["voice"] for r in replies if "voice" in r]
     assert picked and set(picked) <= set(practice.accent.voices)
+    before = [f for r in replies if "voice" not in r for f in r["frames"]]
+    assert any(f["z"] for f in before)  # dots while the voice is still being picked
 
 
 def test_live_setup(practice: Practice) -> None:

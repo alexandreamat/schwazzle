@@ -21,7 +21,9 @@ reference voice nearest yours: a lower voice has every resonance lower, and agai
 voice's profile all its vowels land off target (the owner's FLEECE: none of 218 frames in its
 circle against the female voice, 88 of 239 against the male one). Given every reference
 voice's profile, a Tracker picks that voice itself (`nearest_voice`) after PICK_VOICE seconds
-of your voice, the pitch searched over the whole human range until then, and no vowel placed.
+of your voice. Until then it places your vowels with the profile it was given (the voice last
+used), the pitch searched over the whole human range: dots from the first word, even in a room
+too noisy to pick a voice at all.
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ LEVEL_WINDOW = 0.03  # s, for the loudness of a frame
 # Choosing the reference voice nearest yours: after PICK_VOICE seconds of your voice, counted
 # only in unbroken runs of at least PICK_RUN frames (a room's noise passes as voice for a frame
 # or two at a time, often far higher: 450-495 Hz in the owner's).
-PICK_VOICE, PICK_RUN = 0.5, 5
+PICK_VOICE, PICK_RUN = 0.5, 3
 # frames: F1 and F2 are the median of the last few voiced frames, so one frame the formant
 # tracker misread does not move the dot
 SMOOTH = 5
@@ -147,14 +149,14 @@ class Tracker:
         profile: Profile | None = None,
         voices: Mapping[str, Profile] | None = None,
     ) -> None:
-        """`profile`: the reference voice to place yours with; or `voices`, every reference
-        voice's profile, to pick the one nearest yours (`voice`) once you've spoken."""
+        """`profile`: the reference voice to place yours with; `voices`: every reference
+        voice's profile, to switch to the one nearest yours (`voice`) once you've spoken."""
         if not 8000 <= rate <= 96000:
             raise ValueError("unsupported sample rate")
         self.rate = rate
-        self.voices = dict(voices or {}) if profile is None else {}
+        self.voices = dict(voices or {})
         self.voice: str | None = None
-        self._use(profile)
+        self._use(profile, picking=bool(self.voices))
         self._buf = np.zeros(0)
         self._buf_start = 0.0  # s, time of _buf[0]
         self._next = STEP  # s, time of the next frame to emit
@@ -164,9 +166,10 @@ class Tracker:
         self._run: list[float] = []  # F0 of the current run of voice (Hz)
         self._heard: list[float] = []  # F0 in runs of at least PICK_RUN frames, to pick a voice
 
-    def _use(self, profile: Profile | None) -> None:
+    def _use(self, profile: Profile | None, picking: bool = False) -> None:
         self.profile = profile
-        f0 = profile.median_f0 if profile else None
+        # while picking a voice, hear any pitch: yours may be far from this profile's
+        f0 = profile.median_f0 if profile and not picking else None
         self.pitch_floor = max(50.0, 0.6 * f0) if f0 else 75.0
         self.pitch_ceiling = min(800.0, 2.2 * f0) if f0 else 500.0
         self.formant_ceiling = profile.formant_ceiling if profile else default_formant_ceiling(f0)

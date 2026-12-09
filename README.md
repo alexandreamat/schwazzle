@@ -119,7 +119,9 @@ resonance lower, and against the female voice the owner's FLEECE never landed in
 of 218 frames; 88 of 239 against the male voice). The first time, the server picks that voice
 from half a second of your voice, counted only in unbroken stretches of voice (a room's noise
 passes as voice for a frame or two at a time), and Settings keep it (live.py `nearest_voice`);
-choosing a voice in Settings yourself does the same. The chart's key names the voice.
+choosing a voice in Settings yourself does the same. The chart never waits for that pick: until
+it's made, your vowels are placed with the voice last used, from your first word (a noisy room
+once gave no half second of clear voice, and the chart drew nothing for a whole take). The chart's key names the voice.
 
 Two kinds of microphone button: **Live** (green, Vowels and Diphthongs: measured as you speak)
 and **Record** (red dot: Words, Phrases and the full check, a take analysed when you stop).

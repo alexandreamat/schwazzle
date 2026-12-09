@@ -323,10 +323,9 @@ $("gym-live").addEventListener("click", async () => {
   setStatus($("gym-status"), "");
   $("gym-live").disabled = true;
   try {
-    // until the native voice nearest yours is known, the server picks it from your voice
-    const known = voicePicked ? { profile: gym.setup.reference } : { hello: { voices: true } };
-    await startLive({ ...known, onFrames: gymFrames, status: $("gym-status") });
-    if (!voicePicked) setStatus($("gym-status"), "Listening to your voice, to compare it with the native voice nearest it…");
+    // dots at once with the current voice; until you've chosen one, the server also picks
+    // the native voice nearest yours from your first words and switches to it (useVoice)
+    await startLive({ profile: gym.setup.reference, hello: { voices: !voicePicked }, onFrames: gymFrames, status: $("gym-status") });
     gymLiveButton(true);
   } catch (e) { showError($("gym-status"), e.message, e.code || "MIC-ERROR"); }
   $("gym-live").disabled = false;
@@ -349,6 +348,7 @@ async function useVoice(voice) {
     gym.setup = await getSetup();
     await decode(gym.setup.audio_url);
   } catch (e) { return showError($("gym-error"), e.message, e.code); }
+  gym.stroke = [];  // placed with the other voice
   drawGym();
   setStatus($("gym-status"), changed ? `Compared with ${accent.voices[voice]}: the native voice nearest yours (Settings).` : "");
 }
@@ -470,7 +470,6 @@ function gymFrames(frames, error, code, voice) {
 
 function endTake(take, end) {
   const status = $("gym-status");
-  if (!take.placed && !voicePicked) return;  // no vowel is placed until the voice is picked
   if (!take.placed) return problem(status, "OFF-CHART", "I heard your voice, but not where a vowel can be. Try the reference voice nearest yours (in Settings).");
   gym.last = gym.stroke.filter((f) => f.t >= take.start - 0.05);
   gym.vowel = null;
