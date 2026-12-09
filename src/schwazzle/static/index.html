@@ -1756,17 +1756,23 @@ function intonation(panel) {
         for (const p of a.phones) {
           const info = phoneInfo(p.phone);
           if (!info?.vowel) continue;
-          const z = a.pitch.flatMap(([t], i) => (t >= p.start && t < p.end && zs[i] ? [zs[i]] : []));
+          let z = a.pitch.flatMap(([t], i) => (t >= p.start && t < p.end && zs[i] ? [zs[i]] : []));
           const x0 = Math.max(0, X(lane.map(p.start))), x1 = Math.min(W, X(lane.map(p.end)));
-          if (!z.length || x1 <= x0) continue;
+          if (x1 <= x0) continue;
+          // no pitch in it (creaky, whispered or very short): its color from the vowel's own
+          // measure, its start and end for a diphthong, and a word on why there's no line
+          const silent = !z.length;
+          if (silent) z = p.track_z?.length ? p.track_z : p.f1_z != null ? [[p.f1_z, p.f2_z]] : [];
+          if (!z.length) continue;
           const at = (part) => vowelColor([med(part.map((v) => v[0])), med(part.map((v) => v[1]))]);
           let fill = at(z);
-          if (info.offglide && z.length > 2) {  // a diphthong: from its start to its end
-            const id = "shade" + ++shades, k = Math.max(1, Math.round(z.length / 3));
+          if (info.offglide && (z.length > 2 || (silent && z.length === 2))) {  // a diphthong: from its start to its end
+            const id = "shade" + ++shades, k = silent ? 1 : Math.max(1, Math.round(z.length / 3));
             s += `<defs><linearGradient id="${id}"><stop offset="0" stop-color="${at(z.slice(0, k))}"/><stop offset="1" stop-color="${at(z.slice(-k))}"/></linearGradient></defs>`;
             fill = `url(#${id})`;
           }
-          s += `<rect x="${x0.toFixed(1)}" y="${lane.y0}" width="${(x1 - x0).toFixed(1)}" height="${laneH}" fill="${fill}" fill-opacity=".8"/>`;
+          s += `<rect x="${x0.toFixed(1)}" y="${lane.y0}" width="${(x1 - x0).toFixed(1)}" height="${laneH}" fill="${fill}" fill-opacity=".8"><title>${silent ? "No pitch here: the vowel was creaky, whispered or too short to track" : ""}</title></rect>`;
+          if (silent) s += `<text x="${((x0 + x1) / 2).toFixed(1)}" y="${lane.y0 + laneH / 2 - 6}" text-anchor="middle" style="font-size:11px;fill:${C.fg}">no pitch</text><text x="${((x0 + x1) / 2).toFixed(1)}" y="${lane.y0 + laneH / 2 + 8}" text-anchor="middle" style="font-size:11px;fill:${C.fg}">(creaky?)</text>`;
         }
       }
       s += `<line x1="0" x2="${W}" y1="${lane.Y(0)}" y2="${lane.Y(0)}" stroke="${C.axis}"/>`;

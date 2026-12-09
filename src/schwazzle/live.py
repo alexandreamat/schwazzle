@@ -34,7 +34,7 @@ from __future__ import annotations
 import math
 import random
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -407,6 +407,22 @@ def vowel_track(analysis: Analysis, profile: Profile) -> list[list[float] | None
     """The vowel quality at each pitch frame of `analysis` (None outside vowels), placed with
     `profile` as on the vowel chart (z-scores of F1, F2): to color the pitch line by."""
     return [[round(z, 2) for z in profile.z(*v)] if v else None for v in analysis.vowel]
+
+
+def place(analysis: Analysis, profile: Profile) -> Analysis:
+    """`analysis` with its vowels' z-scores (F1, F2, at the middle and through a diphthong)
+    taken in `profile`'s vowel space, as on the vowel chart, instead of over the text's own
+    vowels: a word or two has too few vowels for a mean and spread (two give ±0.71 whatever
+    was said)."""
+    phones = []
+    for p in analysis.phones:
+        if p.formants is not None and p.formants_z is not None:
+            z = profile.z(p.formants[0], p.formants[1])
+            p = replace(p, formants_z=(*z, *p.formants_z[2:]))
+        if p.track is not None:
+            p = replace(p, track_z=tuple(profile.z(f1, f2) for f1, f2 in p.track))
+        phones.append(p)
+    return replace(analysis, phones=tuple(phones))
 
 
 def word_vowel(

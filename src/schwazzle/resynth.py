@@ -52,6 +52,8 @@ PAUSE = 0.04  # s; a pause inside a corrected stretch shrinks toward this (no sh
 # MIN_STRETCH of itself)
 
 type Spans = Sequence[tuple[float, float]]
+# a vowel space: the mean and standard deviation of F1 and F2 (Hz)
+type Norms = tuple[Sequence[float], Sequence[float]]
 
 # Vowels: LPC frames (step and window, s), pre-emphasis (tilts the spectrum so the upper
 # formants are found too), how far a formant may move (ratio), how long the change takes
@@ -72,10 +74,12 @@ def correct(
     fixes: Iterable[str],
     dst: Path,
     spans: Spans | None = None,
+    norms: Norms | None = None,
 ) -> None:
     """Write to `dst` the recording `wav` (analyzed as `you`) with `fixes` applied, each one
     of FIXES, only within `spans` of it (seconds) if given. No fixes gives the plain
-    resynthesis, the fair baseline for comparing."""
+    resynthesis, the fair baseline for comparing. `norms`: your vowel space, the mean and
+    standard deviation of F1 and F2 the z-scores were taken in (else your text's vowels')."""
     fixes = set(fixes)
     if unknown := fixes - set(FIXES):
         raise ValueError(f"unknown correction {', '.join(sorted(unknown))}")
@@ -84,7 +88,7 @@ def correct(
         sound = sound.convert_to_mono()
     s = you.settings
     if "vowels" in fixes:
-        shifts = vowel_shifts(you, ref, comparison, spans)
+        shifts = vowel_shifts(you, ref, comparison, spans, norms)
         if shifts:
             rate = int(sound.sampling_frequency)
             values = shift_formants(sound.values[0], rate, shifts, s.formant_ceiling)
@@ -205,13 +209,18 @@ class VowelShift:
 
 
 def vowel_shifts(
-    you: Analysis, ref: Analysis, comparison: Comparison, spans: Spans | None = None
+    you: Analysis,
+    ref: Analysis,
+    comparison: Comparison,
+    spans: Spans | None = None,
+    norms: Norms | None = None,
 ) -> list[VowelShift]:
-    """Your paired vowels (within `spans`) with targets from the reference's (see above)."""
-    norms = _norms(you.phones)
+    """Your paired vowels (within `spans`) with targets from the reference's (see above),
+    turned into your Hz with `norms` (your vowel space), else your text's vowels'."""
+    norms = norms or _norms(you.phones)
     if norms is None:
         return []
-    mean, sd = norms
+    mean, sd = (np.asarray(v, dtype=float) for v in norms)
     out = []
     for p in comparison.pairs:
         r, y = p.ref, p.you
@@ -230,12 +239,12 @@ def vowel_shifts(
     return out
 
 
-def _norms(phones: Sequence[Phone]) -> tuple[np.ndarray, np.ndarray] | None:
+def _norms(phones: Sequence[Phone]) -> Norms | None:
     """Mean and standard deviation of F1 and F2 over the vowels (as measure.lobanov)."""
     table = np.array([p.formants[:2] for p in phones if p.formants is not None])
     if len(table) < 2:
         return None
-    return table.mean(axis=0), table.std(axis=0, ddof=1)
+    return table.mean(axis=0).tolist(), table.std(axis=0, ddof=1).tolist()
 
 
 def shift_formants(

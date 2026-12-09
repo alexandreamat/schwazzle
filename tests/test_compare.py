@@ -92,3 +92,13 @@ def test_merger_still_judges_the_sound_merged_into(sample: Analysis) -> None:
     you = _with(no_lot, "always", "AO1", formants_z=(thought.formants_z[0] + 2, 0.0))
     assert not any("vowel" in n for n in _notes(compare(no_lot, you, merged), "always"))
     assert any("vowel" in n for n in _notes(compare(no_lot, you), "always"))
+
+
+def test_what_the_recognizer_heard_is_shown_in_the_accents_symbols() -> None:
+    """The recognizer writes GOAT [oʊ]; the app writes /ow/ (phones.yaml `heard` vs `ipa`)."""
+    from schwazzle.compare import _shown
+
+    accent = load()
+    assert _shown("oʊ", "OW1", accent) == "ow"
+    assert _shown("oʊ", "", accent) == "ow"  # heard where nothing was expected
+    assert _shown("s", "S", accent) == "s" and _shown("", "S", accent) == ""

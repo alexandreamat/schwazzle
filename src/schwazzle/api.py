@@ -27,7 +27,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -460,14 +460,16 @@ class Practice:
             raise AttemptError(
                 "TOO-MUCH-SPEECH", f"That was more than the text. Say just: “{text}”."
             )
-        comparison = compare(ref.analysis, you.analysis, accent, heard)
-        # a few words are read as a list of words; more, as a sentence
-        line = habits.Line("sentence" if len(text.split()) >= SENTENCE_WORDS else "words", text)
-        found = habits.observe(accent.habits, line, comparison, ref.analysis, you.analysis, accent)
         setup = self.live_setup(voice) if self.accent.calibration else None
         yours = None
         if setup and you.analysis.median_f0:
             yours = self.nearest_profile(you.analysis.median_f0)
+            ref = replace(ref, analysis=live.place(ref.analysis, setup.reference))
+            you = replace(you, analysis=live.place(you.analysis, yours))
+        comparison = compare(ref.analysis, you.analysis, accent, heard)
+        # a few words are read as a list of words; more, as a sentence
+        line = habits.Line("sentence" if len(text.split()) >= SENTENCE_WORDS else "words", text)
+        found = habits.observe(accent.habits, line, comparison, ref.analysis, you.analysis, accent)
         result = Attempt(
             attempt_id, text, voice, ref, you, comparison, tuple(found),
             setup.reference if setup else None, setup.targets if setup else (), yours,
@@ -495,9 +497,14 @@ class Practice:
                 ref = self.reference(saved["text"], saved["voice"]).analysis
                 wav = folder / "you.wav"
                 you = analyze(wav, read_textgrid(folder / "you.TextGrid"), accent=self.accent)
+                norms = None
+                if self.accent.calibration and you.median_f0:  # as the attempt was judged
+                    yours = self.nearest_profile(you.median_f0)
+                    ref = live.place(ref, self.live_setup(saved["voice"]).reference)
+                    you, norms = live.place(you, yours), (yours.mean, yours.sd)
                 comparison = compare(ref, you, self.accent)
                 part = dst.with_suffix(".part.wav")
-                resynth.correct(wav, you, ref, comparison, fixes, part, spans)
+                resynth.correct(wav, you, ref, comparison, fixes, part, spans, norms)
                 part.rename(dst)
         return str(dst.relative_to(self.data_dir))
 

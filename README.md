@@ -26,7 +26,11 @@ you.wav ──► resynth (one feature corrected) ──► score again ──�
 
 1. **Measure**: a WAV plus its transcript. Montreal Forced Aligner gives each
    phone's start and end; Parselmouth (Praat's algorithms) gives F1–F3, pitch, intensity and duration
-   per phone. Lobanov normalization removes vocal-tract-length differences between speakers.
+   per phone. Lobanov normalization removes vocal-tract-length differences between speakers:
+   F1 and F2 as z-scores of a vowel space, the reference voice's own and, for you, the panel
+   voice's nearest yours (live.py `place`), as on the vowel chart. Not the text's own vowels: a
+   word has too few (two vowels give ±0.71 whatever was said, so "focus" said right was flagged).
+   What the phone recognizer heard is shown in the accent's symbols ([oʊ] as /ow/).
 2. **Compare**: run the same pipeline on a reference (local TTS such as Piper, or
    a native recording). Per-phone deviation table ("/i/ F2 +200 Hz, 30 ms long, pitch peak late") and
    plots: vowel chart with arrows you → target, pitch contour overlay, duration bars.

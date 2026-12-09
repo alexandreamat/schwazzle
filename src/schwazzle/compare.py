@@ -267,28 +267,39 @@ def _recognition(
     )
     fields: dict[str, Any] = {
         "chance": chance,
-        "heard": heard,
-        "ref_heard": rv.heard.ipa if rv.heard else "",
+        "heard": _shown(heard, y.phone, accent),
+        "ref_heard": _shown(rv.heard.ipa, r.phone, accent) if rv.heard else "",
         "checked": checked,
-        "inserted_before": _ipa(yv.before),
-        "inserted_after": _ipa(yv.after),
+        "inserted_before": _ipa(yv.before, accent),
+        "inserted_after": _ipa(yv.after, accent),
     }
     found: list[tuple[str, str, float]] = []
     weight = PHONE_SEVERITY * (1 - chance)
     if checked and not heard and chance < MAX_CHANCE_DELETED:
         found.append((f"/{shown}/ not recognized", "deleted", weight))
     elif checked and heard and not same(heard, expected) and chance < MAX_CHANCE_SUBSTITUTED:
-        found.append((f"recognized as [{heard}] instead of /{shown}/", "substituted", weight))
+        said = _shown(heard, y.phone, accent)
+        found.append((f"recognized as [{said}] instead of /{shown}/", "substituted", weight))
     # An insertion counts only if the reference has none there.
     for where, mine, theirs in (("before", yv.before, rv.before), ("after", yv.after, rv.after)):
         if mine and not theirs:
-            note = f"[{_ipa(mine)}] recognized {where} it"
+            note = f"[{_ipa(mine, accent)}] recognized {where} it"
             found.append((note, f"inserted-{where}", INSERTION_SEVERITY))
     return fields, found
 
 
-def _ipa(heard: Sequence[Heard]) -> str:
-    return "".join(h.ipa for h in heard)
+def _ipa(heard: Sequence[Heard], accent: Accent) -> str:
+    return "".join(_shown(h.ipa, "", accent) for h in heard)
+
+
+def _shown(symbol: str, expected: str, accent: Accent) -> str:
+    """A phone recognizer's symbol in the accent's own transcription (phones.yaml `ipa`, not
+    `heard`): [oʊ] is shown /ow/. The expected phone's symbol if it counts as the same sound
+    (label `expected`), else the first phone the recognizer writes that way."""
+    rec = accent.recognizer
+    if expected and rec and symbol and rec.same(symbol, accent.phone(expected).recognized):
+        return accent.phone(expected).ipa
+    return next((p.ipa for p in accent.phones.values() if p.recognized == symbol), symbol)
 
 
 def _vowel_quality(r: Phone, y: Phone, ref: Analysis, accent: Accent) -> tuple[Notes, float]:

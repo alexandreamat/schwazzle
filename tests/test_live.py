@@ -18,7 +18,7 @@ from schwazzle import api, live, score, trace
 from schwazzle.accent import load
 from schwazzle.align import MFA_ENV, read_textgrid
 from schwazzle.api import Practice
-from schwazzle.measure import analyze
+from schwazzle.measure import Analysis, analyze
 from schwazzle.web import create_app
 
 
@@ -317,3 +317,21 @@ def test_male_and_female_voices_place_vowels_alike(tmp_path: Path) -> None:
     b = np.array([places[1][k] for k in shared])
     nearest = np.linalg.norm(a[:, None] - b[None], axis=2).argmin(axis=1)
     assert (nearest == np.arange(len(shared))).sum() >= len(shared) - 2
+
+
+def test_a_short_text_is_placed_in_a_vowel_space() -> None:
+    """Two vowels give z-scores of ±0.71 whatever was said; placed with a profile, the same
+    vowels sit where the vowel chart puts them."""
+    from schwazzle.measure import Phone, Settings
+
+    profile = live.Profile((500.0, 1500.0), (100.0, 500.0), 120.0, 5000.0)
+    vowel = Phone(
+        "focus", "AH0", 0.0, 0.1, 1.0, 120.0, 70.0,
+        formants=(600.0, 2000.0, 2500.0),
+        formants_z=(0.71, 0.71, 0.71),
+        track=((550.0, 1750.0), (650.0, 2250.0)),
+        track_z=((0.7, 0.7), (0.7, 0.7)),
+    )  # fmt: skip
+    placed = live.place(Analysis(Settings(75.0, 300.0, 5000.0), (vowel,)), profile).phones[0]
+    assert placed.formants_z == (1.0, 1.0, 0.71)
+    assert placed.track_z == ((0.5, 0.5), (1.5, 1.5))
