@@ -321,6 +321,12 @@ def targets(analysis: Analysis, accent: Accent, profile: Profile) -> tuple[Targe
     return tuple(out)
 
 
+def vowel_track(analysis: Analysis, profile: Profile) -> list[list[float] | None]:
+    """The vowel quality at each pitch frame of `analysis` (None outside vowels), placed with
+    `profile` as on the vowel chart (z-scores of F1, F2): to colour the pitch line by."""
+    return [[round(z, 2) for z in profile.z(*v)] if v else None for v in analysis.vowel]
+
+
 def word_vowel(
     analysis: Analysis, accent: Accent, profile: Profile, ipa: str
 ) -> tuple[tuple[float, float], ...]:

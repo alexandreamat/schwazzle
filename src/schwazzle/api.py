@@ -128,15 +128,25 @@ class Attempt:
     comparison: Comparison
     # the accent's habits in this take, as the Accentometer counts them: every chance
     observations: tuple[habits.Observation, ...] = ()
+    # the reference voice's vowel space, to place both speakers' vowels as on the vowel chart
+    # (the pitch line coloured by vowel quality, `vowel_z`)
+    profile: live.Profile | None = None
 
     def to_dict(self) -> dict[str, Any]:
         about = {h.id: h for h in self.comparison.accent.habits}
+
+        def recording(r: Recording) -> dict[str, Any]:
+            d = r.to_dict()
+            if self.profile:
+                d["vowel_z"] = live.vowel_track(r.analysis, self.profile)
+            return d
+
         return {
             "id": self.id,
             "text": self.text,
             "voice": self.voice,
-            "reference": self.reference.to_dict(),
-            "you": self.you.to_dict(),
+            "reference": recording(self.reference),
+            "you": recording(self.you),
             "comparison": self.comparison.to_dict(),
             "habits": [
                 o.to_dict() | {"name": about[o.habit].name, "about": about[o.habit].about}
@@ -443,7 +453,8 @@ class Practice:
         # a few words are read as a list of words; more, as a sentence
         line = habits.Line("sentence" if len(text.split()) >= SENTENCE_WORDS else "words", text)
         found = habits.observe(accent.habits, line, comparison, ref.analysis, you.analysis, accent)
-        result = Attempt(attempt_id, text, voice, ref, you, comparison, tuple(found))
+        profile = self.live_setup(voice).reference if self.accent.calibration else None
+        result = Attempt(attempt_id, text, voice, ref, you, comparison, tuple(found), profile)
         (folder / "result.json").write_text(json.dumps(result.to_dict()), encoding="utf-8")
         return result
 

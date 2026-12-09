@@ -160,6 +160,9 @@
   .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
   .brand { color: inherit; text-decoration: none; }
   .brand h1 { font-size: 1.7rem; letter-spacing: -.02em; }
+  .vp-key { display: flex; gap: 12px; align-items: center; margin: 4px 0 8px; }
+  .vp-key svg { flex: none; width: 120px; height: 120px; border-radius: 6px; }
+  .vp-key p { margin: 0; }
   .wordmark { background: linear-gradient(90deg, var(--ref), #8b5cf6 55%, var(--you)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   /* the a upside down (ɐ, the IPA symbol): a turned letter keeps the wordmark's own font */
   .wordmark .flip { display: inline-block; transform: rotate(180deg); transform-origin: 50% 60%; color: #8b5cf6; }
@@ -504,6 +507,46 @@ const aspectsOf = (t) => [t.aspect, ...(t.also || [])];
 // ---------- basics ----------
 
 function esc(x) { return String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); }
+
+// ---------- vowel colour ----------
+// Every vowel quality has a colour, learnt on the vowel chart (painted with it) and seen again
+// on the pitch line. The chart's corners: close front (FLEECE) blue, close back (GOOSE) violet,
+// open back (FATHER) orange, open front (TRAP) green; in between, their blend, made in OKLab
+// (where an even mix looks even), so the central vowels (schwa) come out a neutral grey.
+// `z`: [F1, F2] as z-scores, as on the chart (F1 up = open, F2 up = front).
+const VOWEL_CORNERS = ["#4f8dff", "#9b6bff", "#ff8c52", "#3fc27a"].map(oklab);  // close front, close back, open back, open front
+const VOWEL_SPAN = 1.3;  // z-scores from the centre where a corner's colour is reached
+function vowelColour([z1, z2]) {
+  const t = (z) => Math.max(0, Math.min(1, (z + VOWEL_SPAN) / (2 * VOWEL_SPAN)));
+  const front = t(z2), open = t(z1), [cf, cb, ob, of] = VOWEL_CORNERS;
+  return hexOf([0, 1, 2].map((k) => (1 - open) * (front * cf[k] + (1 - front) * cb[k]) + open * (front * of[k] + (1 - front) * ob[k])));
+}
+function oklab(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * q, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * q, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * q];
+}
+function hexOf([L, a, b]) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, q = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+  const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * q, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * q, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * q];
+  return "#" + rgb.map((c) => { c = Math.max(0, Math.min(1, c)); return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)).toString(16).padStart(2, "0"); }).join("");
+}
+// The vowel chart's area painted with vowelColour, as an image to stretch over it (L: the
+// chart's half-width in z-scores; front on the left, close at the top, as drawn).
+const vowelMaps = {};
+function vowelMap(L) {
+  if (vowelMaps[L]) return vowelMaps[L];
+  const n = 48, c = document.createElement("canvas");
+  c.width = c.height = n;
+  const g = c.getContext("2d");
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    g.fillStyle = vowelColour([-L + (y + 0.5) / n * 2 * L, L - (x + 0.5) / n * 2 * L]);
+    g.fillRect(x, y, 1, 1);
+  }
+  return (vowelMaps[L] = c.toDataURL());
+}
 
 // A traced line (an F0 contour, a path on the vowel chart) drawn as a ribbon: as thick as the
 // voice is loud, thin where it fades, smoothed a little, tapering at both ends of each run.
@@ -1667,6 +1710,61 @@ function intonation(panel) {
     }
   }
   notesList(panel, "pitch", { plays: false });
+}
+
+// Intonation and vowel colour: each speaker's pitch line, one above the other on the same
+// time axis (yours time-aligned), coloured frame by frame by the vowel being said (vowelColour,
+// the vowel chart's colours) and grey between vowels: the melody and the vowels at once.
+function vowelPitch(panel) {
+  const ra = result.reference.analysis, ya = result.you.analysis;
+  const rz = result.reference.vowel_z, yz = result.you.vowel_z;
+  if (!rz || !yz) return;
+  header(panel, "Intonation and vowel colour");
+  panel.insertAdjacentHTML("beforeend", `<div class="vp-key"><svg viewBox="0 0 96 96" id="vp-key"></svg><p class="small muted">Each vowel has its colour, as on the vowel chart: the line takes the colour of the vowel you're saying. The same colours in the same places mean the same vowels.</p></div>`);
+  vowelKey($("vp-key"));
+  const W = width(panel), row = 92, gap = 18, top = 6, H = top + 2 * row + gap + 46, m = timeMaps(), L = 9;
+  for (const win of windows()) {
+    const span = win.r1 - win.r0, X = (t) => (t - win.r0) / span * W;
+    let s = "";
+    const lane = (a, zs, map, y0, name) => {
+      const Y = (st) => y0 + (L - Math.max(-L, Math.min(L, st))) / (2 * L) * row;
+      s += `<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="${C.grid}"/><text x="0" y="${y0 + 11}" class="muted-t" style="font-size:11px">${name}</text>`;
+      if (!a.median_f0) return;
+      a.pitch.forEach(([t, f], i) => {
+        const next = a.pitch[i + 1];
+        if (!next || next[0] - t > 0.03) return;
+        const t0 = map(t), t1 = map(next[0]);
+        if (t0 < win.r0 || t1 > win.r1) return;
+        const z = zs[i], loud = Math.max(0, Math.min(1, 1 + (a.loudness?.[i] ?? -15) / 30));
+        const col = z ? vowelColour(z) : C.axis, w = z ? 2 + 5 * loud : 1.5;
+        s += `<line x1="${X(t0).toFixed(1)}" y1="${Y(12 * Math.log2(f / a.median_f0)).toFixed(1)}" x2="${X(t1).toFixed(1)}" y2="${Y(12 * Math.log2(next[1] / a.median_f0)).toFixed(1)}" stroke="${col}" stroke-width="${w.toFixed(1)}" stroke-linecap="round"/>`;
+      });
+    };
+    lane(ra, rz, (t) => t, top, "native speaker");
+    lane(ya, yz, m.youToRef, top + row + gap, "you");
+    const y = top + 2 * row + gap + 8;
+    for (const w of win.words) {
+      const x0 = Math.max(0, X(w.start)), x1 = Math.min(W, X(w.end));
+      s += `<g class="hit" data-word="${w.index}"><rect x="${x0 + 1}" y="${y}" width="${Math.max(1, x1 - x0 - 2)}" height="20" rx="4" fill="${C.chip}"/>${label(x0, x1, y + 14, w.word, "", 13)}</g>`;
+    }
+    panel.insertAdjacentHTML("beforeend", `<div class="phrase">${phraseTitle(win, windows().length > 1)}<svg viewBox="0 0 ${W} ${H}" height="${H}">${s}</svg></div>`);
+  }
+}
+
+// The colour key: the vowel chart painted with its colours, with the native speaker's vowels on
+// it (the live chart's targets).
+async function vowelKey(svg) {
+  const L = 2.6, n = 96, X = (z) => (L - Math.max(-L, Math.min(L, z))) / (2 * L) * n, Y = (z) => (Math.max(-L, Math.min(L, z)) + L) / (2 * L) * n;
+  let s = `<image href="${vowelMap(L)}" x="0" y="0" width="${n}" height="${n}" preserveAspectRatio="none"/>`;
+  svg.innerHTML = s;
+  try {
+    for (const t of (await getSetup()).targets) {
+      if (t.diphthong) continue;
+      const [z1, z2] = t.points[0];
+      s += `<text x="${X(z2)}" y="${Y(z1) + 4}" text-anchor="middle" class="ipa-t" style="font-size:12px;font-weight:700;fill:#111">${esc(t.ipa)}</text>`;
+    }
+    svg.innerHTML = s;
+  } catch { /* the key stays a plain colour square */ }
 }
 
 // IPA for a phone label from the comparison (the accent's table is keyed without stress marks).

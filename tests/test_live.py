@@ -241,3 +241,19 @@ def test_live_is_fast_and_steady() -> None:
         if b.t - a.t < 1.5 * live.STEP
     ]
     assert steps and max(steps) < 1.5  # z-scores per 20 ms frame (a glide moves about 1)
+
+
+def test_vowel_quality_along_the_pitch_line() -> None:
+    """Every pitch frame inside a vowel has its F1, F2 (F1 below F2), none outside; placed
+    with a voice profile, as on the vowel chart, to colour the pitch line by."""
+    analysis = analyze(SAMPLE_WAV, read_textgrid(SAMPLE_TEXTGRID))
+    assert len(analysis.vowel) == len(analysis.pitch)
+    vowels = [(p.start, p.end) for p in analysis.phones if p.formants is not None]
+    for (t, _), v in zip(analysis.pitch, analysis.vowel, strict=True):
+        if v is not None:
+            assert any(a <= t < b for a, b in vowels) and v[0] < v[1]
+    inside = [v for v in analysis.vowel if v is not None]
+    assert len(inside) > 0.3 * len(analysis.pitch)
+    z = live.vowel_track(analysis, live.Profile.of(analysis))
+    placed = np.array([p for p in z if p is not None])
+    assert len(z) == len(analysis.pitch) and np.all(np.abs(np.median(placed, axis=0)) < 1.0)

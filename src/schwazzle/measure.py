@@ -77,6 +77,9 @@ class Analysis:
     phones: tuple[Phone, ...]
     pitch: tuple[tuple[float, float], ...] = ()  # (time s, Hz) of every voiced frame
     loudness: tuple[float, ...] = ()  # dB at each of those frames, below the loudest (0)
+    # F1, F2 (Hz) at each of those frames inside a vowel (None elsewhere): the vowel's quality
+    # as it moves, to colour the pitch line by
+    vowel: tuple[tuple[float, float] | None, ...] = ()
 
     def rows(self) -> list[dict[str, Any]]:
         """One flat record per phone, for tables, CSV and JSON."""
@@ -115,6 +118,7 @@ class Analysis:
             "phones": self.rows(),
             "pitch": [[round(t, 3), round(f, 1)] for t, f in self.pitch],
             "loudness": [round(x, 1) for x in self.loudness],
+            "vowel": [[round(v[0]), round(v[1])] if v else None for v in self.vowel],
             "median_f0": _round(self.median_f0, 1),
         }
 
@@ -168,7 +172,20 @@ def analyze(
     finite = np.isfinite(db)
     level = np.interp([t for t, _ in track], db_t[finite], db[finite]) if finite.any() else []
     loudness = tuple(float(x) for x in np.asarray(level) - (max(level) if len(level) else 0))
-    return Analysis(settings, tuple(lobanov(raw)), track, loudness)
+    vowels = [(p.start, p.end) for p in raw if p.formants is not None]
+    vowel = tuple(
+        _formants_at(formant, t) if any(a <= t < b for a, b in vowels) else None for t, _ in track
+    )
+    return Analysis(settings, tuple(lobanov(raw)), track, loudness, vowel)
+
+
+def _formants_at(formant: Any, t: float) -> tuple[float, float] | None:
+    """F1, F2 at `t`: the median of three frames 10 ms apart, so one mistracked frame (F1
+    taken for F2) doesn't show."""
+    f = [
+        np.median([formant.get_value_at_time(i, t + d) for d in (-0.01, 0.0, 0.01)]) for i in (1, 2)
+    ]
+    return (float(f[0]), float(f[1])) if np.all(np.isfinite(f)) else None
 
 
 def speech_time(audio: Path | parselmouth.Sound) -> float:

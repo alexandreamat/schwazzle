@@ -389,6 +389,7 @@ function drawGym() {
   gym.scale = { X, Y };
   let s = `<defs><marker id="gym-end" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${C.ref}"/></marker></defs>
     <rect x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}" fill="${C.bg}" stroke="${C.line}"/>
+    <image href="${vowelMap(L)}" x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}" preserveAspectRatio="none" opacity=".3"/>
     <text x="${(padL + W - padR) / 2}" y="${H - 8}" text-anchor="middle" class="muted-t">F2 — front ← → back</text>
     <text x="12" y="${(padT + H - padB) / 2}" text-anchor="middle" class="muted-t" transform="rotate(-90 12 ${(padT + H - padB) / 2})">F1 — close ↑ ↓ open</text>`;
   const t = targetsOfKind()[gym.target];
@@ -467,18 +468,19 @@ function drawTrace() {
     c.setAttribute("fill-opacity", on ? ".35" : ".12");
     c.setAttribute("stroke-width", on ? "4" : "1.5");
   }
-  if (gym.stroke.length) {
+  if (gym.stroke.length && gymMode() === "sound") {  // by word is judged after, not drawn live
     s += ribbon(runs(gym.stroke), C.you, { max: 8 });
-    s += `<circle cx="${X(now.z[1])}" cy="${Y(now.z[0])}" r="9" fill="${C.you}" stroke="${C.bg}" stroke-width="2"/>`;
+    s += `<circle cx="${X(now.z[1])}" cy="${Y(now.z[0])}" r="9" fill="${vowelColour(now.z)}" stroke="${C.fg}" stroke-width="2"/>`;
   }
   g.innerHTML = s;
 }
 
 const near = (z, p, tol) => Math.hypot(z[0] - p[0], z[1] - p[1]) <= tol;
 
-// Live: every frame drawn as it comes (by sound). A try is a stretch of voice, over after
-// 0.3 s without; it always ends in something shown: the line (by sound), the vowel measured
-// by the server (by word), or why there is nothing to draw.
+// By sound, every frame is drawn as it comes. By word, nothing is drawn while you speak (only
+// "Listening…"): after the word, its vowel as the server measured it. A try is a stretch of
+// voice, over after 0.3 s without; it always ends in something shown: the line (by sound),
+// the vowel measured (by word), or why there is nothing to draw.
 function gymFrames(frames, error, code, voice) {
   if (voice && !voicePicked) useVoice(voice);
   if (!frames) {
@@ -486,8 +488,15 @@ function gymFrames(frames, error, code, voice) {
     return showError($("gym-status"), error || "The live analysis stopped.", code);
   }
   for (const f of frames) {
-    if (f.f0) { if (!gym.take) gym.take = { start: f.t, placed: 0 }; gym.quiet = 0; }
-    if (f.z) { gym.stroke.push(f); gym.take.placed++; shown(); }
+    if (f.f0) {
+      if (!gym.take) {
+        gym.take = { start: f.t, placed: 0 };
+        if (gymMode() === "word") setStatus($("gym-status"), `Listening… pause when you've said “${targetsOfKind()[gym.target]?.example || "the word"}”.`);
+      }
+      gym.quiet = 0;
+      if (gymMode() === "word") shown();  // "Listening…" is the answer while you speak
+    }
+    if (f.z) { gym.stroke.push(f); gym.take.placed++; if (gymMode() === "sound") shown(); }
     if (gym.take && !f.f0 && ++gym.quiet === 15) { endTake(gym.take, f.t); gym.take = null; }
   }
   gym.stroke = gym.stroke.slice(-150);  // the last 3 s
@@ -496,12 +505,12 @@ function gymFrames(frames, error, code, voice) {
 
 function endTake(take, end) {
   const status = $("gym-status");
-  if (!take.placed) return problem(status, "OFF-CHART", "I heard your voice, but not where a vowel can be. Try the reference voice nearest yours (in Settings).");
   gym.last = gym.stroke.filter((f) => f.t >= take.start - 0.05);
   gym.vowel = null;
   gym.stroke = [];
-  if (gymMode() === "word") measureTry(take.start - 0.3, end);
-  else setStatus(status, "");
+  if (gymMode() === "word") return measureTry(take.start - 0.3, end);
+  if (!take.placed) return problem(status, "OFF-CHART", "I heard your voice, but not where a vowel can be. Try the reference voice nearest yours (in Settings).");
+  setStatus(status, "");
 }
 
 const WORD_TIMEOUT = 4000;  // ms for the server to measure a word
@@ -784,8 +793,8 @@ function renderDrill() {
   const panel = $("drill-panel");
   panel.innerHTML = "";
   const parts = drill.kind === "words"
-    ? [accentHabits, ...(result.comparison.stress?.length ? [stress] : []), intonation, ...(result.comparison.pairs.some((p) => p.heard !== null) ? [phones] : []), duration]
-    : [accentHabits, sentenceStress, duration, intonation];
+    ? [accentHabits, ...(result.comparison.stress?.length ? [stress] : []), intonation, vowelPitch, ...(result.comparison.pairs.some((p) => p.heard !== null) ? [phones] : []), duration]
+    : [accentHabits, sentenceStress, duration, intonation, vowelPitch];
   for (const draw of parts) {
     const sec = document.createElement("div");
     sec.className = "drill-part";

@@ -108,8 +108,18 @@ The home page has a card for each level, the full check and the habits session:
 
 1. **Vowels**, live: pick one (e.g. /ɪ/ as in "kit"); the vowel chart (F1 down, F2 left) shows a
    blue circle where the native speaker's vowel sits. By sound, a line follows your voice as
-   you speak, nothing more. By word, say the example word and pause: its vowel is found and
-   measured, drawn as a dot, and the circle turns green if it landed in it.
+   you speak, nothing more. By word, nothing is drawn while you speak ("Listening…"): say the
+   example word and pause, and its vowel is found and measured, drawn as a dot, and the circle
+   turns green if it landed in it.
+
+   **Vowel colour.** Every vowel quality has a colour, and the chart is painted with them (the
+   live dot takes the colour of where it is): close front (FLEECE) blue, close back (GOOSE)
+   violet, open back (FATHER) orange, open front (TRAP) green, blended in between (in OKLab,
+   where an even mix looks even), so the central vowels (schwa) are a neutral grey. Words and
+   Phrases show **Intonation and vowel colour**: the native speaker's pitch line above yours on
+   one time axis, each coloured frame by frame by the vowel being said (F1, F2 measured at every
+   pitch frame inside a vowel, placed with the reference voice's profile as on the chart; grey
+   between vowels): the melody and the vowels at once, side by side.
 2. **Diphthongs**, live: the seven of American English (/ij/ fleece, /ej/ face, /aj/ price,
    /oj/ choice, /ʉw/ goose, /ow/ goat, /aw/ mouth) as arrows, the native speaker's movement; your
    voice draws its path; by word, the start and end circles turn green where it started and ended.
