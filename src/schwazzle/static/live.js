@@ -60,8 +60,11 @@ let live = null;  // { stream, ws, node, recorder, chunks }
 
 // Opens the microphone, streams it to the server (16-bit samples, about 16 kHz) and calls
 // onFrames with each batch of measured frames. With record, also keeps a recording.
-// `status`: where to say what is wrong with the stream (watch, below).
-async function startLive({ onFrames, record = false, profile = null, hello = {}, status = null }) {
+// `status`: where to say what is wrong (watch and unanswered, below): required, so no live
+// page can go without. `answer`: [seconds of your sound with nothing shown that make a
+// problem, what to say if your voice was heard]: by default, 2 s and a bug.
+async function startLive({ onFrames, status, answer = [2, "I hear your voice, but nothing came of it. That's a bug, and it has been logged."], record = false, profile = null, hello = {} }) {
+  if (!status) throw new Error("startLive: no status element");
   stopLive();
   // Safari only starts audio from a tap: create and resume it now, before any await
   audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
@@ -69,7 +72,7 @@ async function startLive({ onFrames, record = false, profile = null, hello = {},
   const stream = await openMic({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   try {
     await resumed;
-    return await streamMic(stream, { onFrames, record, profile, hello, status });
+    return await streamMic(stream, { onFrames, record, profile, hello, status, answer });
   } catch (e) {
     stream.getTracks().forEach((t) => t.stop());
     stopLive();
@@ -91,6 +94,19 @@ function watch(me, status) {
   if (p) problem(status, ...p);
   else if (me.problem) setStatus(status, "");
   me.problem = key;
+}
+
+// While the microphone is on: seconds of sound from you (well above the quietest the
+// microphone has been) since anything was last shown (shown(), index.html). Past
+// `me.answer[0]`, it says so: whatever a page does or forgets, you are never left talking to
+// nothing. If the server heard voice in that sound, the page's own words; if not, noise.
+function unanswered(me, status) {
+  if (lastShown > me.shownSeen) { me.shownSeen = lastShown; me.since = { sound: me.sound, voice: me.voice }; return; }
+  if (me.sound - me.since.sound < me.answer[0]) return;
+  const voiced = me.voice - me.since.voice >= 0.3;
+  me.since = { sound: me.sound, voice: me.voice };  // again only after as long again
+  if (voiced) problem(status, "NOTHING-SHOWN", me.answer[1]);
+  else problem(status, "NO-VOICE", "I hear sound, but can't make out a voice in it. Too noisy? Speak closer to the microphone, or somewhere quieter.");
 }
 
 function perfFlush(me) {
@@ -141,7 +157,7 @@ function heard(me, t0, t1) {
 
 let tapModule = null;  // the audio worklet is registered once per page
 
-async function streamMic(stream, { onFrames, record, profile, hello, status }) {
+async function streamMic(stream, { onFrames, record, profile, hello, status, answer }) {
   const factor = Math.max(1, Math.floor(audioCtx.sampleRate / 16000)), rate = audioCtx.sampleRate / factor;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/api/live`);
@@ -151,7 +167,8 @@ async function streamMic(stream, { onFrames, record, profile, hello, status }) {
   // round trip (from the sound being captured to its frames arriving), handling and drawing
   me.perf = { lag: [], handle: [], draw: [], timer: setInterval(() => perfFlush(me), 2000) };
   me.opened = performance.now(); me.lastReply = 0; me.levels = []; me.problem = null;
-  if (status) me.watch = setInterval(() => watch(me, status), 500);
+  me.answer = answer; me.sound = 0; me.voice = 0; me.floor = Infinity; me.shownSeen = lastShown; me.since = { sound: 0, voice: 0 };
+  me.watch = setInterval(() => { watch(me, status); unanswered(me, status); }, 500);
   ws.onopen = () => {
     ws.send(JSON.stringify({ ...hello, rate, profile, agent: navigator.userAgent }));
     for (const b of me.queue) ws.send(b);
@@ -162,6 +179,7 @@ async function streamMic(stream, { onFrames, record, profile, hello, status }) {
     const start = performance.now(), d = JSON.parse(e.data);
     me.lastReply = start;
     if (d.n) me.perf.lag.push(start - me.sent[d.n - 1]);
+    me.voice += (d.frames || []).filter((f) => f.f0 !== null).length * 0.02;
     onFrames(d.frames, null, d.vowels || [], d.voice);
     me.perf.handle.push(performance.now() - start);
   };
@@ -178,7 +196,12 @@ async function streamMic(stream, { onFrames, record, profile, hello, status }) {
     me.sent.push(performance.now());
     let sum = 0;
     for (const v of out) sum += v * v;
-    me.levels = [...me.levels.slice(-39), 10 * Math.log10(sum / Math.max(1, n) / 32768 ** 2 + 1e-12)];  // dB, last 2 s
+    const db = 10 * Math.log10(sum / Math.max(1, n) / 32768 ** 2 + 1e-12);
+    me.levels = [...me.levels.slice(-39), db];  // dB, last 2 s
+    // the room's level: the quietest, rising 1 dB a second so a passing lull doesn't set it
+    // (digital silence aside)
+    if (db > -90) me.floor = Math.min(db, me.floor + 0.05);
+    if (db > me.floor + 10) me.sound += n / rate;
     me.kept.push(out);  // the last few seconds, for by-word tries (heard)
     while (me.kept.length > 100) me.keptFrom += me.kept.shift().length;
     if (ws.readyState === 1) ws.send(out.buffer); else if (ws.readyState === 0) me.queue.push(out.buffer);
@@ -325,7 +348,10 @@ $("gym-live").addEventListener("click", async () => {
   try {
     // dots at once with the current voice; until you've chosen one, the server also picks
     // the native voice nearest yours from your first words and switches to it (useVoice)
-    await startLive({ profile: gym.setup.reference, hello: { voices: !voicePicked }, onFrames: gymFrames, status: $("gym-status") });
+    await startLive({
+      profile: gym.setup.reference, hello: { voices: !voicePicked }, onFrames: gymFrames, status: $("gym-status"),
+      answer: [2, "I hear your voice, but can't place it on the chart. Try the other native voice in Settings."],
+    });
     gymLiveButton(true);
   } catch (e) { showError($("gym-status"), e.message, e.code || "MIC-ERROR"); }
   $("gym-live").disabled = false;
@@ -461,7 +487,7 @@ function gymFrames(frames, error, code, voice) {
   }
   for (const f of frames) {
     if (f.f0) { if (!gym.take) gym.take = { start: f.t, placed: 0 }; gym.quiet = 0; }
-    if (f.z) { gym.stroke.push(f); gym.take.placed++; }
+    if (f.z) { gym.stroke.push(f); gym.take.placed++; shown(); }
     if (gym.take && !f.f0 && ++gym.quiet === 15) { endTake(gym.take, f.t); gym.take = null; }
   }
   gym.stroke = gym.stroke.slice(-150);  // the last 3 s
@@ -690,7 +716,13 @@ $("drill-rec").addEventListener("click", async () => {
   if (!drill.text) return showError($("drill-status"), "Choose or type something to practise first.");
   drill.frames = [];
   try {
-    await startLive({ record: true, onFrames: (fs, error, code) => { if (fs) { drill.frames.push(...fs); drawSoon(drawLivePitch); } else showError($("drill-status"), error, code); } });
+    const onFrames = (fs, error, code) => {
+      if (!fs) return showError($("drill-status"), error, code);
+      drill.frames.push(...fs);
+      if (fs.some((f) => f.st !== null)) shown();  // your pitch, drawn
+      drawSoon(drawLivePitch);
+    };
+    await startLive({ record: true, onFrames, status: $("drill-status") });
     setStatus($("drill-status"), "");
     btn.textContent = "Stop recording"; btn.classList.add("recording");
     drawLivePitch();

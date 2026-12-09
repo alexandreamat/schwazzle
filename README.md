@@ -277,6 +277,19 @@ record button: after 0.3 s without voice the page sends what it heard, the align
 example word's sounds in it, and the vowel is measured over its span exactly as the native
 speaker's target was (its middle third; a diphthong's onset and offset), about 0.1 s of work.
 
+**Nothing goes unanswered.** You never tap or talk into the void: two watchdogs, each in one
+place, so no page can forget them (index.html, live.js `unanswered`). A tap on a button must
+change the screen or start a sound within 1.5 s, or the screen says so (NO-RESPONSE). While the
+microphone is on, it counts the seconds of sound from you (10 dB over the room's level, which
+it tracks) since anything was last shown (any message, or a new dot or pitch line of your
+voice; each calls `shown()`); at 2 s it says what's wrong: voice heard but nothing drawn of it
+(NOTHING-SHOWN, the page's own words), or sound with no voice in it (NO-VOICE: too noisy, or
+too far). The Accentometer waits 20 s, as a line takes a while to read, and says when it didn't
+count a line it hardly heard. Replayed on every live take kept, it fires on exactly those that
+drew nothing (a noisy room; a Diphthongs session) and on none of the rest. Crashes (JS-ERROR),
+the server not answering (SERVER-TIMEOUT, NO-CONNECTION) and a silent microphone
+(NO-MIC-SIGNAL) were already shown. Every code is logged.
+
 **Logs and recordings** (trace.py), for finding out why something was slow or wrong, and for
 trying changes on real takes: `data/logs/events.jsonl` has each request's time, and the page's
 errors, freezes and slow requests. `data/recordings/` keeps every recording the page sends

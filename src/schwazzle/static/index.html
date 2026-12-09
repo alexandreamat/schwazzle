@@ -413,8 +413,40 @@ function report(kind, data = {}) {
   const body = JSON.stringify({ kind, page: location.hash || "#", data });
   try { navigator.sendBeacon?.("/api/log", new Blob([body], { type: "application/json" })) || fetch("/api/log", { method: "POST", body, headers: { "Content-Type": "application/json" }, keepalive: true }); } catch { /* never in the way */ }
 }
+// ---------- nothing goes unanswered ----------
+// You never act into the void. Two watchdogs, each in one place, so no page can forget them:
+// - a tap on a button must change the screen or start a sound within 1.5 s, or the page says
+//   so (NO-RESPONSE, below);
+// - while the microphone is on, sound from you must get something shown for it, or the page
+//   says so (NOTHING-SHOWN, live.js `unanswered`).
+// "Something shown" is any message (setStatus, showError, problem, crashed) or new live
+// drawing of your voice; each calls shown().
+let lastShown = 0;
+function shown() { lastShown = performance.now(); }
+function visibleStatus() {
+  const screen = [...document.querySelectorAll("body > section")].find((el) => !el.hidden);
+  return screen?.querySelector(".status, [id$=-status]") || $("crash");
+}
+{
+  let changed = 0;
+  new MutationObserver(() => { changed = performance.now(); })
+    .observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button, a[href]");
+    if (!b || b.disabled) return;
+    const at = performance.now(), what = b.textContent.trim().slice(0, 40);
+    setTimeout(() => {
+      if (changed >= at || !spanPlayer.paused) return;
+      const box = visibleStatus();
+      if (box.id === "crash") box.hidden = false;
+      problem(box, "NO-RESPONSE", `Nothing happened when you tapped “${what}”. That's a bug, and it has been logged.`);
+    }, 1500);
+  }, true);
+}
+
 // A script error is shown, not only logged: the page may be half working after one.
 function crashed(message) {
+  shown();
   const el = $("crash");
   el.hidden = false;
   el.innerHTML = `<div><b>Something broke on this page. Reload it to start again.</b>${esc(message)} <code>JS-ERROR</code></div>`;
@@ -424,6 +456,7 @@ addEventListener("unhandledrejection", (e) => { report("error", { message: Strin
 
 // A problem the user should know about, with its code (logged too): what failed, in words.
 function problem(el, code, text) {
+  shown();
   report("problem", { code, text });
   el.className = "alert";
   el.innerHTML = `<div><b>${esc(text)}</b><code>${esc(code)}</code></div>`;
@@ -528,8 +561,8 @@ function showMergers() {
     saveSettings();
   });
 }
-function setStatus(el, text) { el.className = el.className.replace(/\balert\b/, "").trim() || "status"; el.innerHTML = esc(text); }
-function showError(el, message, code = "") { el.className = "alert"; el.innerHTML = `<div><b>That didn't work</b>${esc(message)}${code ? ` <code>${esc(code)}</code>` : ""}</div>`; }
+function setStatus(el, text) { if (text) shown(); el.className = el.className.replace(/\balert\b/, "").trim() || "status"; el.innerHTML = esc(text); }
+function showError(el, message, code = "") { shown(); el.className = "alert"; el.innerHTML = `<div><b>That didn't work</b>${esc(message)}${code ? ` <code>${esc(code)}</code>` : ""}</div>`; }
 
 async function api(path, options) {
   let res;
@@ -786,7 +819,7 @@ function playSpan(url, t0, t1, mark, who) {
   stopSpan();
   for (const a of document.querySelectorAll("audio")) a.pause();
   const buf = buffers[url];
-  if (!buf) return;
+  if (!buf) return problem(visibleStatus(), "NOT-LOADED", "That recording is still loading. Tap again in a moment.");
   const a = Math.max(0, t0), d = Math.min(buf.duration, t1) - a;
   if (d <= 0) return;
   // iPhone: not while recording (Safari then refuses capture)
@@ -808,8 +841,8 @@ function playSpan(url, t0, t1, mark, who) {
 
 // Shown on the screen in use, and logged.
 function playFailed(e) {
-  const screen = [...document.querySelectorAll("body > section")].find((el) => !el.hidden);
-  const box = screen?.querySelector(".status") || $("play-status");
+  const box = visibleStatus();
+  if (box.id === "crash") box.hidden = false;
   showError(box, "Couldn't play the recording here: " + e.message, "PLAY-ERROR");
   report("problem", { code: "PLAY-ERROR", text: e.message });
 }

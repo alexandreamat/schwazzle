@@ -59,7 +59,8 @@ $("hb-start").addEventListener("click", async () => {
     hb.index = 0; hb.pending = 0; hb.growing = false;
     hb.diagnosis = null; hb.diagnosisError = "";
     prefetch(0, 3);
-    await startLive({ onFrames: hbFrames });
+    // a line takes a while to read: nothing is shown for it until you tap Next
+    await startLive({ onFrames: hbFrames, status: $("hb-status"), answer: [20, "Still listening. Tap Next line when you've read it."] });
     hb.reading = true;
     $("hb-intro").hidden = true;
     $("hb-reader").hidden = false;
@@ -86,6 +87,7 @@ function beginLine() {
   $("hb-now").classList.toggle("words", line.kind === "words");
   hb.voiced = 0;
   hb.chunks = [];
+  shown();  // the new line
   hb.rec = new MediaRecorder(live.stream);
   const chunks = hb.chunks;
   hb.rec.ondataavailable = (e) => chunks.push(e.data);
@@ -123,6 +125,8 @@ function advance() {
   if (!rec) return;
   const words = hb.session.plan[index].text.split(/\s+/).length;
   const read = hb.voiced >= VOICE_PER_WORD * words / 2;
+  if (!read) setStatus($("hb-status"), "I hardly heard that line, so it doesn't count. Read the next one a little louder or closer.");
+  else setStatus($("hb-status"), "");
   hb.index++;
   if (hb.index < hb.session.plan.length && hb.reading) beginLine();
   else hb.rec = null;
