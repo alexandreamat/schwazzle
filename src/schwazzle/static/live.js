@@ -735,10 +735,10 @@ $("drill-rec").addEventListener("click", async () => {
     // tells a silent microphone or a room with no voice in it (startLive's watchdogs).
     const onFrames = (fs, error, code) => {
       if (!fs) return showError($("drill-status"), error, code);
-      if (fs.some((f) => f.f0)) shown();  // "Recording…" is the answer while you speak
+      if (fs.some((f) => f.f0)) shown();  // the red Stop button is the answer while you speak
     };
     await startLive({ record: true, onFrames, status: $("drill-status") });
-    setStatus($("drill-status"), "Recording… tap Stop when you've said it.");
+    setStatus($("drill-status"), "");
     btn.textContent = "Stop recording"; btn.classList.add("recording");
   } catch (e) { showError($("drill-status"), e.message, e.code); }
 });
