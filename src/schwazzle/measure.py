@@ -195,7 +195,10 @@ def speech_time(audio: Path | parselmouth.Sound) -> float:
     within 30 dB of its loudest moments. A recording with no frame clearly above the floor
     has no speech.
     """
-    sound = audio if isinstance(audio, parselmouth.Sound) else parselmouth.Sound(str(audio))
+    try:
+        sound = audio if isinstance(audio, parselmouth.Sound) else parselmouth.Sound(str(audio))
+    except parselmouth.PraatError:  # no sound at all: an empty recording (a phone sent one)
+        return 0.0
     if sound.n_channels > 1:
         sound = sound.convert_to_mono()
     if sound.duration < 0.1:

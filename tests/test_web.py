@@ -129,6 +129,9 @@ def test_too_little_speech_is_explained(practice: Practice, tmp_path: Path) -> N
     wavfile.write(wav, rate, rng.normal(0, 30, rate * 3).astype(np.int16))
     with pytest.raises(AttemptError, match="couldn't hear any speech"):
         practice.attempt("kit", wav)
+    wavfile.write(wav, rate, np.zeros(0, np.int16))  # an empty recording (a phone sent one)
+    with pytest.raises(AttemptError, match="couldn't hear any speech"):
+        practice.attempt("kit", wav)
 
 
 def test_more_than_the_text_is_refused(practice: Practice) -> None:
