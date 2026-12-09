@@ -299,6 +299,20 @@ z-scores against the reference voice's vowel space, measured on a short list of 
 the tracker confuses two formants doesn't jump the dot. Your own vowel space isn't measured, so
 a voice much higher or lower than the reference's lands shifted: pick the nearest voice. On target means within 0.65 standard deviations.
 
+**Where a native vowel sits** (the circle): the median over eight words with that vowel
+(phones.yaml `words`), said one by one by the native voice, not one word. The same voice moves
+a vowel from word to word by 0.2-0.45 z; one "cat" in a list came out 0.8-0.9 z more open
+than the median of eight æ words, in both voices, more than a circle's radius, so a good æ
+read as far off. The words are mostly one syllable with the vowel between stops or fricatives
+(an American æ before a nasal, "man", is raised). The median places the vowels closer
+together than single citation words did; that is how American English is: æ is barely more
+open than ɛ (Hillenbrand et al. 1995, men: F1 588 and 580 Hz), so their circles overlap; the
+two differ more in length and a slight glide. (Tried and dropped, on the owner's 169 vowels
+from 33 takes: scaling your formants by vocal-tract length, measured from formant spacing
+(ΔF), instead of picking the native voice nearest your pitch. It placed his vowels no
+better on the male voice, 58% on target against 57%, and much worse on the female one, 40%:
+two voices differ in more than size.)
+
 Two ways to practice a vowel. By sound is real time (streaming): the frames are drawn as they
 come, and nothing is detected or judged. By word is batch (record, then analyze), without a
 record button: after 0.3 s without voice the page sends what it heard, the aligner finds the

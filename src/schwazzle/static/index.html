@@ -521,7 +521,7 @@ function esc(x) { return String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charC
 // gray, one past an edge the color of the edge. Vowels are placed as on the vowel chart, as
 // z-scores of the speaker's own vowel space (live.py Profile), where every voice's vowels
 // spread alike, so one triangle fits them all. `z`: [F1, F2] (F1 up = open, F2 up = front).
-const TRIANGLE = [[-1.6, 2.25], [2.1, 0], [-0.65, -2.35]];  // i, a, u: fitted around both native voices' vowels
+const TRIANGLE = [[-1.6, 2.2], [1.5, 0.1], [-0.8, -2.0]];  // i, a, u: the smallest around both native voices' targets
 const CORNERS = ["#2f6bff", "#ff3b2f", "#1fb34a"].map((hex) => [1, 3, 5].map((i) => {
   const c = parseInt(hex.slice(i, i + 2), 16) / 255;
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;

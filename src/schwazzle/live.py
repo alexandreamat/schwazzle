@@ -306,18 +306,40 @@ class Target:
         }
 
 
-def targets(analysis: Analysis, accent: Accent, profile: Profile) -> tuple[Target, ...]:
-    """Each vowel of `accent`, as the reference says it in its example word (a recording of
-    the example words, `examples_text`), in the reference's z-scores."""
+def targets(
+    examples: Analysis, words: Mapping[str, Analysis], accent: Accent, profile: Profile
+) -> tuple[Target, ...]:
+    """Each vowel of `accent` where the reference says it, in the reference's z-scores: the
+    median over its words (`words`: by IPA, a recording of the vowel's `target_words`), each
+    point (a diphthong's onset, offset) on its own. Its example word is played from
+    `examples` (a recording of the example words, `examples_text`)."""
     out = []
     for info in dict.fromkeys(p for p in accent.phones.values() if p.vowel):
-        for p in analysis.phones:
-            if p.word.lower() != info.example.lower() or accent.phone(p.phone).ipa != info.ipa:
-                continue
-            if p.formants is None:
-                continue
-            out.append(_target(analysis, accent, profile, p))
-            break
+        example = next(
+            (
+                p
+                for p in examples.phones
+                if p.word.lower() == info.example.lower()
+                and accent.phone(p.phone).ipa == info.ipa
+                and p.formants is not None
+            ),
+            None,
+        )
+        rec = words.get(info.ipa)
+        if example is None or rec is None:
+            continue
+        tokens = [
+            points(p, accent, profile)
+            for p in rec.phones
+            if p.formants is not None and accent.phone(p.phone).ipa == info.ipa
+        ]
+        size = max((len(t) for t in tokens), default=0)
+        tokens = [t for t in tokens if len(t) == size]  # a diphthong too short to track: out
+        if not tokens:
+            continue
+        median = np.median(np.array(tokens), axis=0)  # tokens x points x (F1, F2)
+        pts = tuple((float(a), float(b)) for a, b in median)
+        out.append(_target(examples, accent, example, pts))
     return tuple(out)
 
 
@@ -345,10 +367,11 @@ def points(p: Phone, accent: Accent, profile: Profile) -> tuple[tuple[float, flo
     return tuple(profile.z(f1, f2) for f1, f2 in track)
 
 
-def _target(analysis: Analysis, accent: Accent, profile: Profile, p: Phone) -> Target:
+def _target(
+    analysis: Analysis, accent: Accent, p: Phone, pts: tuple[tuple[float, float], ...]
+) -> Target:
     info = accent.phone(p.phone)
     word = [q for q in analysis.phones if q.word_index == p.word_index]
-    pts = points(p, accent, profile)
     glide = info.offglide
     split = glide and len(pts) > 1 and info.ipa.endswith(glide) and len(info.ipa) > len(glide)
     parts = (info.ipa[: -len(glide)], glide) if split and glide else (info.ipa,)

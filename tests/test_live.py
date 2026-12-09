@@ -203,6 +203,13 @@ def test_live_setup(practice: Practice) -> None:
     assert setup.tolerance > 0
 
 
+def test_every_vowel_has_words() -> None:
+    """Each vowel's target is a median over several words, its example among them."""
+    for p in load().phones.values():
+        if p.vowel:
+            assert len(p.target_words) >= 5 and p.example in p.target_words
+
+
 @pytest.mark.slow
 def test_real_accent_classifier() -> None:
     """The real classifier gives a probability, and hears the ARCTIC speaker (a native

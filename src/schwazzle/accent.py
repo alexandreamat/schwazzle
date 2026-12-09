@@ -31,6 +31,12 @@ class PhoneInfo:
     vowel: bool
     heard: str = ""  # the phone recognizer's symbol for it, if not `ipa`
     offglide: str | None = None  # a diphthong's final glide (j, w); None: not a diphthong
+    words: tuple[str, ...] = ()  # a vowel's words, said one by one for its target on the chart
+
+    @property
+    def target_words(self) -> tuple[str, ...]:
+        """The words a vowel's target is measured over: its own list, else its example."""
+        return self.words or ((self.example,) if self.example else ())
 
     @property
     def recognized(self) -> str:
@@ -303,6 +309,7 @@ def load(code: str = DEFAULT) -> Accent:
                 bool(v.get("vowel")),
                 str(v.get("heard", "")),
                 str(v["offglide"]) if v.get("offglide") else None,
+                tuple(str(w) for w in v.get("words", ())),
             )
             for k, v in phones["phones"].items()
         },

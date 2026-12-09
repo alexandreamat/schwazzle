@@ -16,32 +16,39 @@
 #   vowel     true for vowels and diphthongs.
 #   offglide  for a diphthong: the glide it ends in (j or w). Its onset and offset are
 #             compared, not one point in the middle.
+#   words     a vowel's words (the example first), said one by one by the reference voice:
+#             its target on the vowel chart is the median over them. One word alone is not
+#             enough: the same voice's vowel moves from word to word, and one "cat" in a list
+#             came out 0.8-0.9 z more open than the median of eight æ words (both voices),
+#             more than a target circle's radius. Mostly one syllable, the vowel between
+#             stops or fricatives (before a nasal or /l/ an American vowel changes: "man" has
+#             a raised æ).
 
 stress_marks: "012"
 primary_stress: "1"  # the mark of the main stress of a word
 
 phones:
   # monophthongs
-  IH: {ipa: ɪ, example: kit, vowel: true}
-  EH: {ipa: ɛ, example: dress, vowel: true}
-  AE: {ipa: æ, example: cat, vowel: true}
-  AA: {ipa: ɑ, example: father, vowel: true}
-  AO: {ipa: ɔ, example: thought, vowel: true}
-  UH: {ipa: ʊ, example: foot, vowel: true}
-  AH: {ipa: ɐ, heard: ʌ, example: cup, vowel: true}
-  ER: {ipa: ɝ, example: nurse, vowel: true}
+  IH: {ipa: ɪ, example: kit, vowel: true, words: [kit, bit, sit, fit, kick, ship, lid, fish]}
+  EH: {ipa: ɛ, example: dress, vowel: true, words: [dress, bet, set, pet, neck, step, bed, head]}
+  AE: {ipa: æ, example: cat, vowel: true, words: [cat, bat, sat, back, tap, bad, cap, sack]}
+  AA: {ipa: ɑ, example: father, vowel: true, words: [father, hot, pot, top, cop, sock, shop, box]}
+  AO: {ipa: ɔ, example: thought, vowel: true, words: [thought, bought, caught, taught, talk, walk, sauce, hawk]}
+  UH: {ipa: ʊ, example: foot, vowel: true, words: [foot, book, put, good, look, cook, hook, push]}
+  AH: {ipa: ɐ, heard: ʌ, example: cup, vowel: true, words: [cup, cut, bus, duck, tub, hut, puff, luck]}
+  ER: {ipa: ɝ, example: nurse, vowel: true, words: [nurse, bird, hurt, work, shirt, word, first, church]}
   # unstressed variants with their own symbol
-  AH0: {ipa: ə, example: about, vowel: true}
-  ER0: {ipa: ɚ, example: letter, vowel: true}
-  IY0: {ipa: i, example: happy, vowel: true}
+  AH0: {ipa: ə, example: about, vowel: true, words: [about, ago, sofa, comma, panda, zebra, extra, data]}
+  ER0: {ipa: ɚ, example: letter, vowel: true, words: [letter, butter, water, paper, doctor, sister, mother, later]}
+  IY0: {ipa: i, example: happy, vowel: true, words: [happy, city, pretty, money, funny, coffee, busy, lucky]}
   # diphthongs
-  IY: {ipa: ij, heard: i, example: fleece, vowel: true, offglide: j}
-  EY: {ipa: ej, heard: eɪ, example: face, vowel: true, offglide: j}
-  AY: {ipa: aj, heard: aɪ, example: price, vowel: true, offglide: j}
-  OY: {ipa: oj, heard: ɔɪ, example: choice, vowel: true, offglide: j}
-  UW: {ipa: ʉw, heard: u, example: goose, vowel: true, offglide: w}
-  OW: {ipa: ow, heard: oʊ, example: goat, vowel: true, offglide: w}
-  AW: {ipa: aw, heard: aʊ, example: mouth, vowel: true, offglide: w}
+  IY: {ipa: ij, heard: i, example: fleece, vowel: true, offglide: j, words: [fleece, beet, seat, feet, keep, sheep, leaf, piece]}
+  EY: {ipa: ej, heard: eɪ, example: face, vowel: true, offglide: j, words: [face, bait, gate, cake, tape, shape, safe, date]}
+  AY: {ipa: aj, heard: aɪ, example: price, vowel: true, offglide: j, words: [price, bite, kite, type, ice, white, side, fight]}
+  OY: {ipa: oj, heard: ɔɪ, example: choice, vowel: true, offglide: j, words: [choice, boy, toy, coin, voice, join, noise, point]}
+  UW: {ipa: ʉw, heard: u, example: goose, vowel: true, offglide: w, words: [goose, boot, food, shoot, suit, tooth, juice, loose]}
+  OW: {ipa: ow, heard: oʊ, example: goat, vowel: true, offglide: w, words: [goat, boat, coat, soap, road, note, both, coach]}
+  AW: {ipa: aw, heard: aʊ, example: mouth, vowel: true, offglide: w, words: [mouth, house, out, south, couch, shout, doubt, loud]}
   # consonants
   B: {ipa: b, example: bed}
   CH: {ipa: t͡ʃ, heard: tʃ, example: church}
