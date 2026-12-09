@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Schwazzle</title>
+<title>Schwɐzzle</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🗣️</text></svg>">
 <meta name="theme-color" content="#0b63ce">
 <style>
@@ -161,6 +161,8 @@
   .brand { color: inherit; text-decoration: none; }
   .brand h1 { font-size: 1.7rem; letter-spacing: -.02em; }
   .wordmark { background: linear-gradient(90deg, var(--ref), #8b5cf6 55%, var(--you)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  /* the a upside down (ɐ, the IPA symbol): a turned letter keeps the wordmark's own font */
+  .wordmark .flip { display: inline-block; transform: rotate(180deg); transform-origin: 50% 60%; color: #8b5cf6; }
   .settings { position: relative; }
   .settings summary { list-style: none; cursor: pointer; color: var(--muted); font-size: .9rem; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
   .settings summary::-webkit-details-marker { display: none; }
@@ -222,7 +224,7 @@
 <body>
 <div id="crash" class="alert" hidden style="position:sticky;top:0;z-index:9;margin:0"></div>
 <header class="top">
-  <a href="#/" class="brand"><h1>🗣️ <span class="wordmark">Schwazzle</span></h1></a>
+  <a href="#/" class="brand"><h1>🗣️ <span class="wordmark" aria-label="Schwazzle">Schw<span class="flip">a</span>zzle</span></h1></a>
   <details class="settings">
     <summary aria-label="Settings">⚙︎ Settings</summary>
     <div class="settings-box">
