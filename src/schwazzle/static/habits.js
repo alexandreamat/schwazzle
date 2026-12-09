@@ -301,11 +301,18 @@ function drawVowelCloud() {
   const padL = 34, padB = 30, padT = 10, padR = 10, w = W - padL - padR, h = H - padT - padB;
   // zoomed to where the vowels are (the same scale across and down), with room around them
   const mono = said.filter((ipa) => !info(ipa)?.offglide);
+  // at a glance: the vowels the server chose (stressed; a diphthong that barely moves where it
+  // starts), as arrows or as the native grid bent to yours (Settings)
+  const glance = (v.glance || []).filter((ipa) => said.includes(ipa)), shape = v.distortion;
+  const gridMode = !pick && shape && savedSettings().glance === "grid";
+  const bend = ([f1, f2]) => [0, 1].map((k) => f1 * shape.matrix[0][k] + f2 * shape.matrix[1][k] + shape.shift[k]);
+  const start = (list, ipa) => meanOf(of(list, ipa))[0];
   // (one vowel: zoomed to its two circles, the others only where they fall in view)
-  const shown = (pick ? [pick] : mono).flatMap((ipa) => [...meanOf(of(v.native, ipa)), ...meanOf(of(v.tokens, ipa))]);
+  const shown = pick ? [...meanOf(of(v.native, pick)), ...meanOf(of(v.tokens, pick))]
+    : gridMode ? [...TRAPEZOID, ...TRAPEZOID.map(bend)] : glance.flatMap((ipa) => [start(v.native, ipa), start(v.tokens, ipa)]);
   const circles = pick && !info(pick)?.offglide ? [v.native_clusters[pick]?.[0], v.yours_clusters[pick]?.[0]].filter(Boolean) : [];
   for (const c of circles) shown.push(c.center.map((z) => z + c.radius), c.center.map((z) => z - c.radius));
-  const room = pick ? 0.5 : 0.35;
+  const room = pick ? 0.5 : gridMode ? 0.1 : 0.35;
   const lo = [0, 1].map((k) => Math.min(...shown.map((z) => z[k])) - room), hi = [0, 1].map((k) => Math.max(...shown.map((z) => z[k])) + room);
   const unit = Math.min(h / (hi[0] - lo[0]), w / (hi[1] - lo[1]));
   const mid = [0, 1].map((k) => (lo[k] + hi[k]) / 2);
@@ -324,27 +331,50 @@ function drawVowelCloud() {
   };
   const outline = vowelOutline().map((z, k) => `${k ? "L" : "M"}${xy(z).map((c) => c.toFixed(1)).join(",")}`).join("") + "Z";
   let s = `<defs><clipPath id="hb-vowel-box"><rect x="${padL}" y="${padT}" width="${w}" height="${h}"/></clipPath></defs>
-    <path d="${outline}" fill="none" stroke="${C.line}" stroke-width="1.5" clip-path="url(#hb-vowel-box)"/>
+    ${gridMode ? "" : `<path d="${outline}" fill="none" stroke="${C.line}" stroke-width="1.5" clip-path="url(#hb-vowel-box)"/>`}
     <text x="${(padL + W - padR) / 2}" y="${H - 8}" text-anchor="middle" class="muted-t">F2 — front ← → back</text>
     <text x="12" y="${(padT + H - padB) / 2}" text-anchor="middle" class="muted-t" transform="rotate(-90 12 ${(padT + H - padB) / 2})">F1 — close ↑ ↓ open</text>`;
-  if (!pick) {
-    // where each symbol goes, pushed apart a little where two would cover each other
-    const marks = [];
-    for (const ipa of mono) {
-      const col = vowelColor(meanOf(of(v.native, ipa))[0]);
-      marks.push({ ipa, col, you: false, at: xy(meanOf(of(v.native, ipa))[0]) }, { ipa, col, you: true, at: xy(meanOf(of(v.tokens, ipa))[0]) });
-    }
+  // a diphthong at a glance is drawn where it starts, with its start's symbol (i of ij)
+  const label = (ipa) => {
+    const glide = info(ipa)?.offglide;
+    return glide && ipa.endsWith(glide) && ipa.length > glide.length ? ipa.slice(0, -glide.length) : ipa;
+  };
+  // symbols pushed apart a little where two would cover each other
+  const spread = (marks) => {
     for (let round = 0; round < 40; round++) {
       for (const m of marks) for (const o of marks) {
-        if (m === o) continue;
+        if (m === o || o.fixed) continue;
         const dx = m.at[0] - o.at[0], dy = m.at[1] - o.at[1], d = Math.hypot(dx, dy) || 0.01;
-        if (d < 22) { m.at[0] += dx / d * (22 - d) / 4; m.at[1] += dy / d * (22 - d) / 4; }
+        if (d < 22 && !m.fixed) { m.at[0] += dx / d * (22 - d) / 4; m.at[1] += dy / d * (22 - d) / 4; }
       }
     }
-    for (const ipa of mono) {
+    return marks;
+  };
+  if (gridMode) {
+    // the native vowel space as a straight grid following the trapezoid (rows from close to
+    // open, columns from the front edge to the back), and the same grid carried by the one
+    // straight-line map that brings the native vowels nearest yours
+    const [cf, cb, ob, of_] = TRAPEZOID, n = 8;
+    const at = (u, t) => [0, 1].map((k) => { const top = cf[k] + (cb[k] - cf[k]) * u, bottom = of_[k] + (ob[k] - of_[k]) * u; return top + (bottom - top) * t; });
+    const lines = [];
+    for (let i = 0; i <= n; i++) {
+      lines.push({ edge: i === 0 || i === n, pts: [0, 1].map((u) => at(u, i / n)) });  // a row
+      lines.push({ edge: i === 0 || i === n, pts: [0, 1].map((t) => at(i / n, t)) });  // a column
+    }
+    const path = (pts, f) => pts.map((z, k) => `${k ? "L" : "M"}${xy(f(z)).map((c) => c.toFixed(1)).join(",")}`).join("");
+    for (const l of lines) s += `<path d="${path(l.pts, (z) => z)}" stroke="${C.ref}" stroke-width="${l.edge ? 1.5 : 1}" opacity="${l.edge ? 0.5 : 0.22}" fill="none"/>`;
+    for (const l of lines) s += `<path d="${path(l.pts, bend)}" stroke="${C.you}" stroke-width="${l.edge ? 2.5 : 1}" opacity="${l.edge ? 1 : 0.5}" fill="none"/>`;
+    for (const m of spread(glance.map((ipa) => ({ ipa, at: xy(start(v.tokens, ipa)) })))) {
+      s += text(m.at, label(m.ipa), vowelColor(start(v.native, m.ipa)), 20);
+    }
+  } else if (!pick) {
+    // each vowel: the native voice's place in gray, an arrow to yours in the vowel's color
+    const marks = spread(glance.flatMap((ipa) => [
+      { ipa, you: false, at: xy(start(v.native, ipa)) }, { ipa, you: true, at: xy(start(v.tokens, ipa)) }]));
+    for (const ipa of glance) {
       const [n, y] = [false, true].map((you) => marks.find((m) => m.ipa === ipa && m.you === you));
-      s += arrow(n.at, y.at, n.col);
-      s += text(n.at, ipa, n.col, 17, 600) + text(y.at, ipa, y.col, 21);
+      s += arrow(n.at, y.at, C.muted, 1.6) + text(n.at, label(ipa), C.muted, 15, 500);
+      s += text(y.at, label(ipa), vowelColor(start(v.native, ipa)), 21);
     }
   } else {
     // one vowel: the others faint where the native voice put them, for orientation (not over
@@ -367,15 +397,17 @@ function drawVowelCloud() {
     }
   }
   const chip = (ipa, label, count) => `<button class="chip" data-v="${esc(ipa)}" aria-pressed="${pick === (ipa || null)}">${label}${count ? ` <span class="muted">${count}</span>` : ""}</button>`;
-  const about = !pick
-    ? "Each vowel twice: where the native voice put it reading the same lines, and an arrow to where you put it, on average. Pick a vowel for more (diphthongs too)."
+  const about = gridMode
+    ? `The native speaker's vowel space as a straight grid (blue), and the same grid moved to where you put the vowels (orange): squeezed, stretched, slanted or shifted, as one change that fits your vowels best. Yours covers ${Math.round(100 * shape.area)}% of the native area. Arrows instead: Settings. Pick a vowel for more.`
+    : !pick
+    ? "Each vowel twice: in gray where the native voice put it reading the same lines, and an arrow to where you put it, on average (a diphthong where it starts). The grid instead: Settings. Pick a vowel for more."
     : info(pick)?.offglide
       ? "Each arrow runs from where the vowel starts to where it ends, on average: the native voice's and yours."
       : "Each circle is the native voice's vowels or yours: its symbol at their average, its radius their standard deviation.";
   box.innerHTML = `<div class="card"><h3>Your vowels</h3>
     <p class="small muted">Every stressed vowel you read (${v.tokens.length}), next to the native voice reading the same lines.</p>
     <div class="chips">${chip("", "All vowels")}${said.map((ipa) => chip(ipa, `<span class="ipa">${esc(ipa)}</span> ${esc(info(ipa)?.example || "")}`, of(v.tokens, ipa).length)).join("")}</div>
-    ${pick ? `<div class="legend"><span><i style="background:${C.ref}"></i>native speaker</span><span><i style="background:${C.you}"></i>you</span></div>` : ""}
+    ${pick || gridMode ? `<div class="legend"><span><i style="background:${C.ref}"></i>native speaker</span><span><i style="background:${C.you}"></i>you</span></div>` : ""}
     <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${s}</svg>
     <p class="small muted">${about}</p></div>`;
   for (const b of box.querySelectorAll("[data-v]")) b.addEventListener("click", () => { hb.vowelPick = b.dataset.v || null; drawVowelCloud(); });

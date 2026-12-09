@@ -360,3 +360,13 @@ def test_reduced_vowels_are_not_compared_with_stressed_ones() -> None:
     )
     assert [t.ipa for t in found] == ["ɪ", "ə"]
     assert found[0].points == ((1.0, 1.0),) and (found[0].start, found[0].end) == (0.0, 0.4)
+
+
+def test_a_distortion_is_the_straight_line_map_between_two_vowel_spaces() -> None:
+    first = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]
+    second = [(0.5 * a + 0.2, 0.5 * b - 0.1) for a, b in first]  # halved each way, shifted
+    d = live.distortion(first, second)
+    assert d is not None and d.area == pytest.approx(0.25)
+    assert d.shift == pytest.approx((0.2, -0.1))
+    assert live.distortion(first[:2], second[:2]) is None
+    assert live.distortion([(0.0, 0.0), (1.0, 1.0), (2.0, 2.0)], second[:3]) is None  # one line

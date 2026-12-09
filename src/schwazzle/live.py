@@ -396,6 +396,45 @@ def cluster(points: Any) -> Cluster | None:
 
 
 @dataclass(frozen=True)
+class Distortion:
+    """How one vowel space differs from another as a whole: the one straight-line map
+    (squeezed, stretched, slanted and shifted: an affine map, fitted by least squares) that
+    carries each vowel of the first nearest to the same vowel of the second. A straight grid
+    over the first stays a grid of straight lines over the second."""
+
+    matrix: tuple[tuple[float, float], tuple[float, float]]  # [F1, F2] @ matrix + shift
+    shift: tuple[float, float]
+
+    @property
+    def area(self) -> float:
+        """The second space's area over the first's."""
+        (a, b), (c, d) = self.matrix
+        return abs(a * d - b * c)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "matrix": [[round(v, 4) for v in row] for row in self.matrix],
+            "shift": [round(v, 4) for v in self.shift],
+            "area": round(self.area, 3),
+        }
+
+
+def distortion(
+    first: Sequence[tuple[float, float]], second: Sequence[tuple[float, float]]
+) -> Distortion | None:
+    """The Distortion carrying `first`'s points to `second`'s (the same vowels, in order);
+    None for fewer than 3 points or points on one line."""
+    a = np.column_stack([np.asarray(first, dtype=float).reshape(-1, 2), np.ones(len(first))])
+    if len(a) < 3 or np.linalg.matrix_rank(a) < 3:
+        return None
+    m = np.linalg.lstsq(a, np.asarray(second, dtype=float).reshape(-1, 2), rcond=None)[0]
+    return Distortion(
+        ((float(m[0, 0]), float(m[0, 1])), (float(m[1, 0]), float(m[1, 1]))),
+        (float(m[2, 0]), float(m[2, 1])),
+    )
+
+
+@dataclass(frozen=True)
 class Token:
     """One vowel said in a recording, on the vowel chart (see `tokens`)."""
 

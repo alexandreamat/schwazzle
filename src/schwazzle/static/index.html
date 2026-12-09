@@ -244,6 +244,8 @@
       <div id="mergers"></div>
       <label class="muted small" for="hb-confidence" style="display:block;margin-top:12px">Accentometer certainty</label>
       <select id="hb-confidence"><option value="0.8">80%</option><option value="0.9">90%</option><option value="0.95" selected>95%</option><option value="0.99">99%</option></select>
+      <label class="muted small" for="hb-glance" style="display:block;margin-top:12px">Your vowels at a glance (Accentometer)</label>
+      <select id="hb-glance"><option value="arrows" selected>Arrows</option><option value="grid">Grid</option></select>
     </div>
   </details>
 </header>
@@ -648,7 +650,7 @@ const SETTINGS_KEY = "schwazzle.settings";
 let voicePicked = false;  // the voice chosen, by you or from your voice (live.js useVoice)
 function savedSettings() { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch { return {}; } }
 function saveSettings() {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ voice: $("voice").value, voicePicked, mergers, confidence: $("hb-confidence").value }));
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ voice: $("voice").value, voicePicked, mergers, confidence: $("hb-confidence").value, glance: $("hb-glance").value }));
 }
 
 // Mergers: sounds the accent keeps apart that many native speakers say alike (accent.yaml).
@@ -760,6 +762,8 @@ async function init() {
   mergers = (saved.mergers || []).filter((id) => (accent.mergers || []).some((m) => m.id === id));
   if ([...$("hb-confidence").options].some((o) => o.value === saved.confidence)) $("hb-confidence").value = saved.confidence;
   $("hb-confidence").addEventListener("change", saveSettings);
+  if ([...$("hb-glance").options].some((o) => o.value === saved.glance)) $("hb-glance").value = saved.glance;
+  $("hb-glance").addEventListener("change", () => { saveSettings(); drawVowelCloud(); });
   showMergers();
   select.addEventListener("change", textChanged);
   $("own").addEventListener("input", textChanged);

@@ -226,6 +226,10 @@ class SessionVowels:
 
     tokens: tuple[tuple[int, live.Token], ...]  # (line index, vowel)
     native: tuple[tuple[int, live.Token], ...]
+    # at a glance: the stressed vowels both said (not the accent's unstressed-only ones, /ə/),
+    # a diphthong where it starts, and your vowel space against the native one as a whole
+    glance: tuple[str, ...] = ()
+    distortion: live.Distortion | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -233,7 +237,21 @@ class SessionVowels:
             "native": [{"line": i, **t.to_dict()} for i, t in self.native],
             "yours_clusters": _clusters(self.tokens),
             "native_clusters": _clusters(self.native),
+            "glance": list(self.glance),
+            "distortion": self.distortion.to_dict() if self.distortion else None,
         }
+
+
+def _ends(found: Sequence[tuple[int, live.Token]], ipa: str) -> tuple[Any, Any]:
+    """The mean start and end of diphthong `ipa` (over those measured with both)."""
+    m = np.mean([t.points for _, t in found if t.ipa == ipa and len(t.points) == 2], axis=0)
+    return m[0], m[1]
+
+
+def _start(found: Sequence[tuple[int, live.Token]], ipa: str) -> tuple[float, float]:
+    """The mean place of vowel `ipa`, of a diphthong where it starts."""
+    m = np.mean([t.points[0] for _, t in found if t.ipa == ipa], axis=0)
+    return float(m[0]), float(m[1])
 
 
 def _clusters(found: Sequence[tuple[int, live.Token]]) -> dict[str, list[dict[str, Any]]]:
@@ -783,16 +801,34 @@ class Practice:
             return SessionVowels((), ())
         yours = self.nearest_profile(float(np.median(pitches)))
         native = self.vowel_places(status.voice)[0]
-        return SessionVowels(
-            tuple(
-                (i, t) for i, x in read for t in live.tokens(phones(x, "you"), self.accent, yours)
-            ),
-            tuple(
-                (i, t)
-                for i, x in read
-                for t in live.tokens(phones(x, "reference"), self.accent, native)
-            ),
+        mine = tuple(
+            (i, t) for i, x in read for t in live.tokens(phones(x, "you"), self.accent, yours)
         )
+        theirs = tuple(
+            (i, t)
+            for i, x in read
+            for t in live.tokens(phones(x, "reference"), self.accent, native)
+        )
+        mark = self.accent.stress_marks[:1]
+        unstressed = {p.ipa for k, p in self.accent.phones.items() if mark and k.endswith(mark)}
+        both = {t.ipa for _, t in mine} & {t.ipa for _, t in theirs}
+        # a diphthong that moves from one vowel to another (/aj/ of "price") has no one place;
+        # one that moves less than a target's radius (/ij/ of "fleece") counts where it starts
+        moves = {
+            t.ipa
+            for _, t in theirs
+            if len(t.points) > 1
+            and np.linalg.norm(np.subtract(*_ends(theirs, t.ipa))) >= live.ON_TARGET
+        }
+        glance = tuple(
+            ipa
+            for ipa in dict.fromkeys(p.ipa for p in self.accent.phones.values() if p.vowel)
+            if ipa in both and ipa not in unstressed and ipa not in moves
+        )
+        shape = live.distortion(
+            [_start(theirs, v) for v in glance], [_start(mine, v) for v in glance]
+        )
+        return SessionVowels(mine, theirs, glance, shape)
 
     def habits_status(self, session_id: str) -> HabitsSession:
         """Where the evidence of a habits session stands now."""
