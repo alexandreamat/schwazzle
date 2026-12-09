@@ -82,11 +82,18 @@ async function startLive({ onFrames, status, answer = [2, "I hear your voice, bu
 
 // Every 0.5 s while streaming: a failure that keeps the analysis from working, said in
 // `status` with a code; cleared when it is fixed. Quiet is not a failure: only no signal at
-// all (a muted or missing microphone gives digital silence).
+// all (a muted or missing microphone gives digital silence). The server answers sound, so
+// when none comes back, first: is sound going out? An iPhone pauses the microphone's audio
+// when a sound plays or the ringer switch or a call interrupts it (the page then sent
+// nothing, and the server, hearing nothing, said nothing: the owner saw "the server has
+// stopped answering"); the page asks for it back, and says so if it doesn't come.
 function watch(me, status) {
   const now = performance.now(), up = now - me.opened > 2000;
+  const sending = now - (me.lastSent || me.opened) < 1500;
+  if (!sending && audioCtx && audioCtx.state !== "running") audioCtx.resume().catch(() => {});
   let p = null;
   if (me.ws.readyState !== 1 && up) p = ["NO-CONNECTION", "Can't reach the analysis server. Is it still running?"];
+  else if (up && !sending) p = ["MIC-STOPPED", "The microphone stopped sending sound. On an iPhone, a sound playing, the ringer switch or a call can pause it. Stop live and start it again."];
   else if (up && now - (me.lastReply || me.opened) > 2000) p = ["SERVER-TIMEOUT", "The server has stopped answering (nothing for 2 s)."];
   else if (up && !(Math.max(...me.levels) > -100)) p = ["NO-MIC-SIGNAL", "No signal from the microphone. Check that it is selected, connected and not muted."];
   const key = p?.[0] || null;
@@ -194,6 +201,7 @@ async function streamMic(stream, { onFrames, record, profile, hello, status, ans
       out[i] = Math.max(-32768, Math.min(32767, Math.round(v / factor * 32767)));
     }
     me.sent.push(performance.now());
+    me.lastSent = performance.now();
     let sum = 0;
     for (const v of out) sum += v * v;
     const db = 10 * Math.log10(sum / Math.max(1, n) / 32768 ** 2 + 1e-12);

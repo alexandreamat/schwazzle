@@ -330,7 +330,12 @@ too far). The Accentometer waits 20 s, as a line takes a while to read, and says
 count a line it hardly heard. Replayed on every live take kept, it fires on exactly those that
 drew nothing (a noisy room; a Diphthongs session) and on none of the rest. Crashes (JS-ERROR),
 the server not answering (SERVER-TIMEOUT, NO-CONNECTION) and a silent microphone
-(NO-MIC-SIGNAL) were already shown. Every code is logged.
+(NO-MIC-SIGNAL) were already shown. Every code is logged. The server answers sound, so
+silence from it is first checked against what the page sends: an iPhone pauses the
+microphone's audio when a sound plays or the ringer switch or a call interrupts it, and the
+page then sent nothing (the owner was told "the server has stopped answering"; the server
+had received no sound at all). The page asks for the audio back by itself, and if it doesn't
+come, says the microphone stopped (MIC-STOPPED).
 
 **Errors explain themselves.** Every error answer has a code of its own and a message in plain
 words (web.py `fail`): what you can fix (no speech, more than the text, words it can't
