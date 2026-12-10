@@ -58,6 +58,9 @@ MIN_FORMANT, MAX_BANDWIDTH = 150.0, 700.0
 # dB above the noise floor for a frame to count as speech (`speech_time`).
 SPEECH_ABOVE_FLOOR = 12.0
 
+# Hz: the pitch tracker's floor, above mains hum, below the lowest speaking voices.
+LOWEST_PITCH = 65.0
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -211,7 +214,12 @@ def analyze(
             )
         )
     settings = Settings(pitch_floor, pitch_ceiling, formant_ceiling)
-    track = tuple((float(t), float(f)) for t, f in zip(f0_t, f0, strict=True) if f > 0)
+    # the voice's pitch, only while a word is said: outside them it's noise or breath
+    track = tuple(
+        (float(t), float(f))
+        for t, f in zip(f0_t, f0, strict=True)
+        if f > 0 and any(w.start <= t < w.end for w in alignment.words)
+    )
     finite = np.isfinite(db)
     level = np.interp([t for t, _ in track], db_t[finite], db[finite]) if finite.any() else []
     loudness = tuple(float(x) for x in np.asarray(level) - (max(level) if len(level) else 0))
@@ -329,13 +337,15 @@ def speech_time(audio: Path | parselmouth.Sound) -> float:
 def pitch_range(sound: parselmouth.Sound) -> tuple[float, float]:
     """Speaker-specific pitch floor and ceiling, two-pass (De Looze & Hirst 2008): track with
     a wide range, then set floor = 0.75 x 1st quartile and ceiling = 1.5 x 3rd quartile. A
-    tight range keeps the tracker from jumping an octave."""
-    f0 = sound.to_pitch_ac(pitch_floor=50, pitch_ceiling=700).selected_array["frequency"]
+    tight range keeps the tracker from jumping an octave. Never below LOWEST_PITCH: under it
+    is mains hum (50 or 60 Hz), which a phone mic picks up and the tracker takes for a voice."""
+    wide = sound.to_pitch_ac(pitch_floor=LOWEST_PITCH, pitch_ceiling=700)
+    f0 = wide.selected_array["frequency"]
     f0 = f0[f0 > 0]
     if f0.size < 10:
         return 75.0, 500.0
     q1, q3 = np.percentile(f0, [25, 75])
-    return float(round(max(40.0, 0.75 * q1))), float(round(min(800.0, 1.5 * q3)))
+    return float(round(max(LOWEST_PITCH, 0.75 * q1))), float(round(min(800.0, 1.5 * q3)))
 
 
 def default_formant_ceiling(median_f0: float | None) -> float:
