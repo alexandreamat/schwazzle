@@ -31,6 +31,7 @@ import numpy as np
 from schwazzle import mdd
 from schwazzle.accent import Accent, load
 from schwazzle.measure import Analysis, Phone
+from schwazzle.prosody import Prosody, prosody
 from schwazzle.recognize import Heard, Recognition
 from schwazzle.stress import WordStress, word_stress
 
@@ -134,6 +135,7 @@ class Comparison:
     pairs: tuple[Pair, ...]
     accent: Accent
     stress: tuple[WordStress, ...] = ()  # words of two or more vowels
+    prosody: tuple[Prosody, Prosody] | None = None  # the reference's, yours
 
     def top(self, n: int = 5) -> list[Pair]:
         """The phones that differ most, worst first."""
@@ -145,6 +147,9 @@ class Comparison:
             "pairs": [p.to_dict(self.accent) for p in self.pairs],
             "top": [self.pairs.index(p) for p in self.top()],
             "stress": [w.to_dict(self.accent) for w in self.stress],
+            "prosody": {"reference": self.prosody[0].to_dict(), "you": self.prosody[1].to_dict()}
+            if self.prosody
+            else None,
         }
 
 
@@ -228,7 +233,12 @@ def compare(
                 **recognized,
             )  # fmt: skip
         )
-    return Comparison(tuple(pairs), accent, word_stress(ref, you, accent))
+    return Comparison(
+        tuple(pairs),
+        accent,
+        word_stress(ref, you, accent),
+        (prosody(ref, accent), prosody(you, accent)),
+    )
 
 
 def _verdicts(

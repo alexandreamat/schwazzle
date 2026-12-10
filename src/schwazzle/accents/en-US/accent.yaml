@@ -21,6 +21,14 @@ tts:
     af_river, af_sarah, af_sky, am_adam, am_echo, am_eric, am_fenrir, am_liam, am_michael,
     am_onyx, am_puck, am_santa]
 
+# Function words (prosody.py): the dictionary stresses them, but in a sentence they are
+# weak, so they are not the strong syllables of its rhythm and intonation.
+function_words: >-
+  a an the and or but if of to in on at by for from with as is am are was were be been being
+  do does did have has had i you he she it we they me him her us them my your his its our
+  their this that these those there here not no so can could will would shall should may
+  might must just than then too very what which who when where how
+
 # Live practice (live.py): the h_d words of Hillenbrand et al. (1995), one per vowel, each
 # between /h/ and /d/ so its neighbors barely color it. Each panel voice says them in a few
 # orders: they measure its vowel space and where it says each vowel (a vowel not among them

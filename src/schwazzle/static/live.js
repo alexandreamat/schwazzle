@@ -610,7 +610,7 @@ for (const b of $("gym-mode").querySelectorAll("[data-mode]")) {
 
 // ---------- words and phrases: one text, record, the graphs ----------
 
-const drill = { kind: "words", text: "", ref: null, result: null, prev: null, fromCheck: false, pendingText: null, state: {}, visit: 0 };
+const drill = { tab: "intonation", kind: "words", text: "", ref: null, result: null, prev: null, fromCheck: false, pendingText: null, state: {}, visit: 0 };
 
 function fillDrillItems() {
   const sel = $("drill-item");
@@ -807,7 +807,7 @@ function renderDrill() {
   panel.innerHTML = "";
   const parts = drill.kind === "words"
     ? [accentHabits, ...(result.comparison.stress?.length ? [stress] : []), intonation, ...(result.comparison.pairs.some((p) => p.heard !== null) ? [phones] : []), duration]
-    : [accentHabits, sentenceStress, duration, intonation];
+    : [accentHabits, prosodyTabs, ...PROSODY_TABS[drill.tab]];
   for (const draw of parts) {
     const sec = document.createElement("div");
     sec.className = "drill-part";
@@ -819,6 +819,108 @@ function renderDrill() {
   $("drill-more").hidden = false;
   drawZoom();
   drawDrillScore();
+}
+
+// ---------- phrases: intonation, rhythm and stress, one at a time ----------
+
+const PROSODY_TABS = { intonation: [tune], rhythm: [beats], stress: [sentenceStress] };
+
+function prosodyTabs(panel) {
+  const name = { intonation: "Intonation", rhythm: "Rhythm", stress: "Stress" };
+  panel.innerHTML = `<div class="chips">${Object.keys(PROSODY_TABS).map((k) => `<button class="chip" data-tab="${k}" aria-pressed="${drill.tab === k}">${name[k]}</button>`).join("")}</div>`;
+  for (const b of panel.querySelectorAll("[data-tab]")) b.addEventListener("click", () => { drill.tab = b.dataset.tab; renderDrill(); });
+}
+
+// Both speakers' prosody (prosody.py), or a note to record again for a take analyzed before it.
+function prosodyOf(panel) {
+  const p = result.comparison.prosody;
+  if (!p) panel.insertAdjacentHTML("beforeend", `<p class="small muted">Record the phrase again to see this.</p>`);
+  return p;
+}
+
+// One row per speaker, each from its first word to its last, stretched to the same width (so
+// they are compared at the same speed). rows(draw) calls draw(who, x, y0) for each.
+function speakerRows(W, H, gap, draw) {
+  let s = "";
+  [["ref", result.reference, "native speaker"], ["you", result.you, "you"]].forEach(([who, rec, name], k) => {
+    const ph = rec.analysis.phones.filter((p) => p.word_index >= 0), t0 = ph[0].start, t1 = ph.at(-1).end;
+    const x = (t) => 8 + (t - t0) / (t1 - t0) * (W - 16), y0 = k * (H + gap);
+    s += `<text x="0" y="${y0 + 13}" class="muted-t" style="fill:${C[who]};font-weight:700">${name}</text>`;
+    s += draw(who, x, y0 + 22);
+  });
+  return s;
+}
+
+const wordsAt = (sylls) => sylls.filter((s, i) => !i || s.word_index !== sylls[i - 1].word_index);
+
+// Intonation: pitch only. Each strong syllable a dot at its highest pitch, the nucleus (the last
+// strong one) a ring; after it, in a statement, the pitch falls to the bottom of the voice.
+function tune(panel) {
+  header(panel, "Intonation");
+  const p = prosodyOf(panel);
+  if (!p) return;
+  const W = width(panel), H = 130, top = 12, bottom = -6, Y = (st, y0) => y0 + (top - Math.max(bottom, Math.min(top, st))) / (top - bottom) * H;
+  const svg = speakerRows(W, H + 30, 26, (who, x, y0) => {
+    const rec = who === "ref" ? result.reference : result.you, pr = p[who === "ref" ? "reference" : "you"], med = rec.analysis.median_f0;
+    let s = `<line x1="0" x2="${W}" y1="${Y(0, y0)}" y2="${Y(0, y0)}" stroke="${C.line}"/>`;
+    let d = "", last = -1;
+    for (const [t, f] of rec.analysis.pitch) {
+      d += `${t - last > 0.03 ? "M" : "L"}${x(t).toFixed(1)},${Y(12 * Math.log2(f / med), y0).toFixed(1)}`;
+      last = t;
+    }
+    s += `<path d="${d}" fill="none" stroke="${C[who]}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
+    let room = -Infinity;  // where the last label above ended: a label that would touch it goes below
+    pr.syllables.forEach((sy, i) => {
+      if (!sy.strong || !sy.peak) return;
+      const cx = x(sy.peak[0]), cy = Y(sy.peak[1], y0), nucleus = i === pr.nucleus;
+      const word = sy.word.toLowerCase().replace(/[.,;:!?]/g, ""), half = word.length * 3.8 + 4, below = cx - half < room;
+      if (!below) room = cx + half;
+      s += nucleus ? `<circle cx="${cx}" cy="${cy}" r="9" fill="${C.bg}" stroke="${C[who]}" stroke-width="3"/>` : `<circle cx="${cx}" cy="${cy}" r="5.5" fill="${C[who]}"/>`;
+      s += `<g class="hit" data-word="${sy.word_index}" data-who="${who}"><title>Play “${esc(sy.word)}”</title><text x="${cx}" y="${below ? cy + 24 : cy - 14}" text-anchor="middle" style="font-size:13px;font-weight:${nucleus ? 800 : 500};fill:${C[who]}">${esc(word)}</text></g>`;
+    });
+    return s;
+  });
+  const fall = (pr) => pr.fall === null ? null : -pr.fall;
+  const [rf, yf] = [fall(p.reference), fall(p.you)];
+  const say = (f) => f === null ? "couldn't be measured (no pitch at the end: creaky voice?)" : f >= 0.5 ? `falls ${f.toFixed(1)} semitones` : f <= -0.5 ? `rises ${(-f).toFixed(1)} semitones` : "stays level";
+  const nucleusWord = (pr) => pr.nucleus === null ? "" : pr.syllables[pr.nucleus].word.replace(/[.,;:!?]/g, "");
+  const advice = rf !== null && yf !== null && rf - yf >= 1.5 ? " Let your voice fall further after it, to the bottom of your voice." : "";
+  panel.insertAdjacentHTML("beforeend", `<svg width="${W}" height="${2 * (H + 30) + 26 + 8}">${svg}</svg>
+    <p class="small">After the nucleus, “${esc(nucleusWord(p.reference))}”, the native speaker's pitch ${say(rf)}; yours ${say(yf)}.${advice}</p>
+    <p class="small muted">Dots: the strong syllables, each at its highest pitch; ring: the nucleus, the last strong syllable. In a statement each strong syllable is usually a little lower than the one before, and the pitch falls after the nucleus. Tap a word to hear it.</p>`);
+}
+
+// Rhythm: each syllable from its vowel to the next one's; strong ones in color, weak ones gray.
+// In English the weak vowels between strong ones are said quickly.
+function beats(panel) {
+  header(panel, "Rhythm");
+  const p = prosodyOf(panel);
+  if (!p) return;
+  const W = width(panel), H = 34;
+  const svg = speakerRows(W, H + 40, 20, (who, x, y0) => {
+    const sy = p[who === "ref" ? "reference" : "you"].syllables;
+    let s = "";
+    sy.forEach((a, i) => {
+      const end = i + 1 < sy.length ? sy[i + 1].start : a.end, h = a.strong ? H : H * 0.45, x0 = x(a.start), x1 = Math.max(x0 + 2, x(end) - 2);
+      s += `<rect x="${x0}" y="${y0 + (H - h) / 2}" width="${x1 - x0}" height="${h}" rx="4" fill="${a.strong ? C[who] : C.line}"/>`;
+    });
+    let room = -Infinity, row = 0;  // a word that would touch the one before goes a line lower
+    for (const a of wordsAt(sy)) {
+      const word = a.word.toLowerCase().replace(/[.,;:!?]/g, ""), x0 = x(a.start);
+      row = x0 < room && row === 0 ? 1 : 0;
+      if (!row) room = x0 + word.length * 7 + 4;
+      s += `<g class="hit" data-word="${a.word_index}" data-who="${who}"><title>Play “${esc(a.word)}”</title><text x="${x0}" y="${y0 + H + 16 + 13 * row}" class="muted-t" style="font-size:12px">${esc(word)}</text></g>`;
+    }
+    return s;
+  });
+  const [r, y] = [p.reference.squeeze, p.you.squeeze];
+  const pct = (v) => `${Math.round(100 * v)}%`;
+  const verdict = r === null || y === null ? "" : y - r >= 0.1
+    ? " Yours are longer: say the weak syllables more quickly, squeezed between the strong ones."
+    : y - r <= -0.1 ? " Yours are even shorter than the native speaker's." : " About as short as the native speaker's.";
+  panel.insertAdjacentHTML("beforeend", `<svg width="${W}" height="${2 * (H + 40) + 20 + 22}">${svg}</svg>
+    ${r !== null && y !== null ? `<p class="small">A weak vowel lasts ${pct(r)} of a strong one for the native speaker, ${pct(y)} for you.${verdict}</p>` : ""}
+    <p class="small muted">Colored: the strong syllables (the stressed syllable of each content word); gray: the weak ones. Each speaker from the first word to the last, so you are compared at the same speed. Tap a word to hear it.</p>`);
 }
 
 // Above the graphs: the take with timing, pitch and vowels set to the native speaker's, to

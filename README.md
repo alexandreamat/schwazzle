@@ -517,3 +517,16 @@ uv run uvicorn schwazzle.web:default_app --factory --reload --reload-dir src
 
 Test audio: `tests/data/arctic_a0007.wav` from CMU ARCTIC (license in
 `tests/data/COPYING.cmu_arctic`).
+
+## Phrases: intonation, rhythm, stress
+
+Phrases shows one of three tabs at a time. prosody.py measures both recordings with the same
+steps: strong syllables (the main stress of each content word; function words, accent.yaml,
+are weak), each one's pitch peak, the nucleus (the last strong syllable) and the pitch fall
+after it, and how short the weak vowels are next to the strong ones. Intonation draws pitch
+only, strong syllables as dots and the nucleus as a ring; rhythm draws each syllable (vowel
+to next vowel) with the strong ones in color. On the owner's 133 statements the native voice's
+peaks stepped down (92%), its highest was never the nucleus, and it fell 2.4 semitones after
+the nucleus (the owner: 0.7); its strong syllables were no more evenly spaced than the
+owner's (both vary about 45%), so evenness is not shown. Full check is off the home screen,
+still reachable from a take ("See every aspect of this take").
