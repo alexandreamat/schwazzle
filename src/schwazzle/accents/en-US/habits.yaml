@@ -18,7 +18,9 @@
 # the natives stay under. `reliable: false`: the habit doesn't tell natives from learners
 # (AUC, the chance a learner shows it more often than a native, under 0.65, and under 0.75
 # for all but one learners' language): it is still measured, so it can be fixed, but
-# neither counted in the score nor reported as found.
+# neither counted in the score nor reported as found. Then checked on other natives and
+# learners, with other lines (bench/expect.py, the randomised bench: LibriSpeech readers and
+# speechocean762's learners), which moved strut and main-emphasis.
 
 session:
   words_per_line: 6
@@ -165,7 +167,7 @@ habits:
     name: STRUT ("cup")
     about: Your STRUT vowel lands away from the native one, often toward the vowel of "cop".
     kind: vowel
-    tolerance: 0.35
+    tolerance: 0.45  # LibriSpeech natives: 36%, 44% through fair setups (randomised bench)
     phones: [AH]
     stress: "12"
   - id: lot-thought
@@ -289,6 +291,7 @@ habits:
     kind: nucleus
     lines: sentences
     tolerance: 0.35
+    reliable: false  # randomised bench: natives 53% of chances, learners 65%
 
   # ---- phrasing ----
   - id: pauses

@@ -19,6 +19,7 @@ from schwazzle.habits import Observation
 # Codes the app refuses a bad recording with (api.py): not a fault when the setup is bad.
 QUALITY = {"TOO-NOISY", "CLIPPED", "NO-SPEECH", "TOO-LITTLE-SPEECH", "NO-MATCH"}
 NATIVE = ("native", "synthetic")
+BAD_SHIFT = 10.0  # points a bad setup may move a score it doesn't refuse
 
 
 @dataclass(frozen=True)
@@ -51,10 +52,13 @@ def checks(accent: Accent, results: Sequence[dict[str, Any]]) -> list[Check]:
     out.append(Check("natives-not-refused", "natives through good setups refused",
                      _share(refused, good), 0.0, False, len(good)))  # fmt: skip
 
-    bad = [r for r in results if r["tier"] == "bad"]
-    caught = [r for r in bad if r.get("code") in QUALITY]
-    out.append(Check("bad-refused", "bad setups refused with a reason, not scored",
-                     _share(caught, bad), 0.8, True, len(bad)))  # fmt: skip
+    # A bad setup need not be refused (heavy echo can't be told from a big room's), but if it
+    # is scored, the score must not mislead.
+    bad = [r for r in results if r["group"] in NATIVE and r["tier"] == "bad"]
+    misled = [s for s in _shifts(native, "bad") if s > BAD_SHIFT]
+    out.append(Check("bad-setups-do-not-mislead", f"natives' takes through bad setups scored "
+                     f"more than {BAD_SHIFT:g} points off the clean take",
+                     _share(misled, bad), 0.05, False, len(bad)))  # fmt: skip
 
     clean = [r["schwazzle"] for r in native if r["tier"] == "good" and _is_clean(r)]
     out.append(Check("natives-score-high", "natives' median score, as recorded",
@@ -68,7 +72,8 @@ def checks(accent: Accent, results: Sequence[dict[str, Any]]) -> list[Check]:
                      "score (median)", _median(fair), 10.0, False, len(fair)))  # fmt: skip
 
     rates = habit_rates(accent, results)
-    over = [h for h, r in rates.items() if r["native clean"][1] >= 20
+    reliable = {h.id for h in accent.habits if h.reliable}
+    over = [h for h, r in rates.items() if h in reliable and r["native clean"][1] >= 20
             and r["native clean"][0] > r["tolerance"]]  # fmt: skip
     out.append(Check("habits-within-tolerance", "habits natives show more often than their "
                      "tolerance (as recorded)", len(over), 0, False, len(rates)))  # fmt: skip
@@ -195,10 +200,12 @@ def markdown(accent: Accent, results: Sequence[dict[str, Any]], found: list[Chec
               "learners no higher than natives, mean the habit measures something else.", "",
               "| habit | tolerance | " + " | ".join(cols) + " |",
               "|---|---|" + "---|" * len(cols)]  # fmt: skip
+    reliable = {h.id for h in accent.habits if h.reliable}
     for h, r in rates.items():
         cells = [f"{r[c][0]:.0%} ({r[c][1]})" if r[c][1] else "-" for c in cols]
         flag = " **over**" if r["native clean"][1] >= 20 and r["native clean"][0] > r[
             "tolerance"] else ""  # fmt: skip
+        flag += "" if h in reliable else " (not counted)"
         lines.append(f"| {h}{flag} | {r['tolerance']:.0%} | " + " | ".join(cells) + " |")
     speakers = per_speaker(accent, [r for r in results if _is_clean(r)])
     lines += [

@@ -61,8 +61,9 @@ MAX_SPEECH_PER_WORD, MAX_SPEECH_MARGIN = 1.0, 1.5
 # A take is refused as too noisy when its voice stands less than MIN_SNR dB above the
 # background (measure.quality: about 10 dB over steady noise, where vowels can no longer be
 # measured), and as no speech at all under NO_VOICE_SNR (noise alone varies this little).
-# Clipped: more than MAX_CLIPPED of its samples are near its peak (speech: under 0.03%;
-# four times too loud: 1.4-2.3%; twice: 0.03-0.06%, too close to call, and it harms little).
+# Clipped: flat tops, and more than MAX_CLIPPED of its samples near its peak (clean speech
+# with flat-looking tops: under 0.25%; 2.5 times too loud or more: 0.3-12%; less is too
+# close to call, and harms little: bench/TRIALS.md, fair setups).
 MIN_SNR, NO_VOICE_SNR, MAX_CLIPPED = 15.0, 6.0, 0.003
 # Or the recognizer hears this many times the sounds it hears in the reference, plus a margin.
 MAX_SOUNDS_RATIO, MAX_SOUNDS_MARGIN = 1.5, 4

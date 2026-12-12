@@ -76,6 +76,9 @@ NOISE_OVER, NOISE_FLOOR, MIN_NOISE_FRAMES, NOISE_MARGIN = 2.0, 0.03, 5, 0.02
 # dB above the noise floor for a frame to count as speech (`speech_time`); or, in noise,
 # where quieter sounds sink under it, the voiced time over the share of speech that is voiced.
 SPEECH_ABOVE_FLOOR, VOICED_SHARE = 12.0, 0.65
+# A top is flat when FLAT_TOP samples in a row are within 1% of the peak (16 kHz): clipped
+# speech through a phone's codec does so for 3-22, clean speech for 1-3.
+FLAT_TOP, FLAT_LEVEL = 3, 0.99
 
 # Hz: the pitch tracker's floor, above mains hum, below the lowest speaking voices.
 LOWEST_PITCH = 65.0
@@ -348,14 +351,16 @@ class Quality:
     """What a recording lets through, before any analysis."""
 
     snr: float  # dB from the quietest moments (5th percentile) to the loudest (95th)
-    clipped: float  # share of samples within 10% of the peak: many when it was clipped
+    clipped: float  # share of samples within 10% of the peak, if its tops are flat; else 0
 
 
 def quality(audio: Path | parselmouth.Sound) -> Quality:
     """How far the voice stands above the background, and whether it was clipped. The SNR
     reads about 5 dB above the true one (speech over noise) with steady noise, more with
     noise that comes and goes. Clipping shows even after the level is set (audio.to_wav):
-    clean speech has hardly any samples near its peak, clipped speech has flat tops."""
+    clipped speech has flat tops and many samples near its peak. Either alone is not enough:
+    a speaker with a very even voice can have many samples near the peak (0.9%), and clean
+    speech can touch its peak for up to 3 samples in a row (randomised bench, 475 takes)."""
     sound = _sound(audio)
     if sound is None:
         return Quality(0.0, 0.0)
@@ -363,10 +368,18 @@ def quality(audio: Path | parselmouth.Sound) -> Quality:
     db = db[np.isfinite(db)]
     x = np.abs(sound.values[0])
     peak = x.max()
-    clipped = float(np.mean(x >= 0.9 * peak)) if peak > 0 else 0.0
+    clipped = float(np.mean(x >= 0.9 * peak)) if peak > 0 and _flat_top(x) else 0.0
     if not db.size:
         return Quality(0.0, clipped)
     return Quality(float(np.percentile(db, 95) - np.percentile(db, 5)), clipped)
+
+
+def _flat_top(x: np.ndarray) -> bool:
+    """Whether `x` (magnitudes) stays at its peak for FLAT_TOP samples in a row."""
+    at = np.flatnonzero(x >= FLAT_LEVEL * x.max())
+    if at.size < FLAT_TOP:
+        return False
+    return bool(np.any(at[FLAT_TOP - 1 :] - at[: 1 - FLAT_TOP] == FLAT_TOP - 1))
 
 
 def _sound(audio: Path | parselmouth.Sound) -> parselmouth.Sound | None:
