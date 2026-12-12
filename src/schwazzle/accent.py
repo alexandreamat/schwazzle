@@ -112,6 +112,9 @@ class Habit:
     lines: str  # words, sentences or all
     tolerance: float
     threshold: float | None = None
+    # False: the voice bench found natives show it about as often as learners, so it is
+    # measured but neither counted in the score nor reported as found (habits.yaml says why)
+    reliable: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -122,6 +125,7 @@ class Habit:
             "kind": self.kind,
             "lines": self.lines,
             "tolerance": self.tolerance,
+            "reliable": self.reliable,
         }
 
 
@@ -380,6 +384,7 @@ def _habit(d: dict[str, Any], session: dict[str, Any]) -> Habit:
         lines,
         float(d.get("tolerance", session["tolerance"])),
         float(d["threshold"]) if "threshold" in d else None,
+        bool(d.get("reliable", True)),
     )
 
 

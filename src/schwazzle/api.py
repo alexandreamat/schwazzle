@@ -416,6 +416,7 @@ DIAGNOSIS_LINES, EFFECT_LINES, MIN_DIAGNOSIS = 20, 3, 3
 TOP_ACCENTS = 4
 
 _ORDER = {"found": 0, "occasional": 1, "checking": 2, "waiting": 3, "cleared": 4, "unavailable": 5}
+_ORDER["unreliable"] = 6
 # A habits session's plan starts with FIRST_LINES and grows as you read (habits_more), up
 # to PLAN_LINES, more than anyone reads in one.
 FIRST_LINES, PLAN_LINES = 6, 120

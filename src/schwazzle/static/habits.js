@@ -28,6 +28,7 @@ const STATE_TEXT = {
   checking: "Still checking",
   waiting: "Not seen",
   unavailable: "Needs the phone recognizer",
+  unreliable: "Not counted yet: native speakers show these as often as learners",
 };
 const ASPECT_TEXT = {
   sounds: "sounds", vowels: "vowels", voicing: "voicing", length: "length", stress: "word stress",
@@ -443,7 +444,7 @@ function renderHabits() {
   const by = {};
   for (const h of s.habits) (by[h.state] ||= []).push(h);
   let h = "";
-  for (const state of ["found", "occasional", "checking", "waiting", "unavailable"]) {
+  for (const state of ["found", "occasional", "checking", "waiting", "unavailable", "unreliable"]) {
     const list = by[state];
     if (!list) continue;
     const open = ["found", "occasional", "checking"].includes(state) ? " open" : "";
@@ -459,7 +460,7 @@ function renderHabits() {
 
 function habitRow(x, s) {
   // how sure the habit is yours: 0 (surely not) to 1 (surely)
-  const meter = x.chances && x.state !== "unavailable"
+  const meter = x.chances && !["unavailable", "unreliable"].includes(x.state)
     ? `<span class="hb-p"><i style="width:${(100 * x.p).toFixed(0)}%"></i></span><span class="small muted">${x.hits}/${x.chances}</span>` : "";
   const shows = ["found", "occasional", "checking"].includes(x.state), points = shows ? cost(x.id) : null;
   const examples = shows ? x.examples.map((e, k) => exampleChip(e, k, x.id, s)).join("") : "";

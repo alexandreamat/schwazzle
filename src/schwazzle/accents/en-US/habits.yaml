@@ -11,6 +11,14 @@
 # have noise. Set from a check where the other Kokoro voice read 24 lines against the
 # default one (no habit found; vowels differed in 6-33% of chances, rhythm in 25%), with a
 # margin. Better measured on recordings of real native speakers.
+#
+# Now measured on them: the voice bench (bench/calibrate.py) on the Speech Accent Archive's
+# 30 American natives and 45 learners of 7 languages, all reading one paragraph, as
+# recorded and through a simulated phone. A habit's tolerance is at least the rate 90% of
+# the natives stay under. `reliable: false`: the habit doesn't tell natives from learners
+# (AUC, the chance a learner shows it more often than a native, under 0.65, and under 0.75
+# for all but one learners' language): it is still measured, so it can be fixed, but
+# neither counted in the score nor reported as found.
 
 session:
   words_per_line: 6
@@ -26,6 +34,7 @@ session:
 #   lines        words, sentences or all (default): which lines give it chances
 #   threshold    the amount that counts as a hit, for kinds that measure one
 #   tolerance    overrides the session's
+#   reliable     false: measured, but not counted nor reported as found (see above)
 # Which sounds give it chances (for kinds about single sounds), all optional:
 #   phones       labels (AH0), labels without stress mark (AH), vowels or consonants
 #   stress       allowed stress marks of the sound
@@ -40,30 +49,35 @@ habits:
     name: th
     about: The th of "think" and "this" said as another sound, such as s, t, f, d or z.
     kind: substituted
+    tolerance: 0.35  # natives' 90th percentile (voice bench)
     phones: [TH, DH]
   - id: r
     aspect: sounds
     name: r
     about: The r of "red" and "car" said as another sound (a tapped or rolled r) or left out.
     kind: substituted
+    reliable: false  # AUC 0.58; at most 0.74 for one language
     phones: [R]
   - id: v
     aspect: sounds
     name: v
     about: The v of "very" said as b or w.
     kind: substituted
+    reliable: false  # AUC 0.51; 0.53 for Spanish speakers, who merge b and v
     phones: [V]
   - id: z
     aspect: sounds
     name: z
     about: The z of "zoo" and "eyes" said as s.
     kind: substituted
+    tolerance: 0.75  # natives' 90th percentile (voice bench)
     phones: [Z]
   - id: sh-ch
     aspect: sounds
     name: sh, ch, j, zh
     about: The sounds of "ship", "chip", "jump" and "measure" swapped for one another or for s.
     kind: substituted
+    reliable: false  # AUC 0.55
     phones: [SH, CH, JH, ZH]
   - id: y
     aspect: sounds
@@ -76,12 +90,14 @@ habits:
     name: h
     about: The h of "house" left out, or said harsher, from further back in the throat.
     kind: substituted
+    reliable: false  # AUC 0.51: natives drop the h of 'her', 'his' too
     phones: [HH]
   - id: ng
     aspect: sounds
     name: ng
     about: The ng of "sing" said as n, or with a g after it.
     kind: substituted
+    reliable: false  # AUC 0.54
     phones: [NG]
   - id: final-consonants
     aspect: sounds
@@ -113,6 +129,7 @@ habits:
     name: KIT ("ship")
     about: Your KIT vowel lands away from the native one, often toward the vowel of "sheep".
     kind: vowel
+    reliable: false  # AUC 0.61; natives' rate up to 0.71 against one reference voice
     tolerance: 0.35
     phones: [IH]
     stress: "12"
@@ -121,6 +138,7 @@ habits:
     name: FLEECE ("sheep")
     about: Your FLEECE vowel lands away from the native one.
     kind: vowel
+    reliable: false  # AUC 0.57; natives' rate up to 0.84 against one reference voice
     tolerance: 0.35
     phones: [IY]
     stress: "12"
@@ -129,7 +147,7 @@ habits:
     name: DRESS ("bed")
     about: Your DRESS vowel lands away from the native one.
     kind: vowel
-    tolerance: 0.35
+    tolerance: 0.75  # natives' 90th percentile (voice bench)
     phones: [EH]
     stress: "12"
   - id: trap
@@ -138,6 +156,7 @@ habits:
     about: Your TRAP vowel lands away from the native one, often toward the vowel of "cut" or
       "bed".
     kind: vowel
+    reliable: false  # AUC 0.62; found in 25 of 30 natives: American TRAP varies (raised before n, m)
     tolerance: 0.35
     phones: [AE]
     stress: "12"
@@ -154,7 +173,7 @@ habits:
     name: LOT, THOUGHT ("cot", "caught")
     about: Your LOT and THOUGHT vowels land away from the native ones.
     kind: vowel
-    tolerance: 0.45  # LOT and THOUGHT vary most between native speakers
+    tolerance: 0.85  # natives' 90th percentile (voice bench)
     phones: [AA, AO]
     stress: "12"
   - id: foot-goose
@@ -163,6 +182,7 @@ habits:
     about: Your FOOT and GOOSE vowels land away from the native ones (American GOOSE is said
       further forward than in most languages).
     kind: vowel
+    reliable: false  # AUC 0.49; natives' rate up to 1.0
     tolerance: 0.35
     phones: [UH, UW]
     stress: "12"
@@ -181,13 +201,14 @@ habits:
       instead of "bənænə").
     kind: vowel
     phones: [AH0]
-    tolerance: 0.35
+    tolerance: 0.65  # natives' 90th percentile (voice bench)
   - id: flat-diphthongs
     aspect: vowels
     name: Flat diphthongs
     about: The vowels of "face", "goat", "price", "mouth" and "choice" move from one vowel
       to another; yours hardly move.
     kind: flat
+    tolerance: 0.6  # natives' 90th percentile (voice bench)
     phones: [EY, OW, AY, AW, OY]
 
   # ---- voicing ----
@@ -197,6 +218,7 @@ habits:
     about: The b, d, g, v, z... at the end of "cab", "bed", "bag", "have", "eyes" said
       without the voice, like p, t, k, f, s.
     kind: devoiced
+    reliable: false  # AUC 0.48; 0.54 for Russian speakers, who devoice: the measure fails
     phones: [B, D, G, V, DH, Z, ZH, JH]
     position: final
 
@@ -206,6 +228,7 @@ habits:
     name: Long weak vowels
     about: Unstressed vowels as long as stressed ones. English makes them short.
     kind: longer
+    tolerance: 0.35  # natives' 90th percentile (voice bench)
     threshold: 1.5
     phones: [vowels]
     stress: "0"
@@ -215,6 +238,7 @@ habits:
     about: English lengthens a vowel before a voiced consonant at the end of a word ("bead"
       is longer than "beat"); yours stay short, so "bead" can sound like "beat".
     kind: shorter
+    tolerance: 0.45  # natives' 90th percentile (voice bench)
     threshold: 0.75
     phones: [vowels]
     stress: "12"
@@ -227,6 +251,7 @@ habits:
     about: The strongest syllable of the word (longest, loudest, highest) isn't the one the
       native speaker stresses ("deVELop" said "DEvelop").
     kind: stress
+    reliable: false  # AUC 0.60; 0.49 for French speakers
     tolerance: 0.3
 
   # ---- rhythm ----

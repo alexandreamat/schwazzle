@@ -174,8 +174,8 @@ class Example:
 class Standing:
     """What the evidence so far says about one habit.
 
-    state: waiting (no chance yet), checking, found, occasional, cleared, or unavailable
-    (needs the phone recognizer, which isn't running).
+    state: waiting (no chance yet), checking, found, occasional, cleared, unavailable (needs
+    the phone recognizer, which isn't running), or unreliable (habits.yaml: not counted).
     """
 
     habit: Habit
@@ -666,7 +666,9 @@ def judge(
     a, b = 1 + hits, 1 + chances - hits
     p = float(beta.sf(h.tolerance, a, b))
     low, high = beta.interval(confidence, a, b)
-    if h.kind in RECOGNIZED and not recognized:
+    if not h.reliable:
+        state = "unreliable"
+    elif h.kind in RECOGNIZED and not recognized:
         state = "unavailable"
     elif not chances:
         state = "waiting"
@@ -689,7 +691,7 @@ def judge(
     return Standing(h, state, chances, hits, items, p, tuple(examples))
 
 
-DECIDED = frozenset({"found", "occasional", "cleared", "unavailable"})
+DECIDED = frozenset({"found", "occasional", "cleared", "unavailable", "unreliable"})
 
 
 # ---------- the Schwazzle score ----------
@@ -703,7 +705,7 @@ def excess(s: Standing) -> float | None:
     """How far a habit's rate is above its tolerance (what natives do): 0 at or below it, 1
     when every chance is a hit. The rate is pulled toward the tolerance by PRIOR chances.
     None without chances, or when it can't be checked."""
-    if not s.chances or s.state == "unavailable":
+    if not s.chances or s.state in ("unavailable", "unreliable"):
         return None
     t = s.habit.tolerance
     rate = (s.hits + t * PRIOR) / (s.chances + PRIOR)

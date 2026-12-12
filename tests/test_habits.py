@@ -195,6 +195,13 @@ def test_a_session_always_ends() -> None:
     assert habits.judge(_habit(), [], confidence=0.95, min_items=5, progress=1).state == "waiting"
 
 
+def test_unreliable_habits_are_neither_found_nor_scored() -> None:
+    h = replace(_habit(), reliable=False)
+    s = habits.judge(h, _seen(9, 0, 9), confidence=0.95, min_items=5)
+    assert s.state == "unreliable" and habits.excess(s) is None
+    assert habits.score([s]) is None
+
+
 def test_recognizer_habits_need_the_recognizer() -> None:
     h = _habit(kind="substituted")
     s = habits.judge(h, [], confidence=0.95, min_items=5, recognized=False)
@@ -207,7 +214,7 @@ def test_session(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
     s = practice.habits_start(seed=3, confidence=0.9)
     assert s.confidence == 0.9 and practice.habits_status(s.id).confidence == 0.9
     assert s.plan[0].kind == "words" and not s.lines and not s.finished
-    assert all(h.state == "waiting" for h in s.standings)
+    assert all(h.state == ("waiting" if h.habit.reliable else "unreliable") for h in s.standings)
     # the fake aligner gives the sample's words whatever the text: fine for counting
     phones = read_textgrid(SAMPLE_TEXTGRID).phones
     fakes.mishear = {i: "s" for i, p in enumerate(phones) if p.label == "DH"}
