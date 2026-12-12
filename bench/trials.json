@@ -1,0 +1,83 @@
+[
+ {
+  "name": "natives-not-refused",
+  "about": "natives through good setups refused",
+  "value": 0.0,
+  "mark": 0.0,
+  "higher": false,
+  "n": 186,
+  "passed": true
+ },
+ {
+  "name": "bad-setups-do-not-mislead",
+  "about": "natives' takes through bad setups scored more than 10 points off the clean take",
+  "value": 0.014925373134328358,
+  "mark": 0.05,
+  "higher": false,
+  "n": 67,
+  "passed": true
+ },
+ {
+  "name": "natives-score-high",
+  "about": "natives' median score, as recorded",
+  "value": 97.99999999999999,
+  "mark": 90.0,
+  "higher": true,
+  "n": 128,
+  "passed": true
+ },
+ {
+  "name": "setup-changes-little",
+  "about": "points a good setup moves a native's score (median)",
+  "value": 1.483516483516489,
+  "mark": 5.0,
+  "higher": false,
+  "n": 58,
+  "passed": true
+ },
+ {
+  "name": "fair-setup-changes-little",
+  "about": "points a fair setup moves a native's score (median)",
+  "value": 1.6724941724941758,
+  "mark": 10.0,
+  "higher": false,
+  "n": 116,
+  "passed": true
+ },
+ {
+  "name": "habits-within-tolerance",
+  "about": "habits natives show more often than their tolerance (as recorded)",
+  "value": 0,
+  "mark": 0,
+  "higher": false,
+  "n": 30,
+  "passed": true
+ },
+ {
+  "name": "learners-below-natives",
+  "about": "chance a native speaker scores above a learner (AUC)",
+  "value": 0.8940476190476191,
+  "mark": 0.85,
+  "higher": true,
+  "n": 86,
+  "passed": true
+ },
+ {
+  "name": "agrees-with-experts",
+  "about": "rank agreement with speechocean762's experts, per speaker (Spearman)",
+  "value": 0.7815052697530807,
+  "mark": 0.5,
+  "higher": true,
+  "n": 30,
+  "passed": true
+ },
+ {
+  "name": "agrees-with-experts-per-line",
+  "about": "the same, per sentence",
+  "value": 0.43336986486583917,
+  "mark": 0.3,
+  "higher": true,
+  "n": 180,
+  "passed": true
+ }
+]

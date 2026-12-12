@@ -1,0 +1,2105 @@
+{
+ "metrics": {
+  "clean": {
+   "n": {
+    "native": 30,
+    "learner": 44,
+    "synthetic": 20
+   },
+   "points": {
+    "native": {
+     "p10": 45.41487594461591,
+     "median": 84.5277445813087,
+     "p90": 100.0
+    },
+    "learner": {
+     "p10": 0.0629598793996854,
+     "median": 5.340001442775055,
+     "p90": 40.96121869558314
+    },
+    "synthetic": {
+     "p10": 66.23869574663341,
+     "median": 86.38227859640756,
+     "p90": 100.0
+    }
+   },
+   "auc_points": 0.9818181818181818,
+   "schwazzle": {
+    "native": {
+     "p10": 97.06666666666668,
+     "median": 98.66666666666667,
+     "p90": 100.0
+    },
+    "learner": {
+     "p10": 86.4196287372758,
+     "median": 95.0012093641126,
+     "p90": 98.77801902398676
+    },
+    "synthetic": {
+     "p10": 95.59583333333333,
+     "median": 100.0,
+     "p90": 100.0
+    }
+   },
+   "auc_schwazzle": 0.8299242424242425,
+   "spearman": 0.5446595298239573,
+   "native_found": {
+    "schwa": 2,
+    "weak-vowels-long": 1,
+    "th": 1,
+    "flat-diphthongs": 1
+   },
+   "native_found_mean": 0.16666666666666666,
+   "learner_found_mean": 1.75
+  },
+  "phone": {
+   "n": {
+    "native": 30,
+    "learner": 45,
+    "synthetic": 20
+   },
+   "points": {
+    "native": {
+     "p10": 41.785601373928635,
+     "median": 77.71018378340706,
+     "p90": 97.99229536740339
+    },
+    "learner": {
+     "p10": 0.13733108712880943,
+     "median": 6.841166189422457,
+     "p90": 38.24457757678442
+    },
+    "synthetic": {
+     "p10": 57.913250933658105,
+     "median": 74.89830743774752,
+     "p90": 88.9017633239515
+    }
+   },
+   "auc_points": 0.9629629629629629,
+   "schwazzle": {
+    "native": {
+     "p10": 93.30909090909091,
+     "median": 98.64646464646465,
+     "p90": 100.0
+    },
+    "learner": {
+     "p10": 86.44982369780756,
+     "median": 94.14742179863148,
+     "p90": 98.28791208791209
+    },
+    "synthetic": {
+     "p10": 95.17400793650795,
+     "median": 98.75,
+     "p90": 100.0
+    }
+   },
+   "auc_schwazzle": 0.8092592592592592,
+   "spearman": 0.4721435987149213,
+   "native_found": {
+    "flat-diphthongs": 4,
+    "th": 3,
+    "schwa": 2,
+    "z": 1,
+    "weak-vowels-long": 1,
+    "lengthening-before-voiced": 1
+   },
+   "native_found_mean": 0.4,
+   "learner_found_mean": 1.7333333333333334
+  },
+  "phone_delta": {
+   "points": {
+    "p10": -14.251951118171524,
+    "median": -0.9140681119855678,
+    "p90": 7.133696012474786
+   },
+   "schwazzle": {
+    "p10": -3.807440925087982,
+    "median": 0.0,
+    "p90": 1.6042152292152183
+   }
+  },
+  "fit": {
+   "spearman": 0.5411877976923914,
+   "weights": {
+    "lengthening-before-voiced": 0.8898800340390005,
+    "weak-vowels-long": 0.8483946359356853,
+    "pauses": 0.4444017321983254,
+    "th": 0.27458357966282254,
+    "z": 0.17978643589034765,
+    "even-rhythm": 0.1784643155303754,
+    "flat-pitch": 0.1187371710612691,
+    "dress": 0.0011962518140127918
+   },
+   "baseline": 0.39686224994368835
+  }
+ },
+ "speakers": [
+  {
+   "speaker": "kokoro-af_alloy",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 86.81130967657758,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_alloy",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 65.84662078265445,
+   "schwazzle": 95.33333333333334,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_aoede",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 93.20139200541404,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_aoede",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 85.50015269977504,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_bella",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 100.0,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_bella",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 88.84933192056171,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_heart",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 94.13945611637874,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_heart",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 81.26602272287357,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_jessica",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 85.68520260320857,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_jessica",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 72.67301314651866,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_kore",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 100.0,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_kore",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 89.37364595445962,
+   "schwazzle": 95.33333333333334,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_nicole",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 81.52203679992888,
+   "schwazzle": 92.22222222222223,
+   "found": [
+    "z"
+   ]
+  },
+  {
+   "speaker": "kokoro-af_nicole",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 80.75784790815646,
+   "schwazzle": 92.22222222222223,
+   "found": [
+    "z"
+   ]
+  },
+  {
+   "speaker": "kokoro-af_nova",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 94.98829301724719,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_nova",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 77.16399955838938,
+   "schwazzle": 96.05042016806723,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_river",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 90.02960977680024,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_river",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 82.244672355032,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_sarah",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 90.95811222931636,
+   "schwazzle": 95.33333333333334,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_sarah",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 83.37970483778696,
+   "schwazzle": 95.33333333333334,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_sky",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 89.78155329365529,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-af_sky",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 68.25423652263183,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_adam",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 84.52025398648759,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_adam",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 45.879662167495944,
+   "schwazzle": 98.75,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_echo",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 81.16286752459308,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_echo",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 59.250316352120564,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_eric",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 66.76728901879298,
+   "schwazzle": 95.625,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_eric",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 65.00036336839985,
+   "schwazzle": 93.74007936507937,
+   "found": [
+    "schwa"
+   ]
+  },
+  {
+   "speaker": "kokoro-am_fenrir",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 85.95324751623752,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_fenrir",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 77.12360172897638,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_liam",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 78.34083619665849,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_liam",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 68.82979251014814,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_michael",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 100.0,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_michael",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 95.11071197051665,
+   "schwazzle": 98.75,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_onyx",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 74.10234058921313,
+   "schwazzle": 98.75,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_onyx",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 59.35103167968743,
+   "schwazzle": 98.75,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_puck",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 61.481356297197294,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_puck",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 59.72839988833777,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_santa",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "clean",
+   "points": 5.22872082554855,
+   "schwazzle": 97.5,
+   "found": []
+  },
+  {
+   "speaker": "kokoro-am_santa",
+   "group": "synthetic",
+   "language": "english",
+   "condition": "phone",
+   "points": 0.7996495849576334,
+   "schwazzle": 98.75,
+   "found": []
+  },
+  {
+   "speaker": "saa-english79",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 94.27850281215046,
+   "schwazzle": 98.89888337468983,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-english79",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 88.72406338642689,
+   "schwazzle": 97.37179487179488,
+   "found": [
+    "th"
+   ]
+  },
+  {
+   "speaker": "saa-english425",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 100.0,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english425",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 100.0,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english177",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 87.9729391624023,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english177",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 74.88615622405717,
+   "schwazzle": 93.0909090909091,
+   "found": [
+    "flat-diphthongs"
+   ]
+  },
+  {
+   "speaker": "saa-english204",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 90.54844021726298,
+   "schwazzle": 98.71212121212122,
+   "found": []
+  },
+  {
+   "speaker": "saa-english204",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 85.3337254094925,
+   "schwazzle": 98.75,
+   "found": []
+  },
+  {
+   "speaker": "saa-english462",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 94.1764539875116,
+   "schwazzle": 99.96212121212122,
+   "found": []
+  },
+  {
+   "speaker": "saa-english462",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 77.61435921874036,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "saa-english211",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 72.6027409822165,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english211",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 64.20893858753087,
+   "schwazzle": 98.75,
+   "found": []
+  },
+  {
+   "speaker": "saa-english497",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 68.00096867672691,
+   "schwazzle": 98.62626262626263,
+   "found": []
+  },
+  {
+   "speaker": "saa-english497",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 62.91452176783044,
+   "schwazzle": 98.62626262626263,
+   "found": []
+  },
+  {
+   "speaker": "saa-english18",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 100.0,
+   "schwazzle": 92.47619047619048,
+   "found": [
+    "schwa"
+   ]
+  },
+  {
+   "speaker": "saa-english18",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 11.860697389909197,
+   "schwazzle": 91.7037037037037,
+   "found": [
+    "z",
+    "flat-diphthongs"
+   ]
+  },
+  {
+   "speaker": "saa-english588",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 92.99310556931208,
+   "schwazzle": 97.33333333333334,
+   "found": []
+  },
+  {
+   "speaker": "saa-english588",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 71.50522279829148,
+   "schwazzle": 97.33333333333334,
+   "found": []
+  },
+  {
+   "speaker": "saa-english590",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 78.31349550575169,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english590",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 79.42006704452095,
+   "schwazzle": 96.15880893300248,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-english386",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 55.1058046346174,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "saa-english386",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 56.1848068742141,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "saa-english629",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 94.5939261334553,
+   "schwazzle": 93.56862745098039,
+   "found": [
+    "schwa"
+   ]
+  },
+  {
+   "speaker": "saa-english629",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 85.52436600917346,
+   "schwazzle": 89.35574229691876,
+   "found": [
+    "schwa"
+   ]
+  },
+  {
+   "speaker": "saa-english184",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 99.29806494256911,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english184",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 97.88670321902596,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "saa-english109",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 100.0,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "saa-english109",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 99.1062403308065,
+   "schwazzle": 93.93939393939394,
+   "found": [
+    "flat-diphthongs"
+   ]
+  },
+  {
+   "speaker": "saa-english531",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 91.23088385210633,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "saa-english531",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 80.42638903027758,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "saa-english277",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 94.71134544990515,
+   "schwazzle": 94.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english277",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 83.33830384244251,
+   "schwazzle": 93.33333333333333,
+   "found": []
+  },
+  {
+   "speaker": "saa-english517",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 87.66327983883102,
+   "schwazzle": 97.81818181818181,
+   "found": []
+  },
+  {
+   "speaker": "saa-english517",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 84.29284879526372,
+   "schwazzle": 97.19696969696969,
+   "found": [
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-english96",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 52.98317050276966,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "saa-english96",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 54.23242036290531,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "saa-english639",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 62.90351755130506,
+   "schwazzle": 97.36596736596736,
+   "found": []
+  },
+  {
+   "speaker": "saa-english639",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 56.772461000559915,
+   "schwazzle": 97.36596736596736,
+   "found": []
+  },
+  {
+   "speaker": "saa-english438",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 63.92750990397837,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "saa-english438",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 72.13787391730125,
+   "schwazzle": 99.63369963369964,
+   "found": []
+  },
+  {
+   "speaker": "saa-english461",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 22.651620391943762,
+   "schwazzle": 97.81818181818181,
+   "found": []
+  },
+  {
+   "speaker": "saa-english461",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 19.40419621490952,
+   "schwazzle": 95.76911976911977,
+   "found": [
+    "schwa"
+   ]
+  },
+  {
+   "speaker": "saa-english178",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 74.34141483504412,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english178",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 63.3386426130796,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english382",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 100.0,
+   "schwazzle": 98.75,
+   "found": []
+  },
+  {
+   "speaker": "saa-english382",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 98.94262470280019,
+   "schwazzle": 98.75,
+   "found": []
+  },
+  {
+   "speaker": "saa-english424",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 77.74206926497106,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english424",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 86.77161734395963,
+   "schwazzle": 97.88034188034189,
+   "found": [
+    "th"
+   ]
+  },
+  {
+   "speaker": "saa-english415",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 38.09926078411309,
+   "schwazzle": 97.88034188034189,
+   "found": [
+    "th"
+   ]
+  },
+  {
+   "speaker": "saa-english415",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 38.898911981016504,
+   "schwazzle": 94.4045584045584,
+   "found": [
+    "th"
+   ]
+  },
+  {
+   "speaker": "saa-english328",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 43.040721194585394,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english328",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 42.10634463980776,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "saa-english124",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 68.70300712377825,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english124",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 77.80600834807376,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english536",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 87.59998071538052,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english536",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 91.06335320103176,
+   "schwazzle": 98.66666666666667,
+   "found": []
+  },
+  {
+   "speaker": "saa-english1",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 45.67867091684152,
+   "schwazzle": 98.75,
+   "found": []
+  },
+  {
+   "speaker": "saa-english1",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 51.6160265103803,
+   "schwazzle": 98.75,
+   "found": []
+  },
+  {
+   "speaker": "saa-english423",
+   "group": "native",
+   "language": "english",
+   "condition": "clean",
+   "points": 81.45550844723685,
+   "schwazzle": 97.66666666666667,
+   "found": [
+    "flat-diphthongs"
+   ]
+  },
+  {
+   "speaker": "saa-english423",
+   "group": "native",
+   "language": "english",
+   "condition": "phone",
+   "points": 78.39274883969678,
+   "schwazzle": 97.66666666666667,
+   "found": [
+    "flat-diphthongs"
+   ]
+  },
+  {
+   "speaker": "saa-spanish182",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 13.586859337761664,
+   "schwazzle": 94.77009549590196,
+   "found": [
+    "vowel-before-s",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-spanish182",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 41.63911091126911,
+   "schwazzle": 94.14742179863148,
+   "found": [
+    "vowel-before-s",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-spanish62",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 3.618770998459381,
+   "schwazzle": 96.64365741785097,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-spanish62",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 2.3627767033731595,
+   "schwazzle": 95.74272786037493,
+   "found": []
+  },
+  {
+   "speaker": "saa-spanish18",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 5.593739857875958,
+   "schwazzle": 89.70847432137755,
+   "found": [
+    "th",
+    "z",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-spanish18",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 10.143550195619053,
+   "schwazzle": 92.71561771561771,
+   "found": [
+    "z"
+   ]
+  },
+  {
+   "speaker": "saa-spanish174",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 8.817147351339958,
+   "schwazzle": 88.98629148629149,
+   "found": [
+    "th",
+    "vowel-before-s",
+    "weak-vowels-long",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-spanish174",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 14.90095752795553,
+   "schwazzle": 94.83405483405484,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-spanish171",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 21.820649992042405,
+   "schwazzle": 86.48708154590507,
+   "found": [
+    "th",
+    "z",
+    "schwa",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-spanish171",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 22.430738912777603,
+   "schwazzle": 90.90094851385174,
+   "found": [
+    "th",
+    "z"
+   ]
+  },
+  {
+   "speaker": "saa-spanish204",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 0.02092506929205653,
+   "schwazzle": 96.70454545454545,
+   "found": []
+  },
+  {
+   "speaker": "saa-spanish204",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 0.1492664329681207,
+   "schwazzle": 96.70454545454545,
+   "found": []
+  },
+  {
+   "speaker": "saa-spanish82",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 45.31514585974377,
+   "schwazzle": 93.92788662949954,
+   "found": [
+    "weak-vowels-long",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-spanish82",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 4.578398852871562,
+   "schwazzle": 93.81879880871816,
+   "found": [
+    "vowel-before-s",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-spanish229",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 19.394513236505908,
+   "schwazzle": 93.31876456876456,
+   "found": [
+    "th",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-spanish229",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 7.4237305585488125,
+   "schwazzle": 91.11523892773893,
+   "found": [
+    "th",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-spanish149",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 2.6162508072624466,
+   "schwazzle": 80.98529942279941,
+   "found": [
+    "th",
+    "schwa",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-spanish149",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 5.077758640545204,
+   "schwazzle": 86.39995868826513,
+   "found": [
+    "th",
+    "schwa",
+    "weak-vowels-long",
+    "lengthening-before-voiced",
+    "pauses"
+   ]
+  },
+  {
+   "speaker": "saa-spanish85",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 0.44973567435948536,
+   "schwazzle": 91.90114544953255,
+   "found": [
+    "z",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-spanish85",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 6.79075905588525,
+   "schwazzle": 96.15880893300248,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-spanish95",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 17.155830926937817,
+   "schwazzle": 86.47976859741566,
+   "found": [
+    "th",
+    "weak-vowels-long",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-spanish95",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 21.76292607180187,
+   "schwazzle": 90.83872989755342,
+   "found": [
+    "final-consonants",
+    "schwa",
+    "weak-vowels-long",
+    "pauses"
+   ]
+  },
+  {
+   "speaker": "saa-spanish128",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 51.18089618279238,
+   "schwazzle": 98.62626262626263,
+   "found": []
+  },
+  {
+   "speaker": "saa-spanish128",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 46.18475489893856,
+   "schwazzle": 95.55555555555554,
+   "found": [
+    "z"
+   ]
+  },
+  {
+   "speaker": "saa-spanish21",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 5.0862630276741525,
+   "schwazzle": 87.00428044178044,
+   "found": [
+    "th",
+    "z",
+    "schwa",
+    "weak-vowels-long",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-spanish21",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 6.841166189422457,
+   "schwazzle": 85.4989801864802,
+   "found": [
+    "th",
+    "z",
+    "final-consonants",
+    "schwa",
+    "weak-vowels-long",
+    "pauses"
+   ]
+  },
+  {
+   "speaker": "saa-spanish133",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 1.0478527573548095,
+   "schwazzle": 96.40442890442891,
+   "found": [
+    "th",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-spanish133",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 2.471480404508886,
+   "schwazzle": 97.98076923076923,
+   "found": [
+    "th"
+   ]
+  },
+  {
+   "speaker": "saa-spanish69",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "clean",
+   "points": 47.308554449298654,
+   "schwazzle": 97.3053613053613,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-spanish69",
+   "group": "learner",
+   "language": "spanish",
+   "condition": "phone",
+   "points": 62.995866531793816,
+   "schwazzle": 96.48218448218448,
+   "found": [
+    "z"
+   ]
+  },
+  {
+   "speaker": "saa-mandarin60",
+   "group": "learner",
+   "language": "mandarin",
+   "condition": "clean",
+   "points": 21.371451432868735,
+   "schwazzle": 86.51491624546652,
+   "found": [
+    "z",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-mandarin60",
+   "group": "learner",
+   "language": "mandarin",
+   "condition": "phone",
+   "points": 19.612186929616158,
+   "schwazzle": 93.1037851037851,
+   "found": [
+    "z"
+   ]
+  },
+  {
+   "speaker": "saa-mandarin80",
+   "group": "learner",
+   "language": "mandarin",
+   "condition": "clean",
+   "points": 0.0005755982143738382,
+   "schwazzle": 84.65156371406371,
+   "found": [
+    "th",
+    "z",
+    "flat-diphthongs",
+    "weak-vowels-long",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-mandarin80",
+   "group": "learner",
+   "language": "mandarin",
+   "condition": "phone",
+   "points": 0.004875255851168554,
+   "schwazzle": 86.52462121212122,
+   "found": [
+    "th",
+    "z",
+    "final-consonants",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-mandarin108",
+   "group": "learner",
+   "language": "mandarin",
+   "condition": "clean",
+   "points": 0.3603336847974649,
+   "schwazzle": 90.6022866022866,
+   "found": [
+    "th",
+    "z",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-mandarin108",
+   "group": "learner",
+   "language": "mandarin",
+   "condition": "phone",
+   "points": 0.06315648382013032,
+   "schwazzle": 92.02113582008555,
+   "found": [
+    "th",
+    "z",
+    "final-consonants",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-mandarin122",
+   "group": "learner",
+   "language": "mandarin",
+   "condition": "clean",
+   "points": 1.2268503809789673,
+   "schwazzle": 93.36756993006993,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-mandarin122",
+   "group": "learner",
+   "language": "mandarin",
+   "condition": "phone",
+   "points": 1.5985056149779002,
+   "schwazzle": 93.68808275058275,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-mandarin82",
+   "group": "learner",
+   "language": "mandarin",
+   "condition": "clean",
+   "points": 0.004493472359230623,
+   "schwazzle": 89.7597313081184,
+   "found": [
+    "z",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-mandarin82",
+   "group": "learner",
+   "language": "mandarin",
+   "condition": "phone",
+   "points": 0.26814126212838574,
+   "schwazzle": 89.8128054740958,
+   "found": [
+    "z",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-arabic191",
+   "group": "learner",
+   "language": "arabic",
+   "condition": "clean",
+   "points": 23.75551027533275,
+   "schwazzle": 98.79002717712395,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-arabic191",
+   "group": "learner",
+   "language": "arabic",
+   "condition": "phone",
+   "points": 24.0740335824801,
+   "schwazzle": 92.9341053212021,
+   "found": [
+    "z",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-arabic201",
+   "group": "learner",
+   "language": "arabic",
+   "condition": "clean",
+   "points": 2.6696789437942954,
+   "schwazzle": 89.87169693052046,
+   "found": [
+    "schwa",
+    "weak-vowels-long",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-arabic201",
+   "group": "learner",
+   "language": "arabic",
+   "condition": "phone",
+   "points": 11.574702316089969,
+   "schwazzle": 92.14807414807414,
+   "found": [
+    "weak-vowels-long",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-arabic107",
+   "group": "learner",
+   "language": "arabic",
+   "condition": "clean",
+   "points": 2.000828415951437,
+   "schwazzle": 98.75,
+   "found": []
+  },
+  {
+   "speaker": "saa-arabic107",
+   "group": "learner",
+   "language": "arabic",
+   "condition": "phone",
+   "points": 1.778651182804261,
+   "schwazzle": 98.71212121212122,
+   "found": []
+  },
+  {
+   "speaker": "saa-arabic142",
+   "group": "learner",
+   "language": "arabic",
+   "condition": "clean",
+   "points": 6.80728093986402,
+   "schwazzle": 95.9469696969697,
+   "found": [
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-arabic142",
+   "group": "learner",
+   "language": "arabic",
+   "condition": "phone",
+   "points": 15.330560550968894,
+   "schwazzle": 97.19696969696969,
+   "found": [
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-arabic186",
+   "group": "learner",
+   "language": "arabic",
+   "condition": "clean",
+   "points": 6.299552936459688,
+   "schwazzle": 95.61771561771562,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-arabic186",
+   "group": "learner",
+   "language": "arabic",
+   "condition": "phone",
+   "points": 4.3317496817858565,
+   "schwazzle": 90.67644183773216,
+   "found": [
+    "z",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-french64",
+   "group": "learner",
+   "language": "french",
+   "condition": "clean",
+   "points": 4.169818694556719,
+   "schwazzle": 96.08705020469726,
+   "found": [
+    "th"
+   ]
+  },
+  {
+   "speaker": "saa-french64",
+   "group": "learner",
+   "language": "french",
+   "condition": "phone",
+   "points": 8.413092231381022,
+   "schwazzle": 89.824423942071,
+   "found": [
+    "th",
+    "z"
+   ]
+  },
+  {
+   "speaker": "saa-french69",
+   "group": "learner",
+   "language": "french",
+   "condition": "clean",
+   "points": 0.7743798683134704,
+   "schwazzle": 94.38171021472729,
+   "found": [
+    "schwa",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-french69",
+   "group": "learner",
+   "language": "french",
+   "condition": "phone",
+   "points": 4.429095508332533,
+   "schwazzle": 95.68120768120768,
+   "found": [
+    "th",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-french4",
+   "group": "learner",
+   "language": "french",
+   "condition": "clean",
+   "points": 0.5324468273328475,
+   "schwazzle": 85.75470281352634,
+   "found": [
+    "th",
+    "schwa",
+    "weak-vowels-long",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-french4",
+   "group": "learner",
+   "language": "french",
+   "condition": "phone",
+   "points": 1.0586953370202323,
+   "schwazzle": 84.19121238238884,
+   "found": [
+    "th",
+    "z",
+    "schwa",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-french29",
+   "group": "learner",
+   "language": "french",
+   "condition": "clean",
+   "points": 23.5145152606578,
+   "schwazzle": 95.7986588574824,
+   "found": [
+    "schwa",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-french29",
+   "group": "learner",
+   "language": "french",
+   "condition": "phone",
+   "points": 29.519814767286977,
+   "schwazzle": 97.01010101010101,
+   "found": [
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-french44",
+   "group": "learner",
+   "language": "french",
+   "condition": "clean",
+   "points": 17.868658389096232,
+   "schwazzle": 86.39385451150157,
+   "found": [
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-french44",
+   "group": "learner",
+   "language": "french",
+   "condition": "phone",
+   "points": 25.34207124340631,
+   "schwazzle": 78.16516816516817,
+   "found": [
+    "th",
+    "z",
+    "schwa",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-korean34",
+   "group": "learner",
+   "language": "korean",
+   "condition": "clean",
+   "points": 0.19401591850348485,
+   "schwazzle": 84.3947163947164,
+   "found": [
+    "th",
+    "z",
+    "schwa",
+    "weak-vowels-long",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-korean34",
+   "group": "learner",
+   "language": "korean",
+   "condition": "phone",
+   "points": 0.1293741899026019,
+   "schwazzle": 83.38554382577152,
+   "found": [
+    "th",
+    "z",
+    "weak-vowels-long",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-korean90",
+   "group": "learner",
+   "language": "korean",
+   "condition": "clean",
+   "points": 45.90416458168148,
+   "schwazzle": 100.0,
+   "found": []
+  },
+  {
+   "speaker": "saa-korean90",
+   "group": "learner",
+   "language": "korean",
+   "condition": "phone",
+   "points": 60.797652904091635,
+   "schwazzle": 98.3003663003663,
+   "found": []
+  },
+  {
+   "speaker": "saa-korean23",
+   "group": "learner",
+   "language": "korean",
+   "condition": "clean",
+   "points": 0.013556858481145677,
+   "schwazzle": 95.6537512666545,
+   "found": [
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-korean23",
+   "group": "learner",
+   "language": "korean",
+   "condition": "phone",
+   "points": 0.6251034324785611,
+   "schwazzle": 92.45332445332446,
+   "found": [
+    "schwa",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-korean80",
+   "group": "learner",
+   "language": "korean",
+   "condition": "clean",
+   "points": 58.67265272486655,
+   "schwazzle": 97.33333333333333,
+   "found": []
+  },
+  {
+   "speaker": "saa-korean80",
+   "group": "learner",
+   "language": "korean",
+   "condition": "phone",
+   "points": 51.453273510388605,
+   "schwazzle": 96.88888888888889,
+   "found": [
+    "z"
+   ]
+  },
+  {
+   "speaker": "saa-korean52",
+   "group": "learner",
+   "language": "korean",
+   "condition": "clean",
+   "points": 1.1440449650627589,
+   "schwazzle": 98.42365967365967,
+   "found": []
+  },
+  {
+   "speaker": "saa-korean52",
+   "group": "learner",
+   "language": "korean",
+   "condition": "phone",
+   "points": 2.2071516250362126,
+   "schwazzle": 97.56993006993007,
+   "found": []
+  },
+  {
+   "speaker": "saa-russian62",
+   "group": "learner",
+   "language": "russian",
+   "condition": "clean",
+   "points": 7.523920724442144,
+   "schwazzle": 91.73737373737374,
+   "found": [
+    "th",
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-russian62",
+   "group": "learner",
+   "language": "russian",
+   "condition": "phone",
+   "points": 11.24089110893014,
+   "schwazzle": 89.1026751026751,
+   "found": [
+    "th",
+    "z"
+   ]
+  },
+  {
+   "speaker": "saa-russian7",
+   "group": "learner",
+   "language": "russian",
+   "condition": "clean",
+   "points": 10.72441817263534,
+   "schwazzle": 95.23232323232324,
+   "found": [
+    "z",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-russian7",
+   "group": "learner",
+   "language": "russian",
+   "condition": "phone",
+   "points": 20.337804342122055,
+   "schwazzle": 96.84848484848484,
+   "found": [
+    "z"
+   ]
+  },
+  {
+   "speaker": "saa-russian65",
+   "group": "learner",
+   "language": "russian",
+   "condition": "clean",
+   "points": 30.80205531254153,
+   "schwazzle": 97.95454545454545,
+   "found": []
+  },
+  {
+   "speaker": "saa-russian65",
+   "group": "learner",
+   "language": "russian",
+   "condition": "phone",
+   "points": 33.15277757505736,
+   "schwazzle": 96.43939393939394,
+   "found": [
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-russian27",
+   "group": "learner",
+   "language": "russian",
+   "condition": "clean",
+   "points": 2.605422352528788,
+   "schwazzle": 99.96212121212122,
+   "found": []
+  },
+  {
+   "speaker": "saa-russian27",
+   "group": "learner",
+   "language": "russian",
+   "condition": "phone",
+   "points": 0.9306481199830994,
+   "schwazzle": 99.375,
+   "found": []
+  },
+  {
+   "speaker": "saa-russian9",
+   "group": "learner",
+   "language": "russian",
+   "condition": "phone",
+   "points": 32.887988614915315,
+   "schwazzle": 92.86868686868686,
+   "found": [
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-hindi4",
+   "group": "learner",
+   "language": "hindi",
+   "condition": "clean",
+   "points": 1.099687125083519,
+   "schwazzle": 97.49214226633582,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-hindi4",
+   "group": "learner",
+   "language": "hindi",
+   "condition": "phone",
+   "points": 0.4193849208367267,
+   "schwazzle": 98.45917523336878,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-hindi33",
+   "group": "learner",
+   "language": "hindi",
+   "condition": "clean",
+   "points": 18.743693517213494,
+   "schwazzle": 99.15151515151514,
+   "found": []
+  },
+  {
+   "speaker": "saa-hindi33",
+   "group": "learner",
+   "language": "hindi",
+   "condition": "phone",
+   "points": 21.727979419941587,
+   "schwazzle": 98.62626262626263,
+   "found": []
+  },
+  {
+   "speaker": "saa-hindi8",
+   "group": "learner",
+   "language": "hindi",
+   "condition": "clean",
+   "points": 8.140509593040383,
+   "schwazzle": 99.86596736596736,
+   "found": []
+  },
+  {
+   "speaker": "saa-hindi8",
+   "group": "learner",
+   "language": "hindi",
+   "condition": "phone",
+   "points": 2.007392139764554,
+   "schwazzle": 98.26923076923077,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-hindi26",
+   "group": "learner",
+   "language": "hindi",
+   "condition": "clean",
+   "points": 0.05821792558764427,
+   "schwazzle": 95.46717395507717,
+   "found": [
+    "weak-vowels-long"
+   ]
+  },
+  {
+   "speaker": "saa-hindi26",
+   "group": "learner",
+   "language": "hindi",
+   "condition": "phone",
+   "points": 0.05956351971570645,
+   "schwazzle": 94.22550567711858,
+   "found": [
+    "weak-vowels-long",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-hindi25",
+   "group": "learner",
+   "language": "hindi",
+   "condition": "clean",
+   "points": 0.07402443829444807,
+   "schwazzle": 93.8111888111888,
+   "found": [
+    "th",
+    "lengthening-before-voiced"
+   ]
+  },
+  {
+   "speaker": "saa-hindi25",
+   "group": "learner",
+   "language": "hindi",
+   "condition": "phone",
+   "points": 0.041089613609814404,
+   "schwazzle": 94.40850815850816,
+   "found": [
+    "lengthening-before-voiced"
+   ]
+  }
+ ]
+}
