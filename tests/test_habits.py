@@ -422,3 +422,22 @@ def test_merger(sample: Analysis) -> None:
     a = load().with_mergers(["cot-caught"])
     seen = habits.observe(a.habits, SENTENCE, compare(sample, merged, a), sample, merged, a)
     assert not [o for o in seen if o.habit == "lot-thought-merger"]
+
+
+def test_aspiration(sample: Analysis) -> None:
+    """The p of "superlative" (before the stressed vowel) is aspirated in the sample: said
+    with the voice starting at once, it is a hit; as the native says it, not."""
+    p = next(x for x in sample.phones if x.word == "superlative" and x.phone == "P")
+    assert p.vot is not None and p.vot > 0.04
+    [kept] = _observe(sample, sample)["aspiration"]
+    assert not kept.hit
+    flat = _change(sample, "superlative", "P", vot=0.01)
+    [lost] = _observe(sample, flat)["aspiration"]
+    assert lost.hit and lost.item == "superlative"
+
+
+def test_vot_saved(sample: Analysis) -> None:
+    from schwazzle.measure import Phone
+
+    [row] = [r for r in sample.rows() if r["word"] == "superlative" and r["phone"] == "P"]
+    assert Phone.of_row(row).vot == pytest.approx(row["vot_ms"] / 1000)

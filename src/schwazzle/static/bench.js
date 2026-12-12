@@ -51,7 +51,7 @@ function drawBench() {
   const fitted = all.some((r) => r.scores?.american != null);
   const ys = [...(fitted ? [["american", "% American"]] : []), ["overall", "overall"], ...accent.parts.map((p) => [p.id, p.name])];
   if (!fitted && bench.y === "american") bench.y = "overall";
-  body.innerHTML = `<div class="bench-controls">
+  body.innerHTML = `${benchHeadline(all)}<div class="bench-controls">
       <label>Recording <select id="bench-condition">${opts([["clean", "as recorded"], ["phone", "through a phone"]], bench.condition)}</select></label>
       <label>Across <select id="bench-x">${opts([["classifier", "the classifier"], ["rating", "your ear"]], bench.x)}</select></label>
       <label>Up <select id="bench-y">${opts(ys.map(([v, n]) => [v, "Schwazzle: " + n]), bench.y)}</select></label>
@@ -68,7 +68,7 @@ function drawBench() {
 }
 
 function benchScatter(box, rows) {
-  const W = Math.min(width(box), 560), H = W, pad = 40, X = (v) => pad + v / 100 * (W - pad - 10), Y = (v) => H - pad - v / 100 * (H - pad - 10);
+  const W = Math.min(width(box), 560), H = W, pad = 44, X = (v) => pad + v / 100 * (W - pad - 10), Y = (v) => H - pad - v / 100 * (H - pad - 10);
   const col = { native: C.ref, learner: C.you, synthetic: C.muted };
   let s = "";
   for (const v of [0, 25, 50, 75, 100]) {
@@ -77,7 +77,7 @@ function benchScatter(box, rows) {
   }
   s += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(100)}" y2="${Y(100)}" stroke="${C.axis}" stroke-dasharray="4 4"/>`;
   s += `<text x="${(X(0) + X(100)) / 2}" y="${H - 6}" text-anchor="middle" style="font-size:12px;fill:${C.fg}">${esc(benchAxisName(bench.x))}</text>`;
-  s += `<text transform="translate(11 ${(Y(0) + Y(100)) / 2}) rotate(-90)" text-anchor="middle" style="font-size:12px;fill:${C.fg}">${esc(benchAxisName(bench.y))}</text>`;
+  s += `<text transform="translate(14 ${(Y(0) + Y(100)) / 2}) rotate(-90)" text-anchor="middle" style="font-size:12px;fill:${C.fg}">${esc(benchAxisName(bench.y))}</text>`;
   for (const r of rows) {
     const x = benchValue(r, bench.x), y = benchValue(r, bench.y);
     if (x == null || y == null) continue;
@@ -199,4 +199,25 @@ async function benchOpenInLab(id, row) {
     $("drill-status").insertAdjacentHTML("beforeend", `<p class="small">A bench speaker's take. <a href="#/bench" onclick="openBench(); return false;">↩ Back to the bench</a></p>`);
     renderDrill();
   } catch (e) { problem($("bench-status"), "BENCH-OPEN", e.message); }
+}
+
+// The headline: how well Schwazzle tracks the classifier (and the owner's ear), as recorded.
+// With the % American fitted, the left-out correlation (each speaker predicted by a line
+// fitted without them); before, the overall score's.
+function benchHeadline(all) {
+  const rows = all.filter((r) => r.condition === "clean");
+  const pair = (fx, fy) => {
+    const p = rows.map((r) => [fx(r), fy(r)]).filter(([x, y]) => x != null && y != null);
+    return p.length >= 3 ? { r: pearson(p.map((q) => q[0]), p.map((q) => q[1])), n: p.length } : null;
+  };
+  const fit = accent.american, ours = (r) => r.scores?.american ?? r.scores?.overall;
+  const vsClassifier = fit ? { r: fit.left_out_r, n: fit.speakers } : pair(ours, (r) => r.classifier);
+  const vsEar = pair(ours, (r) => r.rating), earVsClassifier = pair((r) => r.rating, (r) => r.classifier);
+  const tile = (label, v, note) => `<div class="bench-tile"><div class="small muted">${label}</div>
+    <div class="bench-big">${v ? v.r.toFixed(2) : "–"}</div><div class="small muted">${v ? `${note}, ${v.n} speakers` : "not enough speakers yet"}</div></div>`;
+  return `<div class="card bench-head"><h3>How well Schwazzle tracks</h3>
+    <p class="small muted">Correlation (Pearson r): 1 means the points lie on one rising line, 0 means no relation. ${fit ? "The classifier figure is honest: each speaker is predicted by a % American fitted without them." : "The % American isn't fitted yet: this is the overall score's."}</p>
+    <div class="bench-tiles">${tile("Schwazzle vs the classifier", vsClassifier, fit ? "left out" : "overall score")}
+    ${tile("Schwazzle vs your ear", vsEar, "your ratings")}
+    ${tile("Your ear vs the classifier", earVsClassifier, "your ratings")}</div></div>`;
 }

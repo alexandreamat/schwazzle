@@ -254,6 +254,16 @@ habits:
     phones: [vowels]
     stress: "12"
     before: {phones: [B, D, G, V, DH, Z, ZH, JH], position: final}
+  - id: aspiration
+    part: voicing
+    name: The puff after p, t, k
+    about: >-
+      American English lets out a puff of air after p, t, k at the start of a stressed
+      syllable ("pin", "top", "key"): the voice starts late after the release. Yours starts
+      at once, so "pin" can sound like "bin". Tolerance not yet set on real speakers.
+    kind: unaspirated
+    phones: [P, T, K]
+    before: {phones: [vowels], stress: "1"}
 
   # ---- mergers ----
   # Pairs American English keeps apart, measured within each speaker: how far apart you

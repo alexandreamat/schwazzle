@@ -28,16 +28,17 @@ Terms:
   which vowels it has; that is fine for comparing two speakers saying the same phrase.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Self
 
 import numpy as np
 import parselmouth
+from parselmouth.praat import call
 
 from schwazzle.accent import Accent, load
-from schwazzle.align import Alignment
+from schwazzle.align import Alignment, Interval
 
 # A phone voiced for less than this share of its frames gets no pitch.
 MIN_VOICING = 0.5
@@ -105,6 +106,9 @@ class Phone:
     word_index: int = -1  # position of `word` in the alignment's words
     track: Track | None = None  # F1, F2 in Hz through the vowel
     track_z: Track | None = None  # the same, Lobanov z-scores
+    # voice onset time (s), consonants before a vowel: from the release (the burst, where
+    # the noise above 2 kHz jumps most) to the vowel's voice. Long after an aspirated p, t, k
+    vot: float | None = None
 
     @property
     def duration(self) -> float:
@@ -136,6 +140,7 @@ class Phone:
             int(row.get("word_index", -1)),
             track("track_hz"),
             track("track_z"),
+            None if row.get("vot_ms") is None else float(row["vot_ms"]) / 1000,
         )
 
 
@@ -172,6 +177,7 @@ class Analysis:
             row["track_z"] = (
                 [[round(a, 2), round(b, 2)] for a, b in p.track_z] if p.track_z else None
             )
+            row["vot_ms"] = None if p.vot is None else round(p.vot * 1000)
             rows.append(row)
         return rows
 
@@ -218,8 +224,9 @@ def analyze(
     intensity = sound.to_intensity(minimum_pitch=pitch_floor)
     db_t, db = intensity.xs(), intensity.values[0]
 
+    onsets = voice_onsets(sound, alignment.phones, is_vowel, pitch_floor, pitch_ceiling)
     raw = []
-    for iv in alignment.phones:
+    for k, iv in enumerate(alignment.phones):
         frames = f0[_frames(f0_t, iv.start, iv.end)]
         voiced_f0 = frames[frames > 0]
         voicing = voiced_f0.size / frames.size if frames.size else 0.0
@@ -237,6 +244,7 @@ def analyze(
                 formants=_vowel_formants(formant, iv.start, iv.end) if is_vowel(iv.label) else None,
                 formants_z=None,
                 track=_formant_track(formant, iv.start, iv.end) if is_vowel(iv.label) else None,
+                vot=onsets.get(k),
             )
         )
     settings = Settings(pitch_floor, pitch_ceiling, formant_ceiling)
@@ -254,6 +262,49 @@ def analyze(
         _formants_at(formant, t) if any(a <= t < b for a, b in vowels) else None for t, _ in track
     )
     return Analysis(settings, tuple(lobanov(raw)), track, loudness, vowel)
+
+
+# Voice onset time: the noise band where a release bursts, the step of the voice and noise
+# measures, and the longest onset taken as one (longer: the voice was never found).
+BURST_BAND, ONSET_STEP, MAX_ONSET = (2000.0, 8000.0), 0.002, 0.2
+
+
+def voice_onsets(
+    sound: parselmouth.Sound,
+    phones: Sequence[Interval],
+    is_vowel: Callable[[str], bool],
+    pitch_floor: float,
+    pitch_ceiling: float,
+) -> dict[int, float]:
+    """Voice onset time of each consonant just before a vowel (by index in `phones`): from
+    its release to the first voiced frame. The release is where the noise above 2 kHz rises
+    most from one 2 ms step to the next, within the consonant (a stop's burst)."""
+    wanted = [
+        k
+        for k, (p, q) in enumerate(zip(phones, phones[1:], strict=False))
+        if not is_vowel(p.label) and is_vowel(q.label)
+    ]
+    if not wanted:
+        return {}
+    noise = call(sound, "Filter (pass Hann band)", *BURST_BAND, 100)
+    level = noise.to_intensity(minimum_pitch=400, time_step=ONSET_STEP / 2)
+    lt, lv = level.xs(), level.values[0]
+    voice = sound.to_pitch_ac(
+        time_step=ONSET_STEP, pitch_floor=pitch_floor, pitch_ceiling=pitch_ceiling
+    )
+    vt, voiced = voice.xs(), voice.selected_array["frequency"] > 0
+    out = {}
+    for k in wanted:
+        p = phones[k]
+        inside = (lt >= p.start) & (lt <= p.end + 0.01)
+        if inside.sum() < 3:
+            continue
+        t, v = lt[inside], lv[inside]
+        burst = float(t[int(np.argmax(np.diff(v))) + 1])
+        after = vt[(vt >= burst) & voiced]
+        if after.size and after[0] - burst <= MAX_ONSET:
+            out[k] = float(after[0] - burst)
+    return out
 
 
 class Formants:

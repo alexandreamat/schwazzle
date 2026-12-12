@@ -76,6 +76,7 @@ KINDS = (
     "pauses",  # a pause of `threshold` s where the reference has none
     "connected",  # the native says a sound otherwise than the dictionary (in a phrase: linked,
     #               dropped, weakened); you say the dictionary's
+    "unaspirated",  # voice onset time at most `threshold` times the reference's (p, t, k)
     "merger",  # two vowels (`phones`, exactly two) at most `threshold` times as far apart
     #            as in the reference: said alike
 )
@@ -100,7 +101,10 @@ CORRECTIONS: dict[str, tuple[str, ...]] = {
 }
 WHOLE_LINE = frozenset({"rhythm", "range", "nucleus"})
 DEFAULTS = {"longer": 1.5, "shorter": 0.75, "rhythm": 10.0, "range": 0.7, "fall": 2.0}
-DEFAULTS |= {"pauses": 0.25, "merger": 0.5}
+DEFAULTS |= {"pauses": 0.25, "merger": 0.5, "unaspirated": 0.5}
+# Aspiration: the reference's voice onset must be at least this long (s) for a chance: a
+# stop the native didn't aspirate tells nothing.
+ASPIRATED = 0.04
 # Mergers: how far apart (in SD of the speaker's vowels, F1 and F2) the reference must keep
 # the two vowels for a chance: a pair the reference itself says alike tells nothing.
 MIN_CONTRAST = 0.8
@@ -424,6 +428,12 @@ def _sound(h: Habit, threshold: float, p: Pair, accent: Accent) -> Observation |
                 return None
             value = p.duration_ratio
             hit = value >= threshold if h.kind == "longer" else value <= threshold
+        case "unaspirated":
+            if r.vot is None or y.vot is None or r.vot < ASPIRATED:
+                return None
+            value = y.vot / r.vot
+            hit = value <= threshold
+            detail = f"{y.vot * 1000:.0f} ms (native {r.vot * 1000:.0f})"
         case "connected":
             # the recognizer heard the native say it otherwise than the dictionary (or not at
             # all): what a phrase does to a word. A hit: you said the dictionary's sound.
