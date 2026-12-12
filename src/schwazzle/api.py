@@ -167,6 +167,7 @@ class Attempt:
                     "name": about[o.habit].name,
                     "about": about[o.habit].about,
                     "part": about[o.habit].part,
+                    "kind": about[o.habit].kind,
                 }
                 for o in self.observations
             ],

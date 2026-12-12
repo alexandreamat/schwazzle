@@ -314,6 +314,14 @@ habits:
     stress: "12"
 
   # ---- connected-speech ----
+  - id: connected-forms
+    part: connected-speech
+    name: Sounds a phrase changes
+    about: >-
+      In a phrase, the native speaker said a sound otherwise than the dictionary has it
+      (joined to the next word, dropped, weakened or tapped, as in "wanna", "gotta", "wadder"
+      for water); you said it as in the dictionary, one word at a time.
+    kind: connected
   - id: pauses
     part: connected-speech
     name: Pauses between words

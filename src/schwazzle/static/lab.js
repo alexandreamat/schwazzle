@@ -187,6 +187,7 @@ const PART_VIEWS = {
   consonants: [(panel) => partNotes(panel, "consonants", "Where yours differ"), (panel) => { if (result.comparison.pairs.some((p) => p.heard !== null)) phones(panel); }],
   voicing: [voicing],
   "word-stress": [(panel) => (result.comparison.stress?.length ? stress(panel) : notYet(panel, "Word stress", "No word of two syllables or more here."))],
+  "connected-speech": [connectedSpeech],
   rhythm: [beats, duration],
   intonation: [tune, sentenceStress, intonation],
 };
@@ -296,5 +297,25 @@ function drawScoreboard() {
   for (const g of panel.querySelectorAll("[data-score-part]")) {
     if (g.dataset.scorePart === "overall") continue;
     g.addEventListener("click", () => { lab.part = g.dataset.scorePart; renderDrill(); document.querySelector(".lab-body")?.scrollIntoView({ behavior: "smooth" }); });
+  }
+}
+
+// Connected speech, found from the recordings: every sound the native speaker said otherwise
+// than the dictionary (a phrase links, drops, weakens and taps sounds), and what you said
+// there: the same change, or the dictionary's sound.
+function connectedSpeech(panel) {
+  header(panel, "Where the native changed a sound");
+  const os = (result.habits || []).filter((o) => o.kind === "connected");
+  if (!os.length) {
+    const ran = result.comparison.pairs.some((p) => p.heard !== null);
+    return panel.insertAdjacentHTML("beforeend", `<p class="small muted">${ran ? "The native speaker said every sound here as the dictionary has it." : "Needs the phone recognizer, which isn't running."}</p>`);
+  }
+  panel.insertAdjacentHTML("beforeend", `<ul class="notes">${os.map((o, k) => `<li class="${o.hit ? "" : "ontarget-li"}"><b>${esc(o.item)}</b>: ${esc(o.detail)} ${o.hit ? '<span class="bad-t">you said it as the dictionary has it</span>' : '<span class="ontarget">✓ like the native</span>'}
+    <br><span class="plays"><button class="r" data-cs="${k}" data-who="ref">▶ native</button><button class="y" data-cs="${k}" data-who="you">▶ you</button></span></li>`).join("")}</ul>`);
+  for (const b of panel.querySelectorAll("[data-cs]")) {
+    b.addEventListener("click", () => {
+      const o = os[Number(b.dataset.cs)], ref = b.dataset.who === "ref", rec = ref ? result.reference : result.you, span = ref ? o.ref_time : o.you_time;
+      if (span) playSpan(rec.audio_url, span[0] - 0.25, span[1] + 0.25, b, b.dataset.who);
+    });
   }
 }

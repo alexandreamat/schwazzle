@@ -304,3 +304,17 @@ def test_native_check(client: TestClient) -> None:
     assert set(n["scores"]["parts"]) == {p.id for p in load().parts}
     assert n["scores"]["overall"] is None or 0 <= n["scores"]["overall"] <= 100
     assert client.post("/api/native", json={"text": SAMPLE_TEXT}).json()["id"] == n["id"]
+
+
+def test_connected_speech(practice: Practice, fakes: Fakes) -> None:
+    """The native drops the t of "want" before "to" ("wanna"): saying it is a hit for the
+    connected-speech habit; dropping it too is not."""
+    phones = read_textgrid(SAMPLE_TEXTGRID).phones
+    i = next(k for k, p in enumerate(phones) if p.label == "T" and k + 1 < len(phones))
+    fakes.ref_mishear = {i: ""}
+    said = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
+    [o] = [o for o in said.observations if o.habit == "connected-forms"]
+    assert o.hit and o.detail == "native [nothing], you [t]"
+    fakes.mishear = {i: ""}
+    dropped = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
+    assert not [o for o in dropped.observations if o.habit == "connected-forms" and o.hit]

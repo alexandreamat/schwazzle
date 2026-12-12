@@ -43,25 +43,19 @@ class Fakes:
         self.synthesized = 0
         self.scored = 0
         self.mishear: dict[int, str] = {}  # phone index -> what is heard in your recording
+        self.ref_mishear: dict[int, str] = {}  # and in the reference's ("": nothing)
         self.your_textgrid: Path | None = None  # the alignment of your recordings, if not
         # the sample's
 
     def recognize(self, wav: Path, accent: Accent) -> Recognition:
         """Hears the sample's phones exactly; in your recording, `mishear` swaps some (and
-        gives the expected sound no chance)."""
+        gives the expected sound no chance), in the reference's, `ref_mishear` ("": not
+        heard at all)."""
         phones = read_textgrid(SAMPLE_TEXTGRID).phones
         yours = "attempts" in wav.parts
-        heard = tuple(
-            Heard(
-                self.mishear.get(i, accent.phone(p.label).ipa)
-                if yours
-                else accent.phone(p.label).ipa,
-                p.start,
-                p.end,
-                0,
-            )  # fmt: skip
-            for i, p in enumerate(phones)
-        )
+        swaps = self.mishear if yours else self.ref_mishear
+        said = [(swaps.get(i, accent.phone(p.label).ipa), p) for i, p in enumerate(phones)]
+        heard = tuple(Heard(ipa, p.start, p.end, 0) for ipa, p in said if ipa)
         return Recognition(heard, ("a",), np.zeros((1000, 1), np.float16))
 
     def probability(self, x: np.ndarray) -> float:

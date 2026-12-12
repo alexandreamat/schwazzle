@@ -74,6 +74,8 @@ KINDS = (
     "fall",  # the reference falls `threshold` st at the end, you don't
     "nucleus",  # the biggest pitch movement on another word
     "pauses",  # a pause of `threshold` s where the reference has none
+    "connected",  # the native says a sound otherwise than the dictionary (in a phrase: linked,
+    #               dropped, weakened); you say the dictionary's
     "merger",  # two vowels (`phones`, exactly two) at most `threshold` times as far apart
     #            as in the reference: said alike
 )
@@ -379,13 +381,13 @@ def observe(
         for p in comparison.pairs:
             if p.ref is None or p.you is None or not where.selects(h.select, p.ref):
                 continue
-            o = _sound(h, threshold, p)
+            o = _sound(h, threshold, p, accent)
             if o is not None:
                 out.append(o)
     return out
 
 
-def _sound(h: Habit, threshold: float, p: Pair) -> Observation | None:
+def _sound(h: Habit, threshold: float, p: Pair, accent: Accent) -> Observation | None:
     """The outcome of one sound for a habit about single sounds; None: no chance here."""
     r, y = p.ref, p.you
     assert r is not None and y is not None
@@ -422,6 +424,14 @@ def _sound(h: Habit, threshold: float, p: Pair) -> Observation | None:
                 return None
             value = p.duration_ratio
             hit = value >= threshold if h.kind == "longer" else value <= threshold
+        case "connected":
+            # the recognizer heard the native say it otherwise than the dictionary (or not at
+            # all): what a phrase does to a word. A hit: you said the dictionary's sound.
+            expected = accent.phone(y.phone).ipa
+            if p.heard is None or p.ref_heard is None or p.checked or p.ref_heard == expected:
+                return None
+            hit = p.heard == expected
+            detail = f"native [{p.ref_heard or 'nothing'}], you [{p.heard or 'nothing'}]"
         case _:
             return None
     return Observation(h.id, p.word.lower(), hit, value, detail, (r.start, r.end), (y.start, y.end))
