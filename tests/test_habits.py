@@ -368,3 +368,22 @@ def test_plan_grows(practice: Practice) -> None:
     s2 = client.post("/api/habits", json={}).json()
     r = client.post(f"/api/habits/{s2['id']}/plan", json={"upto": 8})
     assert r.status_code == 200 and len(r.json()["plan"]) == 8
+
+
+def test_score(accent: Accent) -> None:
+    """At or under tolerance: 100. A habit always shown, over many chances, counts nearly 1;
+    in one chance, little. Unavailable habits and habits without chances don't count."""
+    by = {h.id: h for h in accent.habits}
+    th, kit = by["th"], by["kit"]
+
+    def standing(h: Habit, chances: int, hits: int, state: str = "checking") -> habits.Standing:
+        return habits.Standing(h, state, chances, hits, chances, 0.5, ())
+
+    assert habits.score([standing(kit, 20, 0)]) == 100
+    assert habits.score([standing(kit, 20, round(20 * kit.tolerance))]) == pytest.approx(100, abs=2)
+    always = habits.score([standing(kit, 40, 40), standing(th, 40, 0)])
+    once = habits.score([standing(kit, 1, 1), standing(th, 40, 0)])
+    assert always is not None and once is not None and always < 60 < once
+    assert habits.score([standing(th, 10, 10, "unavailable"), standing(kit, 0, 0)]) is None
+    weighted = habits.score([standing(kit, 40, 40), standing(th, 40, 0)], {"th": 3.0})
+    assert weighted is not None and weighted > always

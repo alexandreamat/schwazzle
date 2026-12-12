@@ -690,3 +690,37 @@ def judge(
 
 
 DECIDED = frozenset({"found", "occasional", "cleared", "unavailable"})
+
+
+# ---------- the Schwazzle score ----------
+
+# How many chances' worth of belief that a habit sits at its tolerance: a habit seen in one
+# or two chances barely moves the score, one seen in twenty counts fully.
+PRIOR = 4.0
+
+
+def excess(s: Standing) -> float | None:
+    """How far a habit's rate is above its tolerance (what natives do): 0 at or below it, 1
+    when every chance is a hit. The rate is pulled toward the tolerance by PRIOR chances.
+    None without chances, or when it can't be checked."""
+    if not s.chances or s.state == "unavailable":
+        return None
+    t = s.habit.tolerance
+    rate = (s.hits + t * PRIOR) / (s.chances + PRIOR)
+    return max(0.0, rate - t) / (1 - t)
+
+
+def score(
+    standings: Iterable[Standing], weights: Mapping[str, float] | None = None
+) -> float | None:
+    """The Schwazzle score, from Schwazzle's own measurements (no classifier): 100 minus the
+    mean excess of the habits that had chances, in percent; with `weights` (habit id ->
+    weight, 1 if missing), a weighted mean. 100: nothing beyond what natives do. None if no
+    habit had a chance."""
+    pairs = [
+        ((weights or {}).get(s.habit.id, 1.0), e) for s in standings if (e := excess(s)) is not None
+    ]
+    total = sum(w for w, _ in pairs)
+    if total <= 0:
+        return None
+    return 100 * (1 - sum(w * e for w, e in pairs) / total)

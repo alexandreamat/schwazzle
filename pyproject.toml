@@ -46,12 +46,15 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 # Slow tests run the real aligner and phone recognizer (about a minute): uv run pytest -m slow
-addopts = "-m 'not slow'"
-markers = ["slow: runs Montreal Forced Aligner or the phone recognizer"]
+addopts = "-m 'not slow and not bench'"
+markers = [
+    "slow: runs Montreal Forced Aligner or the phone recognizer",
+    "bench: the voice bench (bench/): about an hour the first time, then from its cache",
+]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "bench"]
 exclude = ["src/schwazzle/mfa/"]  # runs with MFA's Python, where MFA is installed
 
 [[tool.mypy.overrides]]

@@ -1,0 +1,22 @@
+from pathlib import Path
+
+import numpy as np
+import parselmouth
+from conftest import SAMPLE_WAV
+
+from bench.phone import phone
+
+
+def test_phone_recording(tmp_path: Path) -> None:
+    """Same length, 16 kHz, quieter than full scale, noise in the pauses, and the same seed
+    gives the same recording."""
+    a, b = tmp_path / "a.wav", tmp_path / "b.wav"
+    phone(SAMPLE_WAV, a, seed=1)
+    phone(SAMPLE_WAV, b, seed=1)
+    x, y = parselmouth.Sound(str(SAMPLE_WAV)), parselmouth.Sound(str(a))
+    assert y.sampling_frequency == 16000
+    assert abs(y.duration - x.duration) < 0.1
+    assert 0.2 < np.abs(y.values).max() < 0.9
+    assert np.array_equal(y.values, parselmouth.Sound(str(b)).values)
+    start = y.values[0, : int(0.05 * 16000)]  # before the first word: only noise
+    assert np.sqrt(np.mean(start**2)) > 1e-4
