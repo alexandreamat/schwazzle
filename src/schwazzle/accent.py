@@ -23,6 +23,8 @@ from typing import Any
 
 import yaml
 
+from schwazzle.american import Predictor
+
 DEFAULT = "en-US"
 
 
@@ -207,6 +209,7 @@ class Accent:
     session: Session | None = None
     # voices whose vowels set the live targets (live.py, consensus); `voices` if empty
     panel_voices: tuple[str, ...] = ()
+    american: Predictor | None = None  # the overall % American (american.yaml)
 
     def with_mergers(self, ids: Iterable[str]) -> "Accent":
         """This accent with mergers `ids` switched on: their labels share one symbol, the
@@ -281,6 +284,8 @@ class Accent:
             "panel": list(self.panel),
             "phones": {k: v.to_dict() for k, v in self.phones.items()},
             "parts": [p.to_dict() for p in self.parts],
+            # how the overall % American was fitted, and how well (american.py)
+            "american": self.american.fitted if self.american else None,
             "mergers": [m.to_dict() for m in self.mergers],
             "merged": [m.id for m in self.merged],
             "groups": [
@@ -313,6 +318,9 @@ def load(code: str = DEFAULT) -> Accent:
         raise ValueError(f"{code}: parts' branch must be segmentals or prosody, not {bad}")
     habits = read("habits.yaml") if (folder / "habits.yaml").is_file() else {}
     words = read("words.yaml") if (folder / "words.yaml").is_file() else {}
+    american = read("american.yaml") if (folder / "american.yaml").is_file() else None
+    if american and (bad := set(american["weights"]) - {p.id for p in parts}):
+        raise ValueError(f"{code}: american.yaml weighs parts not in anatomy.yaml: {bad}")
     sentences = read("sentences.yaml") if (folder / "sentences.yaml").is_file() else {}
     groups = tuple(
         Group(
@@ -356,6 +364,7 @@ def load(code: str = DEFAULT) -> Accent:
         function_words=frozenset(str(meta.get("function_words", "")).lower().split()),
         words=tuple(str(words.get("words", "")).split()),
         parts=parts,
+        american=Predictor.from_dict(american) if american else None,
         habits=tuple(_habit(h, habits["session"], parts) for h in habits.get("habits", [])),
         session=_session(habits["session"], groups, sentences.get("sentences", []))
         if habits

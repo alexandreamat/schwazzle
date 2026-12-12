@@ -5,7 +5,7 @@
 // Shares the page's globals (index.html, live.js, lab.js): $, api, esc, accent, C, palette,
 // width, showScreen, decode, renderDrill, drill, result.
 
-const bench = { rows: null, condition: "clean", x: "classifier", y: "overall", focus: null, error: "" };
+const bench = { rows: null, condition: "clean", x: "classifier", y: "american", focus: null, error: "" };
 
 async function openBench() {
   showScreen("bench");
@@ -27,13 +27,14 @@ function benchValue(r, axis) {
   if (axis === "classifier") return r.classifier;
   if (axis === "rating") return r.rating;
   if (!r.scores) return null;
-  return axis === "overall" ? r.scores.overall : r.scores.parts[axis];
+  return axis === "overall" || axis === "american" ? r.scores[axis] : r.scores.parts[axis];
 }
 
 function benchAxisName(axis) {
   if (axis === "classifier") return "the classifier (% American, native voice = 100)";
   if (axis === "rating") return "your ear";
   if (axis === "overall") return "Schwazzle score, overall";
+  if (axis === "american") return "Schwazzle: % American (predicted)";
   return "Schwazzle score, " + (accent.parts.find((p) => p.id === axis)?.name || axis).toLowerCase();
 }
 
@@ -47,7 +48,9 @@ function drawBench() {
     return;
   }
   const opts = (pairs, cur) => pairs.map(([v, n]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
-  const ys = [["overall", "overall"], ...accent.parts.map((p) => [p.id, p.name])];
+  const fitted = all.some((r) => r.scores?.american != null);
+  const ys = [...(fitted ? [["american", "% American"]] : []), ["overall", "overall"], ...accent.parts.map((p) => [p.id, p.name])];
+  if (!fitted && bench.y === "american") bench.y = "overall";
   body.innerHTML = `<div class="bench-controls">
       <label>Recording <select id="bench-condition">${opts([["clean", "as recorded"], ["phone", "through a phone"]], bench.condition)}</select></label>
       <label>Across <select id="bench-x">${opts([["classifier", "the classifier"], ["rating", "your ear"]], bench.x)}</select></label>
@@ -109,6 +112,7 @@ function benchStats(box, rows) {
     <tr><th>Pearson r</th><td>${f(r)}</td><td class="muted small">1: the points lie on one rising line</td></tr>
     <tr><th>r²</th><td>${f(r * r)}</td><td class="muted small">share of the spread up that the line explains</td></tr>
     <tr><th>Spearman ρ</th><td>${f(rho)}</td><td class="muted small">1: both put the speakers in the same order</td></tr>
+    ${bench.y === "american" && accent.american ? `<tr><th>left out</th><td>${f(accent.american.left_out_r)}</td><td class="muted small">Pearson r when each speaker is predicted by a line fitted without them (${accent.american.speakers} speakers): the honest figure, as the line was fitted on these speakers</td></tr>` : ""}
     <tr><th>AUC</th><td>${f(auc)}</td><td class="muted small">chance a native scores above a learner, up (0.5: a coin toss)</td></tr></table>`;
 }
 

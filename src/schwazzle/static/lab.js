@@ -289,10 +289,12 @@ function drawScoreboard() {
   if (!panel || !result?.scores) return;
   const you = result.scores, nat = lab.native?.scores;
   const rows = [["overall", "Overall", you.overall, nat?.overall], ...accent.parts.map((p) => [p.id, p.name, you.parts[p.id], nat?.parts[p.id]])];
+  // the headline: % American, the classifier's verdict predicted from the parts (american.py)
+  if (you.american != null) rows.unshift(["american", "% American", you.american, nat?.american]);
   const W = Math.min(width(panel), 620), L = 150, R = W - 34, rowH = 26, X = (v) => L + v / 100 * (R - L);
   let s = "";
   rows.forEach(([id, name, y, n], i) => {
-    const y0 = i * rowH + 18, bold = id === "overall" ? "font-weight:700;" : "";
+    const y0 = i * rowH + 18, bold = id === "overall" || id === "american" ? "font-weight:700;" : "";
     s += `<g class="hit" data-score-part="${id}"><rect x="0" y="${y0 - 2}" width="${W}" height="${rowH}" fill="transparent"/>`;
     s += `<text x="0" y="${y0 + 13}" style="${bold}font-size:13px;fill:${C.fg}">${esc(name)}</text>`;
     if (y == null && n == null) s += `<text x="${L}" y="${y0 + 13}" class="muted-t" style="font-size:11px">no counted habit had a chance here</text>`;
@@ -306,10 +308,10 @@ function drawScoreboard() {
   const who = lab.native?.voice ? ` (${esc(lab.native.voice)})` : "";
   const status = !lab.native ? '<span class="muted spin">measuring the native voice…</span>' : lab.native.error ? `<span class="bad-t">${esc(lab.native.error)}</span>` : "";
   panel.innerHTML = `<h3>Schwazzle score</h3><div class="legend small"><span><i style="background:${C.ref}"></i>another native voice${who}</span><span><i style="background:${C.you}"></i>you</span>
-    <span>100: no habit beyond what natives do. The native isn't 100 everywhere: voices differ, and so do measurements.</span>${status}</div>
+    <span>100: no habit beyond what natives do. The native isn't 100 everywhere: voices differ, and so do measurements.</span>${you.american != null ? "<span>% American: the accent classifier's verdict, predicted from the parts (fitted on the bench).</span>" : ""}${status}</div>
     <svg viewBox="0 0 ${W} ${rows.length * rowH + 20}" style="max-width:${W}px">${s}</svg>`;
   for (const g of panel.querySelectorAll("[data-score-part]")) {
-    if (g.dataset.scorePart === "overall") continue;
+    if (g.dataset.scorePart === "overall" || g.dataset.scorePart === "american") continue;
     g.addEventListener("click", () => { lab.part = g.dataset.scorePart; renderDrill(); document.querySelector(".lab-body")?.scrollIntoView({ behavior: "smooth" }); });
   }
 }

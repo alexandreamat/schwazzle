@@ -810,14 +810,17 @@ def scores(
     accent: Accent, observations: Iterable[Observation], *, recognized: bool = True
 ) -> dict[str, Any]:
     """The Schwazzle score of `observations` overall and in each part of the accent (None
-    where no counted habit had a chance)."""
+    where no counted habit had a chance), and the % American they predict (american.py; None
+    until it is fitted for the accent)."""
     judged = standings(accent, observations, recognized=recognized)
+    parts = {
+        p.id: _round_score(score(s for s in judged if s.habit.part == p.id)) for p in accent.parts
+    }
+    american = accent.american.predict(parts) if accent.american else None
     return {
         "overall": _round_score(score(judged)),
-        "parts": {
-            p.id: _round_score(score(s for s in judged if s.habit.part == p.id))
-            for p in accent.parts
-        },
+        "parts": parts,
+        "american": _round_score(american),
     }
 
 
