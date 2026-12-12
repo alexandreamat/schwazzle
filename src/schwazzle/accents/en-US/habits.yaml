@@ -255,6 +255,64 @@ habits:
     stress: "12"
     before: {phones: [B, D, G, V, DH, Z, ZH, JH], position: final}
 
+  # ---- mergers ----
+  # Pairs American English keeps apart, measured within each speaker: how far apart you
+  # keep the two vowels against how far apart the native voice keeps them in the same line.
+  # Tolerances not yet set on real speakers (the bench will tell).
+  - id: kit-fleece
+    part: mergers
+    name: ship and sheep
+    about: >-
+      American English keeps KIT ("ship") and FLEECE ("sheep") apart. Yours are close
+      together, so "ship" can sound like "sheep".
+    kind: merger
+    phones: [IH, IY]
+    stress: "12"
+  - id: foot-goose-merger
+    part: mergers
+    name: full and fool
+    about: >-
+      American English keeps FOOT ("full") and GOOSE ("fool") apart. Yours are close
+      together.
+    kind: merger
+    phones: [UH, UW]
+    stress: "12"
+  - id: dress-trap
+    part: mergers
+    name: bed and bad
+    about: >-
+      American English keeps DRESS ("bed") and TRAP ("bad") apart. Yours are close
+      together.
+    kind: merger
+    phones: [EH, AE]
+    stress: "12"
+  - id: trap-strut
+    part: mergers
+    name: cat and cut
+    about: >-
+      American English keeps TRAP ("cat") and STRUT ("cut") apart. Yours are close together.
+    kind: merger
+    phones: [AE, AH]
+    stress: "12"
+  - id: strut-lot
+    part: mergers
+    name: cut and cot
+    about: >-
+      American English keeps STRUT ("cut") and LOT ("cot") apart. Yours are close together.
+    kind: merger
+    phones: [AH, AA]
+    stress: "12"
+  - id: lot-thought-merger
+    part: mergers
+    name: cot and caught
+    about: >-
+      Many Americans keep LOT ("cot") and THOUGHT ("caught") apart, and so does the native
+      voice; yours are close together. About half of Americans merge them: switch on the
+      cot–caught merger in Settings if you want to.
+    kind: merger
+    phones: [AA, AO]
+    stress: "12"
+
   # ---- connected-speech ----
   - id: pauses
     part: connected-speech

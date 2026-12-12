@@ -408,3 +408,17 @@ def test_score(accent: Accent) -> None:
     assert habits.score([standing(th, 10, 10, "unavailable"), standing(kit, 0, 0)]) is None
     weighted = habits.score([standing(kit, 40, 40), standing(th, 40, 0)], {"th": 3.0})
     assert weighted is not None and weighted > always
+
+
+def test_merger(sample: Analysis) -> None:
+    """LOT ("want") said like THOUGHT ("always"): the pair is merged; said as the reference
+    says it, not. With the cot-caught merger switched on, no chance."""
+    always = next(p for p in sample.phones if p.word == "always" and p.phone == "AO1")
+    merged = _change(sample, "want", "AA1", formants_z=always.formants_z)
+    [kept] = _observe(sample, sample)["lot-thought-merger"]
+    assert not kept.hit and kept.value == pytest.approx(1.0)
+    [lost] = _observe(sample, merged)["lot-thought-merger"]
+    assert lost.hit and lost.value == pytest.approx(0.0)
+    a = load().with_mergers(["cot-caught"])
+    seen = habits.observe(a.habits, SENTENCE, compare(sample, merged, a), sample, merged, a)
+    assert not [o for o in seen if o.habit == "lot-thought-merger"]

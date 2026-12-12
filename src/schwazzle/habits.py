@@ -74,6 +74,8 @@ KINDS = (
     "fall",  # the reference falls `threshold` st at the end, you don't
     "nucleus",  # the biggest pitch movement on another word
     "pauses",  # a pause of `threshold` s where the reference has none
+    "merger",  # two vowels (`phones`, exactly two) at most `threshold` times as far apart
+    #            as in the reference: said alike
 )
 # Kinds that need the phone recognizer.
 RECOGNIZED = frozenset({"substituted", "deleted", "inserted_before", "inserted_after"})
@@ -92,10 +94,14 @@ CORRECTIONS: dict[str, tuple[str, ...]] = {
     "range": ("intonation",),
     "fall": ("intonation",),
     "nucleus": ("intonation",),
+    "merger": ("vowels",),
 }
 WHOLE_LINE = frozenset({"rhythm", "range", "nucleus"})
 DEFAULTS = {"longer": 1.5, "shorter": 0.75, "rhythm": 10.0, "range": 0.7, "fall": 2.0}
-DEFAULTS |= {"pauses": 0.25}
+DEFAULTS |= {"pauses": 0.25, "merger": 0.5}
+# Mergers: how far apart (in SD of the speaker's vowels, F1 and F2) the reference must keep
+# the two vowels for a chance: a pair the reference itself says alike tells nothing.
+MIN_CONTRAST = 0.8
 
 # Prosody: fewest vowels for a rhythm measure, fewest voiced frames for a pitch measure,
 # least pitch range of the reference for "flat pitch" to have a chance, and the longest gap
@@ -340,6 +346,9 @@ def expected_chances(h: Habit, line: Line, sounds: Sequence[_Sound], accent: Acc
             return int(bool(vowels))
         case "pauses":
             return max(0, n_words - 1)
+        case "merger":
+            said = {accent.base(p.phone) for p in vowels}
+            return int(set(h.select.phones) <= said)
     where = _Positions(sounds, accent)
     return sum(where.selects(h.select, p) for p in sounds)
 
@@ -626,6 +635,45 @@ def _pauses(
     return out
 
 
+def _merger(
+    h: Habit, t: float, line: Line, c: Comparison, ref: Analysis, you: Analysis, accent: Accent
+) -> list[Observation]:
+    """Two vowels American English keeps apart: how far apart you keep them (the distance
+    between your mean of each, F1 and F2 in SD of your own vowels), against the reference
+    saying the same line. Within each speaker, so a different voice doesn't count."""
+    if len(h.select.phones) != 2:
+        raise ValueError(f"habit {h.id}: a merger names exactly two phones")
+    first, second = h.select.phones
+    if accent.base(second) in accent.merged_with(first):  # a merger switched on in settings
+        return []
+
+    def centers(a: Analysis) -> tuple[np.ndarray, np.ndarray, tuple[float, float]] | None:
+        tokens = []
+        for label in (first, second):
+            ps = [
+                p
+                for p in a.phones
+                if p.formants_z
+                and accent.base(p.phone) == label
+                and (not h.select.stress or p.phone[len(label) :] in h.select.stress)
+            ]
+            if not ps:
+                return None
+            tokens.append(ps)
+        a_, b_ = (np.mean([p.formants_z[:2] for p in ps if p.formants_z], axis=0) for ps in tokens)
+        everyone = sorted((p for ps in tokens for p in ps), key=lambda p: p.start)
+        return a_, b_, (everyone[0].start, everyone[-1].end)
+
+    r, y = centers(ref), centers(you)
+    if r is None or y is None:
+        return []
+    theirs, mine = float(np.linalg.norm(r[0] - r[1])), float(np.linalg.norm(y[0] - y[1]))
+    if theirs < MIN_CONTRAST:
+        return []
+    detail = f"{mine:.1f} SD apart (native {theirs:.1f})"
+    return [Observation(h.id, line.text, mine <= t * theirs, mine / theirs, detail, r[2], y[2])]
+
+
 _LINE_KINDS = {
     "stress": _stress,
     "rhythm": _rhythm,
@@ -633,6 +681,7 @@ _LINE_KINDS = {
     "fall": _fall,
     "nucleus": _nucleus,
     "pauses": _pauses,
+    "merger": _merger,
 }
 
 
