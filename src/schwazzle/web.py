@@ -214,6 +214,16 @@ def create_app(practice: Practice) -> FastAPI:
             ) from None
         return s.to_dict()
 
+    @app.get("/api/attempts/{attempt_id}/spectrograms/{who}")
+    def spectrograms(attempt_id: str, who: str) -> dict[str, Any]:
+        try:
+            s = _guard(lambda: practice.spectrograms(attempt_id, who))
+        except UnknownAttempt:
+            raise fail(
+                404, "ATTEMPT-GONE", "That take isn't stored any more. Record again."
+            ) from None
+        return {k: v.to_dict() for k, v in s.items()}
+
     @app.post("/api/attempts/{attempt_id}/score")
     def accent_score(attempt_id: str, quick: bool = False) -> dict[str, Any]:
         """The accent score; `quick`: without what moves it (a second or two, not a minute)."""

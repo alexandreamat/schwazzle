@@ -7,11 +7,18 @@
   the frame is modeled as the output of an all-pole filter, whose frequency response is the
   envelope. Praat's Burg formant tracker (measure.py) is built on the same model.
 
-Both are computed on the same 30 ms Hann-windowed frame at the middle of the stretch,
-resampled to twice the formant ceiling and pre-emphasized (+6 dB per octave above 50 Hz, as
-Praat does before formant analysis), so higher formants are not drowned by the low ones.
+A spectrogram is the spectrum over time, as an image: time across, frequency up, darker where
+there is more energy. With a short window (WIDE, 5 ms) the harmonics blur into bands, the
+formants; with a long one (NARROW, 40 ms) the harmonics show as separate lines, and the
+lowest is the pitch (F0): a pitch track drawn over it must lie on it.
+
+The slice's two curves are computed on the same 30 ms Hann-windowed frame at the middle of
+the stretch, resampled to twice the formant ceiling and pre-emphasized (+6 dB per octave
+above 50 Hz, as Praat does before formant analysis), so higher formants are not drowned by
+the low ones.
 """
 
+import base64
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,6 +30,10 @@ FRAME = 0.03  # s
 N_FFT = 1024
 PRE_EMPHASIS_FROM = 50.0  # Hz
 N_POLES_PER_KHZ = 2  # LPC order: two poles per kHz of bandwidth, plus two
+WIDE, NARROW = 0.005, 0.04  # s, spectrogram windows (Praat's broadband and narrowband)
+NARROW_TOP = 1000.0  # Hz: the narrowband view shows the lowest harmonics
+STEP, BINS = 0.005, 160  # s between columns; rows in the image
+DYNAMIC_RANGE = 50.0  # dB shown below each spectrogram's loudest point
 
 
 @dataclass(frozen=True)
@@ -103,3 +114,54 @@ def _peaks(freqs: np.ndarray, envelope: np.ndarray) -> list[float]:
             shift = 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2) if y0 - 2 * y1 + y2 else 0.0
             out.append(float(freqs[i] + shift * (freqs[1] - freqs[0])))
     return out
+
+
+@dataclass(frozen=True)
+class Spectrogram:
+    """Energy in dB over time and frequency, as an image: `levels` rows of `columns` bytes,
+    lowest frequency first, row i centered on (i + 0.5) * top / rows Hz; 255 the loudest
+    point, 0 DYNAMIC_RANGE dB or more below it."""
+
+    start: float  # s, the first column's center
+    step: float  # s between columns
+    top: float  # Hz, the last row's frequency
+    columns: int
+    rows: int
+    levels: bytes
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "start": round(self.start, 4),
+            "step": self.step,
+            "top": self.top,
+            "columns": self.columns,
+            "rows": self.rows,
+            "levels": base64.b64encode(self.levels).decode("ascii"),
+        }
+
+
+def spectrogram(path: Path, *, top: float, window: float) -> Spectrogram:
+    """`path`'s spectrogram from 0 to `top` Hz with a Gaussian window of `window` s (Praat's,
+    pre-emphasized as for formants, so the higher ones show), BINS rows, a column per STEP."""
+    sound = parselmouth.Sound(str(path))
+    if sound.n_channels > 1:
+        sound = sound.convert_to_mono()
+    sound = sound.copy()
+    sound.pre_emphasize(PRE_EMPHASIS_FROM)
+    spec = sound.to_spectrogram(
+        window_length=window,
+        maximum_frequency=top,
+        time_step=STEP,
+        frequency_step=top / BINS,
+    )
+    # Praat picks its own frequency step (at least the one asked for): resample its rows onto
+    # BINS rows from 0 to `top`
+    ys, power = np.asarray(spec.ys()), np.asarray(spec.values)  # frequency x time
+    rows = (np.arange(BINS) + 0.5) * top / BINS
+    db = 10 * np.log10(np.maximum(power, 1e-20))
+    db = np.stack([np.interp(rows, ys, column) for column in db.T], axis=1)
+    level = np.clip((db - (db.max() - DYNAMIC_RANGE)) / DYNAMIC_RANGE, 0, 1)
+    image = np.round(level * 255).astype(np.uint8)
+    return Spectrogram(
+        float(spec.xs()[0]), STEP, top, image.shape[1], image.shape[0], image.tobytes()
+    )

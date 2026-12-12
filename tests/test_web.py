@@ -1,6 +1,7 @@
 """The web app and the practice service, with stand-ins for the voice and the aligner:
 the "reference" is the ARCTIC sample and alignment reads its saved TextGrid."""
 
+import base64
 from pathlib import Path
 
 import numpy as np
@@ -235,6 +236,27 @@ def test_spectrum_endpoint(client: TestClient) -> None:
     assert len(s["freqs"]) == len(s["spectrum_db"]) == len(s["envelope_db"]) > 100
     assert abs(s["peaks"][0] - vowel["f1_hz"]) < 100  # the envelope's first peak is F1
     assert client.post(url, json={"who": "x", "start": 0, "end": 1}).status_code == 400
+
+
+def test_spectrograms_endpoint(client: TestClient) -> None:
+    """The narrowband spectrogram's darkest low row in a vowel is near the measured pitch:
+    the pitch track lies on the lowest harmonic."""
+    with SAMPLE_WAV.open("rb") as f:
+        attempt = client.post(
+            "/api/attempt", data={"text": SAMPLE_TEXT}, files={"audio": ("r.wav", f)}
+        ).json()
+    url = f"/api/attempts/{attempt['id']}/spectrograms/you"
+    r = client.get(url)
+    assert r.status_code == 200, r.text
+    narrow = r.json()["narrow"]
+    levels = np.frombuffer(base64.b64decode(narrow["levels"]), np.uint8)
+    image = levels.reshape(narrow["rows"], narrow["columns"])
+    vowel = next(p for p in attempt["you"]["analysis"]["phones"] if p["f1_hz"] and p["f0_hz"])
+    column = round(((vowel["start"] + vowel["end"]) / 2 - narrow["start"]) / narrow["step"])
+    hz_per_row = narrow["top"] / narrow["rows"]
+    low = image[: round(1.5 * vowel["f0_hz"] / hz_per_row), column]  # below the 2nd harmonic
+    assert abs((int(np.argmax(low)) + 0.5) * hz_per_row - vowel["f0_hz"]) < 3 * hz_per_row
+    assert client.get(f"/api/attempts/{attempt['id']}/spectrograms/x").status_code == 400
 
 
 def test_accent_score(client: TestClient, practice: Practice, fakes: Fakes) -> None:

@@ -48,6 +48,7 @@ from schwazzle.compare import Comparison, compare
 from schwazzle.measure import Analysis, Phone, analyze, quality, speech_time
 from schwazzle.problem import Problem
 from schwazzle.recognize import Recognition
+from schwazzle.spectrum import Spectrogram
 
 log = logging.getLogger("schwazzle")
 
@@ -161,7 +162,12 @@ class Attempt:
             "vowel_targets": [t.to_dict() for t in self.targets if not t.diphthong],
             "comparison": self.comparison.to_dict(),
             "habits": [
-                o.to_dict() | {"name": about[o.habit].name, "about": about[o.habit].about}
+                o.to_dict()
+                | {
+                    "name": about[o.habit].name,
+                    "about": about[o.habit].about,
+                    "part": about[o.habit].part,
+                }
                 for o in self.observations
             ],
         }
@@ -604,6 +610,21 @@ class Practice:
         side = saved["reference" if who == "ref" else "you"]
         ceiling = float(side["analysis"]["settings"]["formant_ceiling"])
         return spectrum.spectral_slice(self.file(side["audio"]), start, end, ceiling=ceiling)
+
+    def spectrograms(self, attempt_id: str, who: str) -> dict[str, Spectrogram]:
+        """The reference's ("ref") or your recording's ("you") spectrograms in an attempt:
+        "wide" for the formants, "narrow" for the harmonics, where the pitch line must lie."""
+        if who not in ("ref", "you"):
+            raise ValueError("who must be 'ref' or 'you'")
+        folder = self._attempt_folder(attempt_id)
+        saved = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+        side = saved["reference" if who == "ref" else "you"]
+        ceiling = float(side["analysis"]["settings"]["formant_ceiling"])
+        wav = self.file(side["audio"])
+        return {
+            "wide": spectrum.spectrogram(wav, top=ceiling, window=spectrum.WIDE),
+            "narrow": spectrum.spectrogram(wav, top=spectrum.NARROW_TOP, window=spectrum.NARROW),
+        }
 
     def live_setup(self, voice: str | None = None) -> LiveSetup:
         """The vowel targets for live practice, where the panel voices agree (`targets`), with

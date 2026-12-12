@@ -1,5 +1,5 @@
-// The practice screens: home, live vowels and diphthongs, word and phrase drills (the
-// Accentometer, the habits session, is in habits.js).
+// The practice screens: home, live vowels and diphthongs, the Lab's recording of a word or a
+// phrase (its views: lab.js; the Accentometer, the habits session, is in habits.js).
 // Shares the page's globals (index.html): $, api, accent, items, result, buffers, decode,
 // playSpan, renderers. All measuring is done by the server; this only streams the microphone
 // and draws what comes back.
@@ -19,6 +19,7 @@ function route() {
   const h = location.hash.replace(/^#\/?/, "");
   if (h === "vowels" || h === "diphthongs") openGym(h);
   else if (h === "words" || h === "phrases") openDrill(h);
+  else if (h === "lab") openDrill(drill.kind);
   else if (h === "habits") openHabits();  // habits.js
   else if (h === "check") {  // each page starts afresh, unless a take is brought to it
     showScreen("check");
@@ -610,7 +611,7 @@ for (const b of $("gym-mode").querySelectorAll("[data-mode]")) {
 
 // ---------- words and phrases: one text, record, the graphs ----------
 
-const drill = { tab: "intonation", kind: "words", text: "", ref: null, result: null, prev: null, fromCheck: false, pendingText: null, state: {}, visit: 0 };
+const drill = { kind: "words", text: "", ref: null, result: null, prev: null, fromCheck: false, pendingText: null, state: {}, visit: 0 };
 
 function fillDrillItems() {
   const sel = $("drill-item");
@@ -663,7 +664,7 @@ function openDrill(kind) {
     drill.text = "";
   }
   drill.kind = kind;
-  $("drill-title").textContent = kind === "words" ? "Words" : "Phrases";
+  for (const b of $("drill-mode").querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", b.dataset.mode === kind);
   $("drill-own").hidden = $("drill-item").value !== "own";
   if (!drill.pendingText) drill.fromCheck = null;  // only right after coming from the full check
   $("drill-back-check").hidden = !drill.fromCheck || kind !== "words";
@@ -805,15 +806,19 @@ function renderDrill() {
   axes = [];
   const panel = $("drill-panel");
   panel.innerHTML = "";
-  const parts = drill.kind === "words"
-    ? [accentHabits, ...(result.comparison.stress?.length ? [stress] : []), intonation, ...(result.comparison.pairs.some((p) => p.heard !== null) ? [phones] : []), duration]
-    : [accentHabits, prosodyTabs, ...PROSODY_TABS[drill.tab]];
-  for (const draw of parts) {
-    const sec = document.createElement("div");
-    sec.className = "drill-part";
-    panel.append(sec);
-    draw(sec);
-  }
+  // the Lab (lab.js): the timeline, then the parts of the accent, one at a time (a side bar
+  // on a wide screen)
+  const top = document.createElement("div");
+  top.className = "drill-part";
+  panel.append(top);
+  timeline(top);
+  const body = document.createElement("div");
+  body.className = "lab-body";
+  panel.append(body);
+  const nav = document.createElement("div"), main = document.createElement("div");
+  body.append(nav, main);
+  partTabs(nav);
+  partView(main);
   ghost = null;
   bindPlays(panel);
   $("drill-more").hidden = false;
@@ -821,15 +826,7 @@ function renderDrill() {
   drawDrillScore();
 }
 
-// ---------- phrases: intonation, rhythm and stress, one at a time ----------
-
-const PROSODY_TABS = { intonation: [tune], rhythm: [beats], stress: [sentenceStress] };
-
-function prosodyTabs(panel) {
-  const name = { intonation: "Intonation", rhythm: "Rhythm", stress: "Stress" };
-  panel.innerHTML = `<div class="chips">${Object.keys(PROSODY_TABS).map((k) => `<button class="chip" data-tab="${k}" aria-pressed="${drill.tab === k}">${name[k]}</button>`).join("")}</div>`;
-  for (const b of panel.querySelectorAll("[data-tab]")) b.addEventListener("click", () => { drill.tab = b.dataset.tab; renderDrill(); });
-}
+// ---------- phrases: intonation, rhythm and stress ----------
 
 // Both speakers' prosody (prosody.py), or a note to record again for a take analyzed before it.
 function prosodyOf(panel) {
@@ -856,7 +853,7 @@ const wordsAt = (sylls) => sylls.filter((s, i) => !i || s.word_index !== sylls[i
 // Intonation: pitch only. Each strong syllable a dot at its highest pitch, the nucleus (the last
 // strong one) a ring; after it, in a statement, the pitch falls to the bottom of the voice.
 function tune(panel) {
-  header(panel, "Intonation");
+  header(panel, "Pitch of the strong syllables");
   const p = prosodyOf(panel);
   if (!p) return;
   const W = width(panel), H = 130, top = 12, bottom = -6, Y = (st, y0) => y0 + (top - Math.max(bottom, Math.min(top, st))) / (top - bottom) * H;
@@ -893,7 +890,7 @@ function tune(panel) {
 // Rhythm: each syllable from its vowel to the next one's; strong ones in color, weak ones gray.
 // In English the weak vowels between strong ones are said quickly.
 function beats(panel) {
-  header(panel, "Rhythm");
+  header(panel, "Syllable lengths");
   const p = prosodyOf(panel);
   if (!p) return;
   const W = width(panel), H = 34;

@@ -143,6 +143,7 @@
   .pr-col.extra > * { min-width: 22px; }
   .pr-col button:disabled { cursor: default; }
   svg { display: block; width: 100%; overflow: visible; }
+  .tl svg svg { overflow: hidden; width: auto; }  /* the timeline's bands clip what they hold */
   svg text { font: 12px system-ui, sans-serif; fill: var(--fg); }
   svg .ipa-t { font-family: "Charis SIL", "Doulos SIL", "Gentium Plus", serif; }
   svg .muted-t { fill: var(--muted); }
@@ -186,6 +187,19 @@
   .level h3 { margin: 2px 0 2px; }
   .level p { margin: 0; color: var(--muted); font-size: .92rem; }
   .drill-part { margin-top: 22px; }
+  /* The Lab: wider on a computer, its timelines side by side, the parts of the accent in a
+     side bar; on a phone, one column, the parts as boxed tabs. */
+  body:has(#drill:not([hidden])) { max-width: 1400px; }
+  .tl.side { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .lab-body { margin-top: 18px; }
+  a.chip { text-decoration: none; }
+  @media (min-width: 1100px) {
+    .lab-body { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; align-items: start; }
+    .lab-body > :first-child { position: sticky; top: 12px; }
+    .lab-nav { grid-template-columns: 1fr; gap: 6px; }
+    .lab-nav .tabgroup > div { flex-direction: column; align-items: stretch; margin-bottom: 8px; }
+    .lab-nav .tab { display: flex; justify-content: space-between; }
+  }
   .score h4 { font-size: 1rem; }
   #drill-words { margin-top: 10px; }
   .ontarget { color: #1a7f37; font-weight: 600; }
@@ -257,8 +271,7 @@
   <div class="levels">
     <a class="level" href="#/vowels"><span class="icon">🎯</span><h3>Vowels</h3><p>Live vowel chart</p></a>
     <a class="level" href="#/diphthongs"><span class="icon">🌊</span><h3>Diphthongs</h3><p>Live vowel movement</p></a>
-    <a class="level" href="#/words"><span class="icon">🔤</span><h3>Words</h3><p>Sounds, stress, intonation</p></a>
-    <a class="level" href="#/phrases"><span class="icon">🎵</span><h3>Phrases</h3><p>Intonation, rhythm, stress</p></a>
+    <a class="level" href="#/lab"><span class="icon">🔬</span><h3>Lab</h3><p>Say a word or a phrase: every part of your accent</p></a>
     <a class="level" href="#/habits"><span class="icon">🧭</span><h3>Accentometer</h3><p>Read until it knows your habits</p></a>
   </div>
 </section>
@@ -312,7 +325,11 @@
 <!-- Words and phrases: one text, one record button, the graphs for it -->
 <section id="drill" hidden>
   <button class="link" id="drill-back-check" hidden>↩ Back to the full check</button>
-  <h2 id="drill-title">Words</h2>
+  <h2 id="drill-title">Lab</h2>
+  <div class="chips" id="drill-mode">
+    <a class="chip" data-mode="words" href="#/words" role="button">Word</a>
+    <a class="chip" data-mode="phrases" href="#/phrases" role="button">Phrase</a>
+  </div>
   <div class="row">
     <select id="drill-item" class="grow" aria-label="Practice item"></select>
   </div>
@@ -1487,7 +1504,7 @@ function rateFactor() {
 }
 
 function duration(panel) {
-  header(panel, "Duration & rhythm");
+  header(panel, "Sound lengths");
   const W = width(panel), H = view.word === null ? 56 : 90, gap = 46, m = timeMaps(), k = rateFactor(), pairs = result.comparison.pairs;
   const segsOf = (key) => pairs.map((p, i) => p[key] && {
     i, k: i, t0: p[key][0], t1: p[key][1], ipa: key === "you_time" ? p.you_ipa || p.ipa : p.ipa,
@@ -1703,15 +1720,18 @@ function bars(panel, rows, { scale, mid, band, legend }) {
 
 // Accented speech habits (habits.yaml, the Accentometer's) in this take: those that showed,
 // each with where (yours next to the native speaker's), and how many others were checked.
-function habitsShown() {
+function habitsShown(part = null) {
   const by = new Map();
-  for (const o of result.habits || []) by.set(o.habit, [...(by.get(o.habit) || []), o]);
+  for (const o of (result.habits || []).filter((x) => !part || x.part === part)) by.set(o.habit, [...(by.get(o.habit) || []), o]);
   return [...by.values()].filter((os) => os.some((o) => o.hit));
 }
 
-function accentHabits(panel) {
-  header(panel, "Accented speech habits");
-  const checked = new Set((result.habits || []).map((o) => o.habit)).size, shown = habitsShown();
+// `part`: only that part's habits (the Lab).
+function accentHabits(panel, part = null) {
+  header(panel, part ? "American habits checked here" : "Accented speech habits");
+  const mine = (result.habits || []).filter((o) => !part || o.part === part);
+  if (part && !mine.length) return panel.insertAdjacentHTML("beforeend", `<p class="small muted">No habit of this part had a chance in this take.</p>`);
+  const checked = new Set(mine.map((o) => o.habit)).size, shown = habitsShown(part);
   if (!shown.length) {
     panel.insertAdjacentHTML("beforeend", `<p class="small ontarget">✓ None of the ${checked} habits checked here showed.</p>`);
     return;
@@ -1746,7 +1766,7 @@ function accentHabits(panel) {
 function stressInView() { return (result.comparison.stress || []).filter((w) => view.word === null || w.index === view.word); }
 
 function stress(panel) {
-  header(panel, "Word stress");
+  header(panel, "Strong syllable of each word");
   const ws = stressInView();
   if (!ws.length) return panel.insertAdjacentHTML("beforeend", '<p class="muted">No word of two or more syllables here.</p>');
   panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span><span><i style="background:var(--you)"></i>you</span></div>`);
@@ -1813,7 +1833,7 @@ function voicing(panel) {
 const BRIDGE = 0.5;  // s
 let shades = 0;  // for the gradients' ids
 function intonation(panel) {
-  header(panel, "Intonation");
+  header(panel, "Pitch contour");
   const m = timeMaps(), wins = windows(), targets = result.vowel_targets;
   const colored = !!(targets?.length && result.reference.vowel_z && result.you.vowel_z);
   panel.insertAdjacentHTML("beforeend", `<div class="${colored ? "vp-key" : ""}">${colored ? '<svg viewBox="0 0 96 96"></svg>' : ""}<div>
@@ -1983,6 +2003,7 @@ for (const [id, who] of [["p-ref", "ref"], ["p-you", "you"]]) {
 addEventListener("DOMContentLoaded", () => init().catch((e) => showError($("status1"), "Could not load the practice list: " + e.message, e.code)));
 </script>
 <script src="/static/live.js?v=__V__"></script>
+<script src="/static/lab.js?v=__V__"></script>
 <script src="/static/score.js?v=__V__"></script>
 <script src="/static/habits.js?v=__V__"></script>
 </body>
