@@ -73,8 +73,9 @@ VALLEY, VALLEY_BANDWIDTH = 7.0, 250.0
 # away from words (the aligner's times are in 10 ms steps).
 NOISE_OVER, NOISE_FLOOR, MIN_NOISE_FRAMES, NOISE_MARGIN = 2.0, 0.03, 5, 0.02
 
-# dB above the noise floor for a frame to count as speech (`speech_time`).
-SPEECH_ABOVE_FLOOR = 12.0
+# dB above the noise floor for a frame to count as speech (`speech_time`); or, in noise,
+# where quieter sounds sink under it, the voiced time over the share of speech that is voiced.
+SPEECH_ABOVE_FLOOR, VOICED_SHARE = 12.0, 0.65
 
 # Hz: the pitch tracker's floor, above mains hum, below the lowest speaking voices.
 LOWEST_PITCH = 65.0
@@ -385,8 +386,11 @@ def speech_time(audio: Path | parselmouth.Sound) -> float:
     A frame counts if it is well above the recording's quietest twentieth (the noise floor)
     and within 30 dB of its loudest moments. Not the quietest tenth: in a reverberant room
     with steady noise (a phone), echo fills the short pauses and the tenth is echo, not
-    noise. A recording with no frame clearly above the floor
-    has no speech.
+    noise. A recording with no frame clearly above the floor has no speech.
+
+    In noise, quieter sounds sink under that threshold (a native reading 69 words through a
+    phone was heard as 6.5 s of speech), but the voice's buzz still shows: the voiced time
+    over VOICED_SHARE, if that is more. Noise alone, mains hum included, has none.
     """
     sound = _sound(audio)
     if sound is None:
@@ -400,7 +404,10 @@ def speech_time(audio: Path | parselmouth.Sound) -> float:
     if peak - floor < SPEECH_ABOVE_FLOOR:
         return 0.0
     threshold = max(floor + SPEECH_ABOVE_FLOOR, peak - 30)
-    return float((db > threshold).sum() * step)
+    loud = float((db > threshold).sum() * step)
+    pitch = sound.to_pitch_ac(time_step=step, pitch_floor=LOWEST_PITCH, pitch_ceiling=600)
+    voiced = float((pitch.selected_array["frequency"] > 0).sum() * step)
+    return max(loud, voiced / VOICED_SHARE)
 
 
 def pitch_range(sound: parselmouth.Sound) -> tuple[float, float]:
