@@ -18,3 +18,19 @@ Newest last. Answer inline or in chat; answered ones get removed.
    this take" link, for what the Lab doesn't show yet: the accent classifier's word-by-word
    breakdown and the "corrected" playback for each fix. Default: delete it once the Lab has
    those.
+6. **Your ear on the bench page is a 0–100 scale in five steps** (0 foreign, 25, 50, 75,
+   100 native). Tapping a chosen step again clears it. Default: five steps; say if you'd
+   rather have the archive's usual 1–9 or a slider.
+7. **Aspiration (the puff after p, t, k) sits under Voicing**, since it is how American
+   English tells p from b (when the voice starts), not where the tongue is. The other choice
+   is Consonants. Default: Voicing.
+8. **The % American is a straight line through the part scores, with no weight below
+   zero.** It is fitted to the classifier on the bench (natives, learners and Kokoro voices,
+   as recorded and through a phone). Its weights say how much each part counts to the
+   classifier, which is a finding in itself. Default: fit it as soon as the bench is done;
+   refit whenever a measurement changes. The honest figure is the left-out correlation on the
+   bench page.
+9. **New checks have no tolerance yet**: mergers (six vowel pairs), connected speech (from
+   the recognizer: where the native changed a sound and you didn't) and aspiration. Each
+   counts as soon as it fires once. Default: set each tolerance from the natives on the bench
+   (90th percentile), as with the older habits.
