@@ -1,6 +1,8 @@
 import numpy as np
+import parselmouth
 import pytest
 from conftest import SAMPLE_TEXTGRID, SAMPLE_WAV
+from scipy.signal import butter, sosfilt
 
 from schwazzle.accent import load
 from schwazzle.align import read_textgrid
@@ -36,6 +38,27 @@ def test_vowel_formants_are_where_they_belong(sample: Analysis) -> None:
     assert ee[0] < 350 and ee[1] > 2000
     assert aw[0] > 500 and aw[1] < 1200
     assert all(p.formants is None for p in sample.phones if not is_vowel(p.phone))
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_formants_hold_in_steady_noise(sample: Analysis, seed: int) -> None:
+    """A fridge's hum and a little hiss, 25 dB below the voice, move no judged vowel's F2
+    far (stressed vowels and schwa: habits.yaml): without taking the noise off, one moved
+    700 Hz (FLEECE's, into the dip under F2)."""
+    sound = parselmouth.Sound(str(SAMPLE_WAV))
+    x, rate = sound.values[0], sound.sampling_frequency
+    rng = np.random.default_rng(seed)
+    hum = sosfilt(butter(1, 400, "lowpass", fs=rate, output="sos"), rng.standard_normal(x.size))
+    noise = hum + 0.1 * rng.standard_normal(x.size)
+    speech = x[np.abs(x) > 0.05 * np.abs(x).max()]
+    noise *= np.sqrt(np.mean(speech**2) / np.mean(noise**2)) * 10 ** (-25 / 20)
+    noisy = analyze(parselmouth.Sound(x + noise, rate), read_textgrid(SAMPLE_TEXTGRID))
+    shifts = [
+        abs(a.formants[1] - b.formants[1])
+        for a, b in zip(sample.phones, noisy.phones, strict=True)
+        if a.formants and b.formants and (a.phone[-1] in "12" or a.phone == "AH0")
+    ]
+    assert len(shifts) == 9 and max(shifts) < 150
 
 
 def test_pitch_only_where_voiced(sample: Analysis) -> None:

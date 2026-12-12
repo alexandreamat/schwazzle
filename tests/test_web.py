@@ -35,6 +35,15 @@ def test_attempt_is_stored(practice: Practice, tmp_path: Path) -> None:
     assert not result.comparison.top()  # the sample against itself
 
 
+def test_attempt_is_reanalyzed(practice: Practice, fakes: Fakes) -> None:
+    """A saved attempt, judged again by the current code, comes out the same and keeps its
+    id, without aligning it again."""
+    first = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
+    practice._align = None  # type: ignore[assignment]  # must not be called again
+    again = practice.reanalyze(first.id)
+    assert again.id == first.id and again.to_dict() == first.to_dict()
+
+
 def test_substitution_is_found(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
     phones = read_textgrid(SAMPLE_TEXTGRID).phones
     i = next(k for k, p in enumerate(phones) if p.label == "S")

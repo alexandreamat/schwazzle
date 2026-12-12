@@ -472,7 +472,7 @@ class Practice:
         """Measure a recording of `text` (any audio format) and compare it with the
         reference. `mergers`: ids of the accent's mergers to treat as one sound."""
         text, voice = self._check(text, voice)
-        accent = self.accent.with_mergers(mergers)
+        self.accent.with_mergers(mergers)  # an unknown merger fails here, before any work
         ref = self.reference(text, voice)
         key = self._key(text, voice)
         attempt_id = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
@@ -499,6 +499,30 @@ class Practice:
                 "I couldn't match your recording to the words. Say the whole text, clearly "
                 "and in order, somewhere quiet, then try again.",
             ) from e
+        return self._judge(folder, text, voice, sorted(set(mergers)), ref, alignment)
+
+    def reanalyze(self, attempt_id: str) -> Attempt:
+        """Attempt `attempt_id` measured and judged again by the current code (after an
+        update), from its saved recording, alignment and phone recognition."""
+        folder = self._attempt_folder(attempt_id)
+        saved = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+        text, voice, mergers = saved["text"], saved["voice"], saved.get("mergers", [])
+        alignment = read_textgrid(folder / "you.TextGrid")
+        return self._judge(folder, text, voice, mergers, self.reference(text, voice), alignment)
+
+    def _judge(
+        self,
+        folder: Path,
+        text: str,
+        voice: str,
+        mergers: list[str],
+        ref: Recording,
+        alignment: Alignment,
+    ) -> Attempt:
+        """Measure the aligned recording in attempt `folder`, compare it with the reference
+        and count the habits in it; saved as result.json."""
+        accent = self.accent.with_mergers(mergers)
+        wav = folder / "you.wav"
         you = self._recording(wav, alignment)
         ref_heard = self._heard(
             self.file(ref.audio), self.file(ref.audio).with_suffix(".heard.npz")
@@ -522,10 +546,11 @@ class Practice:
         line = habits.Line("sentence" if len(text.split()) >= SENTENCE_WORDS else "words", text)
         found = habits.observe(accent.habits, line, comparison, ref.analysis, you.analysis, accent)
         result = Attempt(
-            attempt_id, text, voice, ref, you, comparison, tuple(found),
+            folder.name, text, voice, ref, you, comparison, tuple(found),
             setup.reference if setup else None, setup.targets if setup else (), yours,
         )  # fmt: skip
-        (folder / "result.json").write_text(json.dumps(result.to_dict()), encoding="utf-8")
+        saved = result.to_dict() | {"mergers": mergers}
+        (folder / "result.json").write_text(json.dumps(saved), encoding="utf-8")
         return result
 
     def corrected(self, attempt_id: str, fixes: list[str]) -> str:

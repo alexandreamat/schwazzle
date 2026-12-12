@@ -5,6 +5,7 @@ import parselmouth
 from conftest import SAMPLE_WAV
 
 from bench.phone import phone
+from schwazzle.measure import speech_time
 
 
 def test_phone_recording(tmp_path: Path) -> None:
@@ -20,3 +21,12 @@ def test_phone_recording(tmp_path: Path) -> None:
     assert np.array_equal(y.values, parselmouth.Sound(str(b)).values)
     start = y.values[0, : int(0.05 * 16000)]  # before the first word: only noise
     assert np.sqrt(np.mean(start**2)) > 1e-4
+
+
+def test_phone_speech_is_heard(tmp_path: Path) -> None:
+    """The app's speech detector hears about as much speech through the phone: noise and
+    room echo must not make it refuse the take as too short."""
+    out = tmp_path / "phone.wav"
+    for seed in range(5):
+        phone(SAMPLE_WAV, out, seed=seed)
+        assert speech_time(out) > 0.85 * speech_time(SAMPLE_WAV)

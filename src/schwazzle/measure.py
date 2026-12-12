@@ -28,7 +28,7 @@ Terms:
   which vowels it has; that is fine for comparing two speakers saying the same phrase.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Self
@@ -54,6 +54,24 @@ type Track = tuple[tuple[float, float], ...]  # (F1, F2) at a vowel's onset and 
 # within these frequency and bandwidth limits.
 FORMANT_WINDOW, PRE_EMPHASIS, LIFTER = 0.03, 50.0, 0.6
 MIN_FORMANT, MAX_BANDWIDTH = 150.0, 700.0
+# The LPC model has a pole pair more than the formants under the ceiling, so that back
+# vowels' close F1 and F2 get one each; in front vowels the spare pair can settle in the deep
+# dip between F1 and F2 and be taken for F2 (FLEECE's F2 read as 900 Hz). A pole whose
+# spectrum level is VALLEY dB under both its neighbors' and that is broad (a real formant is
+# a sharp resonance; a weak schwa's F2 in noise is too, and is kept) is such a spare and is
+# dropped. Set on 98 recordings (Kokoro and Speech Accent Archive voices, clean and through
+# a phone): FLEECE's F2 under 1200 Hz in 70 of 1199 tokens before, 20 after; LOT/THOUGHT
+# and TRAP misread in 31 of 1438 before, 37 after. Fewer poles instead: 3 FLEECE, but 144.
+VALLEY, VALLEY_BANDWIDTH = 7.0, 250.0
+# Steady background noise (a fridge, a street, a phone's own hiss) fills the dip between
+# formants, most of all FLEECE's deep one between F1 and F2, and the tracker then finds a
+# formant in it. So the noise's spectrum, measured where no word is said, is taken off each
+# frame's first: NOISE_OVER times its average, as noise in any one frame is often above its
+# average (twice is enough: four times did no better on noisy copies of Kokoro voices),
+# leaving at least NOISE_FLOOR of the frame's power in every frequency band. The pauses must
+# hold MIN_NOISE_FRAMES analysis frames, and a frame counts as pause only NOISE_MARGIN s
+# away from words (the aligner's times are in 10 ms steps).
+NOISE_OVER, NOISE_FLOOR, MIN_NOISE_FRAMES, NOISE_MARGIN = 2.0, 0.03, 5, 0.02
 
 # dB above the noise floor for a frame to count as speech (`speech_time`).
 SPEECH_ABOVE_FLOOR = 12.0
@@ -188,7 +206,11 @@ def analyze(
     if formant_ceiling is None:
         voiced = f0[f0 > 0]
         formant_ceiling = default_formant_ceiling(float(np.median(voiced)) if voiced.size else None)
-    formant = formants(sound, formant_ceiling, pitch)
+    words = [(w.start, w.end) for w in alignment.words]
+    edges = [sound.xmin, *[t for w in words for t in w], sound.xmax]
+    gaps = zip(edges[::2], edges[1::2], strict=True)  # before, between and after the words
+    pauses = [(a + NOISE_MARGIN, b - NOISE_MARGIN) for a, b in gaps]
+    formant = formants(sound, formant_ceiling, pitch, pauses=pauses)
     intensity = sound.to_intensity(minimum_pitch=pitch_floor)
     db_t, db = intensity.xs(), intensity.values[0]
 
@@ -249,9 +271,12 @@ def formants(
     pitch: parselmouth.Pitch,
     time_step: float = 0.005,
     n_formants: int = 5,
+    pauses: Sequence[tuple[float, float]] = (),
 ) -> Formants:
     """Track formants under `ceiling` Hz: per frame, LPC fitted to the spectrum with the pitch
-    harmonics smoothed out (see "harmonics" above). `pitch` sets the smoothing per frame."""
+    harmonics smoothed out (see "harmonics" above). `pitch` sets the smoothing per frame.
+    `pauses`: stretches with no speech, where the background noise is measured to be taken
+    off (see NOISE_FLOOR)."""
     x = sound.resample(2 * ceiling)
     rate = x.sampling_frequency
     y = x.values[0]
@@ -264,7 +289,12 @@ def formants(
     idx = np.clip(starts[:, None] + np.arange(n), 0, y.size - 1)
     frames = y[idx] * np.hanning(n)
     nfft = 1 << int(np.ceil(np.log2(4 * n)))
-    cep = np.fft.irfft(np.log(np.abs(np.fft.rfft(frames, nfft)) ** 2 + 1e-12), nfft)
+    power = np.abs(np.fft.rfft(frames, nfft)) ** 2
+    half = FORMANT_WINDOW / 2
+    quiet = np.array([any(a <= t - half and t + half <= b for a, b in pauses) for t in times])
+    if quiet.sum() >= MIN_NOISE_FRAMES:
+        power = np.maximum(power - NOISE_OVER * power[quiet].mean(axis=0), NOISE_FLOOR * power)
+    cep = np.fft.irfft(np.log(power + 1e-12), nfft)
     f0_t, f0 = pitch.xs(), pitch.selected_array["frequency"]
     voiced = f0 > 0
     f0 = np.interp(times, f0_t[voiced], f0[voiced]) if voiced.any() else np.full(times.size, 150.0)
@@ -280,9 +310,14 @@ def formants(
         roots = roots[roots.imag > 0]
         freq = np.angle(roots) * rate / (2 * np.pi)
         bandwidth = -np.log(np.abs(roots)) * rate / np.pi
-        keep = np.sort(
-            freq[(freq > MIN_FORMANT) & (freq < ceiling - 50) & (bandwidth < MAX_BANDWIDTH)]
-        )
+        ok = (freq > MIN_FORMANT) & (freq < ceiling - 50) & (bandwidth < MAX_BANDWIDTH)
+        by_freq = np.argsort(freq[ok])
+        keep, width = freq[ok][by_freq], bandwidth[ok][by_freq]
+        if keep.size > 2:  # drop a broad pole in the dip between two formants (see VALLEY)
+            level = 10 * np.log10(envelope[j, np.round(keep * nfft / rate).astype(int)])
+            depth = np.minimum(level[:-2], level[2:]) - level[1:-1]
+            spare = (depth > VALLEY) & (width[1:-1] > VALLEY_BANDWIDTH)
+            keep = np.delete(keep, 1 + np.flatnonzero(spare))
         values[j, : min(n_formants, keep.size)] = keep[:n_formants]
     return Formants(times, values)
 
@@ -310,8 +345,10 @@ def _formants_at(formant: Any, t: float) -> tuple[float, float] | None:
 def speech_time(audio: Path | parselmouth.Sound) -> float:
     """Seconds of `audio` loud enough to be speech rather than room noise.
 
-    A frame counts if it is well above the recording's quietest tenth (the noise floor) and
-    within 30 dB of its loudest moments. A recording with no frame clearly above the floor
+    A frame counts if it is well above the recording's quietest twentieth (the noise floor)
+    and within 30 dB of its loudest moments. Not the quietest tenth: in a reverberant room
+    with steady noise (a phone), echo fills the short pauses and the tenth is echo, not
+    noise. A recording with no frame clearly above the floor
     has no speech.
     """
     try:
@@ -327,7 +364,7 @@ def speech_time(audio: Path | parselmouth.Sound) -> float:
     db = db[np.isfinite(db)]
     if not db.size:
         return 0.0
-    floor, peak = np.percentile(db, [10, 99])
+    floor, peak = np.percentile(db, [5, 99])
     if peak - floor < SPEECH_ABOVE_FLOOR:
         return 0.0
     threshold = max(floor + SPEECH_ABOVE_FLOOR, peak - 30)

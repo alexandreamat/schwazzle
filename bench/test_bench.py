@@ -34,6 +34,12 @@ def test_bench() -> None:
         for r in rows
     ]
     (HERE / "results.json").write_text(json.dumps({"metrics": m, "speakers": summary}, indent=1))
+    refused = [
+        f"{r['speaker']} {r['condition']}: {r['error']}"
+        for r in results
+        if "error" in r and r["group"] != "learner"
+    ]
+    assert not refused, "the app refused a native take"
     for c in run.CONDITIONS:
         assert m[c]["auc_schwazzle"] >= MIN_AUC, c
         assert m[c]["spearman"] >= MIN_SPEARMAN, c
