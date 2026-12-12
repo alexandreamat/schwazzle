@@ -292,3 +292,15 @@ def test_an_attempt_shows_the_accents_habits(client: TestClient) -> None:
         )
     found = r.json()["habits"]
     assert found and {"habit", "name", "about", "hit", "you_time"} <= found[0].keys()
+
+
+def test_native_check(client: TestClient) -> None:
+    """Another native voice is judged like a take, with scores overall and per part; asked
+    again, it's the same attempt."""
+    r = client.post("/api/native", json={"text": SAMPLE_TEXT})
+    assert r.status_code == 200, r.text
+    n = r.json()
+    assert n["voice"] != load().default_voice
+    assert set(n["scores"]["parts"]) == {p.id for p in load().parts}
+    assert n["scores"]["overall"] is None or 0 <= n["scores"]["overall"] <= 100
+    assert client.post("/api/native", json={"text": SAMPLE_TEXT}).json()["id"] == n["id"]

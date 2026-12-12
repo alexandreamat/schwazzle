@@ -6,7 +6,7 @@
 // check, and the American habits of that part.
 // Shares the page's globals (index.html, live.js): result, accent, buffers, peaks, C, ...
 
-const lab = { part: "intonation" };
+const lab = { part: "intonation", native: null, nativeKey: "" };
 
 const TL = { pad: 0.12, axis: 36, name: 18, wave: 48, wide: 130, narrow: 80, words: 22, sounds: 20, ticks: 16, gap: 5 };
 
@@ -248,4 +248,52 @@ function vowelChart(panel, title, keep) {
   const vs = pairsInView().filter(([p]) => keep(p) && (p.ref_time || p.you_time));
   if (!vs.length) return panel.insertAdjacentHTML("beforeend", `<p class="small muted">None here.</p>`);
   vowelSpace(panel, vs);
+}
+
+// ---------- scores: yours and another native voice's, judged the same way ----------
+
+// The Schwazzle score of the take, overall and per part (habits.scores), for you and for
+// another native voice saying the same text (api native_check): bars from 0 to 100, one row
+// per part; a part with no counted habit that had a chance has no bar. Tap a row to open it.
+function scoreboard(panel) {
+  panel.id = "lab-scores";
+  const key = `${result.text}\n${result.voice}`;
+  if (lab.nativeKey !== key) {
+    lab.nativeKey = key;
+    lab.native = null;
+    api("/api/native", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: result.text, voice: result.voice, mergers: mergersSetting() }) })
+      .then((n) => { if (lab.nativeKey === key) { lab.native = n; drawScoreboard(); } })
+      .catch((e) => { if (lab.nativeKey === key) { lab.native = { error: e.message }; drawScoreboard(); } });
+  }
+  drawScoreboard();
+}
+
+function drawScoreboard() {
+  const panel = $("lab-scores");
+  if (!panel || !result?.scores) return;
+  const you = result.scores, nat = lab.native?.scores;
+  const rows = [["overall", "Overall", you.overall, nat?.overall], ...accent.parts.map((p) => [p.id, p.name, you.parts[p.id], nat?.parts[p.id]])];
+  const W = Math.min(width(panel), 620), L = 150, R = W - 34, rowH = 26, X = (v) => L + v / 100 * (R - L);
+  let s = "";
+  rows.forEach(([id, name, y, n], i) => {
+    const y0 = i * rowH + 18, bold = id === "overall" ? "font-weight:700;" : "";
+    s += `<g class="hit" data-score-part="${id}"><rect x="0" y="${y0 - 2}" width="${W}" height="${rowH}" fill="transparent"/>`;
+    s += `<text x="0" y="${y0 + 13}" style="${bold}font-size:13px;fill:${C.fg}">${esc(name)}</text>`;
+    if (y == null && n == null) s += `<text x="${L}" y="${y0 + 13}" class="muted-t" style="font-size:11px">no counted habit had a chance here</text>`;
+    for (const [v, col, dy] of [[n, C.ref, 0], [y, C.you, 10]]) {
+      if (v == null) continue;
+      s += `<rect x="${L}" y="${y0 + dy}" width="${X(v) - L}" height="8" rx="2" fill="${col}"/><text x="${X(v) + 4}" y="${y0 + dy + 8}" style="font-size:10px;fill:${C.fg}">${Math.round(v)}</text>`;
+    }
+    s += "</g>";
+  });
+  for (const v of [0, 50, 100]) s += `<line x1="${X(v)}" x2="${X(v)}" y1="12" y2="${rows.length * rowH + 16}" stroke="${C.grid}"/><text x="${X(v)}" y="9" text-anchor="middle" class="muted-t" style="font-size:10px">${v}</text>`;
+  const who = lab.native?.voice ? ` (${esc(lab.native.voice)})` : "";
+  const status = !lab.native ? '<span class="muted spin">measuring the native voice…</span>' : lab.native.error ? `<span class="bad-t">${esc(lab.native.error)}</span>` : "";
+  panel.innerHTML = `<h3>Schwazzle score</h3><div class="legend small"><span><i style="background:${C.ref}"></i>another native voice${who}</span><span><i style="background:${C.you}"></i>you</span>
+    <span>100: no habit beyond what natives do. The native isn't 100 everywhere: voices differ, and so do measurements.</span>${status}</div>
+    <svg viewBox="0 0 ${W} ${rows.length * rowH + 20}" style="max-width:${W}px">${s}</svg>`;
+  for (const g of panel.querySelectorAll("[data-score-part]")) {
+    if (g.dataset.scorePart === "overall") continue;
+    g.addEventListener("click", () => { lab.part = g.dataset.scorePart; renderDrill(); document.querySelector(".lab-body")?.scrollIntoView({ behavior: "smooth" }); });
+  }
 }

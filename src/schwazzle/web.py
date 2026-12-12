@@ -66,6 +66,12 @@ class ReferenceRequest(BaseModel):
     voice: str | None = None
 
 
+class NativeRequest(BaseModel):
+    text: str
+    voice: str | None = None
+    mergers: list[str] = []
+
+
 class MoreLines(BaseModel):
     upto: int  # the plan's length wanted
 
@@ -193,6 +199,13 @@ def create_app(practice: Practice) -> FastAPI:
             lambda r: {"attempt": r.id},
         )
         return with_urls(result.to_dict(), "reference", "you")
+
+    @app.post("/api/native")
+    def native(req: NativeRequest) -> dict[str, Any]:
+        """Another native voice judged as your take is: its scores and what was found."""
+        n = _guard(lambda: practice.native_check(req.text, req.voice, req.mergers))
+        d = n.to_dict()
+        return {"id": n.id, "voice": n.voice, "scores": d["scores"], "habits": d["habits"]}
 
     @app.post("/api/attempts/{attempt_id}/corrected")
     def corrected(attempt_id: str, req: CorrectedRequest) -> dict[str, Any]:

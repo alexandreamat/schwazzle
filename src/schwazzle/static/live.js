@@ -812,6 +812,10 @@ function renderDrill() {
   top.className = "drill-part";
   panel.append(top);
   timeline(top);
+  const board = document.createElement("div");
+  board.className = "drill-part";
+  panel.append(board);
+  scoreboard(board);
   const body = document.createElement("div");
   body.className = "lab-body";
   panel.append(body);

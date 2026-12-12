@@ -170,6 +170,8 @@ class Attempt:
                 }
                 for o in self.observations
             ],
+            # the Schwazzle score of this take, overall and per part of the accent
+            "scores": habits.scores(self.comparison.accent, self.observations),
         }
 
 
@@ -514,6 +516,35 @@ class Practice:
                 "and in order, somewhere quiet, then try again.",
             ) from e
         return self._judge(folder, text, voice, sorted(set(mergers)), ref, alignment)
+
+    def native_check(
+        self, text: str, voice: str | None = None, mergers: Iterable[str] = ()
+    ) -> Attempt:
+        """Another native voice saying `text`, judged against the reference exactly as your
+        take is: how the native fares on every score (a native is never perfect: voices
+        differ, and so do measurements). The other voice: the panel's nearest in pitch to the
+        reference. Its own attempt id, the same each time for this text and voice."""
+        text, voice = self._check(text, voice)
+        mergers = sorted(set(mergers))
+        ref = self.reference(text, voice)
+        others = {v: p for v, p in self.profiles().items() if v != voice}
+        f0 = ref.analysis.median_f0
+        other = live.nearest_voice(others, f0) if f0 else next(iter(others))
+        key = self._key(text, voice)
+        tag = hashlib.sha256(f"{key}\n{other}".encode()).hexdigest()[:6]
+        folder = self.data_dir / "attempts" / key / f"00000000-000000-{tag}"
+        theirs = self.reference(text, other)
+        with self._lock(f"native-{key}-{other}"):
+            folder.mkdir(parents=True, exist_ok=True)
+            if not (folder / "you.wav").exists():
+                shutil.copyfile(self.file(theirs.audio), folder / "you.wav")
+            textgrid = folder / "you.TextGrid"
+            alignment = (
+                read_textgrid(textgrid)
+                if textgrid.exists()
+                else self._align(folder / "you.wav", text, textgrid, self.accent)
+            )
+            return self._judge(folder, text, other, mergers, ref, alignment)
 
     def reanalyze(self, attempt_id: str) -> Attempt:
         """Attempt `attempt_id` measured and judged again by the current code (after an
