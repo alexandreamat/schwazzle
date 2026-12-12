@@ -8,7 +8,7 @@
 
 const lab = { part: "intonation", native: null, nativeKey: "" };
 
-const TL = { pad: 0.12, axis: 36, name: 18, wave: 48, wide: 130, narrow: 80, words: 22, sounds: 20, ticks: 16, gap: 5 };
+const TL = { pad: 0.12, axis: 36, name: 18, wave: 48, wide: 130, narrow: 80, words: 22, sounds: 20, ticks: 16, gap: 5, minPxs: 110 };
 
 // Seconds of a speaker's recording from its first word to its last.
 function wordSpan(analysis) {
@@ -35,12 +35,20 @@ function timeline(panel) {
     <span><i style="background:${TL_PITCH}"></i>pitch measured (F0)</span>
     <span><i style="background:${TL_FORMANT}"></i>formants measured (F1, F2)</span>
     <span>tap a word to hear it</span></div><div class="tl"></div>`);
-  const box = panel.querySelector(".tl"), W = width(panel), side = W >= 900;
-  const w = side ? Math.floor((W - 16) / 2) : W;
+  const box = panel.querySelector(".tl"), W = width(panel);
   const who = [["ref", result.reference, "native speaker"], ["you", result.you, "you"]];
   const spans = who.map(([, rec]) => wordSpan(rec.analysis));
-  const pxs = (w - TL.axis - 4) / (Math.max(...spans.map(([a, b]) => b - a)) + 2 * TL.pad);
-  box.className = "tl" + (side ? " side" : "");
+  const longest = Math.max(...spans.map(([a, b]) => b - a)) + 2 * TL.pad;
+  // side by side on a wide screen; a take too long to read at that width (a paragraph)
+  // gets its own row, scrolled sideways, at the slowest scale words can be read at
+  let side = W >= 900, w = side ? Math.floor((W - 16) / 2) : W;
+  let pxs = (w - TL.axis - 4) / longest;
+  if (pxs < TL.minPxs) {
+    side = false;
+    pxs = Math.max(TL.minPxs, (W - TL.axis - 4) / longest);
+    w = Math.ceil(TL.axis + 4 + longest * pxs);
+  }
+  box.className = "tl" + (side ? " side" : "") + (w > W ? " scroll" : "");
   who.forEach(([k, rec, name], i) => {
     const div = document.createElement("div");
     box.append(div);
@@ -51,6 +59,11 @@ function timeline(panel) {
     }
     addSpectrograms(div, k, t0, pxs, rec);
   });
+  // scrolled sideways: both speakers move together, as they share one time scale
+  const rows = [...box.children];
+  for (const r of rows) {
+    r.addEventListener("scroll", () => { for (const o of rows) if (o !== r && o.scrollLeft !== r.scrollLeft) o.scrollLeft = r.scrollLeft; });
+  }
 }
 
 const TL_VOICED = "rgba(61,139,253,.28)", TL_VOICELESS = "rgba(255,140,82,.28)";
@@ -135,11 +148,12 @@ function speakerTimeline(who, rec, name, w, t0, pxs) {
   }
   y += TL.sounds;
   // seconds of this recording
-  for (let t = Math.ceil(t0 * 2) / 2; X(t) <= right; t += 0.5) {
-    s += `<line x1="${X(t)}" x2="${X(t)}" y1="${y}" y2="${y + 4}" stroke="${C.axis}"/><text x="${X(t)}" y="${y + 14}" text-anchor="middle" class="muted-t" style="font-size:10px">${t.toFixed(1)} s</text>`;
+  const every = [0.5, 1, 2, 5, 10].find((d) => d * pxs >= 48) || 10;
+  for (let t = Math.ceil(t0 / every) * every; X(t) <= right; t += every) {
+    s += `<line x1="${X(t)}" x2="${X(t)}" y1="${y}" y2="${y + 4}" stroke="${C.axis}"/><text x="${X(t)}" y="${y + 14}" text-anchor="middle" class="muted-t" style="font-size:10px">${t.toFixed(every < 1 ? 1 : 0)} s</text>`;
   }
   y += TL.ticks;
-  return `<svg viewBox="0 0 ${w} ${y}" width="100%" style="max-width:${w}px;display:block">${s}</svg>`;
+  return `<svg viewBox="0 0 ${w} ${y}" width="100%" style="max-width:${w}px;min-width:${w}px;display:block">${s}</svg>`;
 }
 
 const spectrogramCache = new Map();  // "attempt/who" -> Promise of {wide, narrow}

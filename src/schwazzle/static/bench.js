@@ -146,7 +146,7 @@ function benchList(box, rows) {
     </div>`;
   }).join("");
   for (const b of box.querySelectorAll("[data-play]")) b.addEventListener("click", () => benchPlay(b.dataset.play, b));
-  for (const b of box.querySelectorAll("[data-lab]")) b.addEventListener("click", () => benchOpenInLab(b.dataset.lab));
+  for (const b of box.querySelectorAll("[data-lab]")) b.addEventListener("click", () => benchOpenInLab(b.dataset.lab, rows.find((r) => r.attempt === b.dataset.lab)));
   for (const g of box.querySelectorAll(".bench-rate")) {
     for (const b of g.querySelectorAll("[data-rate]")) {
       b.addEventListener("click", async () => {
@@ -177,9 +177,9 @@ async function benchPlay(id, button) {
 }
 
 // A bench speaker's take in the Lab, as if it were yours: the timeline, the scores, the parts.
-async function benchOpenInLab(id) {
+async function benchOpenInLab(id, row) {
   try {
-    const d = await benchTake(id);
+    const d = { ...(await benchTake(id)), bench: { speaker: row?.speaker || "speaker", classifier: row?.classifier ?? null } };
     await Promise.all([decode(d.reference.audio_url), decode(d.you.audio_url)]);
     showScreen("drill");
     drill.visit += 1;

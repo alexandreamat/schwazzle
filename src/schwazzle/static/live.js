@@ -931,6 +931,13 @@ function beats(panel) {
 // the native voice as American (2-3% for "house" and "about"), so its score is noise.
 async function drawDrillScore() {
   const box = $("drill-score"), r = drill.result, scored = drill.kind === "phrases";
+  if (r.bench) {  // a bench speaker's take (bench.js): the classifier's verdict from the bench
+    const c = r.bench.classifier;
+    box.innerHTML = `<div class="card score"><h3>How native</h3><p>The classifier: <b>${c == null ? "–" : Math.round(c) + "%"}</b> <span class="muted small">(native voice = 100), measured by the bench. Corrected playback isn't made for bench takes.</span></p>
+      <span class="plays"><button class="y" id="drill-p-you">▶ ${esc(r.bench.speaker)}</button></span></div>`;
+    $("drill-p-you").addEventListener("click", () => playSpoken(r.you, $("drill-p-you"), "you"));
+    return;
+  }
   box.innerHTML = `<div class="card score">${scored ? `<h3>How native <span class="muted small spin">measuring…</span></h3><div id="drill-native"></div>` : ""}
     <h4 style="margin:${scored ? "14px" : "0"} 0 6px">Corrected</h4>
     <p class="small muted" style="margin:0 0 6px">Your take with its timing, pitch and vowels set to the native speaker's.</p>

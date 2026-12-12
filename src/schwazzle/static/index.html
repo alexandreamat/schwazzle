@@ -191,6 +191,7 @@
      side bar; on a phone, one column, the parts as boxed tabs. */
   body:has(#drill:not([hidden])) { max-width: 1400px; }
   .tl.side { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .tl.scroll > div { overflow-x: auto; }
   .lab-body { margin-top: 18px; }
   a.chip { text-decoration: none; }
   body:has(#bench:not([hidden])) { max-width: 1100px; }
