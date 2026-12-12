@@ -1104,6 +1104,15 @@ class Practice:
             raise UnknownSession(session_id)
         return folder
 
+    def saved(self, attempt_id: str) -> dict[str, Any]:
+        """Attempt `attempt_id` as it was saved (result.json), with its scores."""
+        folder = self._attempt_folder(attempt_id)
+        d: dict[str, Any] = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+        if "scores" not in d:  # saved before scores were kept
+            seen = [habits.Observation.from_dict(o) for o in d.get("habits", [])]
+            d["scores"] = habits.scores(self.accent, seen)
+        return d
+
     def _attempt_folder(self, attempt_id: str) -> Path:
         found = (
             list((self.data_dir / "attempts").glob(f"*/{attempt_id}/result.json"))

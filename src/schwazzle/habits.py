@@ -728,9 +728,11 @@ def score(
     return 100 * (1 - sum(w * e for w, e in pairs) / total)
 
 
-def standings(accent: Accent, observations: Iterable[Observation]) -> list[Standing]:
+def standings(
+    accent: Accent, observations: Iterable[Observation], *, recognized: bool = True
+) -> list[Standing]:
     """Every habit of `accent` judged on `observations` alone (one take or a few), as the
-    Accentometer would."""
+    Accentometer would. `recognized`: whether the phone recognizer ran."""
     seen = list(observations)
     session = accent.session
     return [
@@ -739,15 +741,18 @@ def standings(accent: Accent, observations: Iterable[Observation]) -> list[Stand
             [(0, o) for o in seen if o.habit == h.id],
             confidence=session.confidence if session else 0.95,
             min_items=session.min_items if session else 5,
+            recognized=recognized,
         )
         for h in accent.habits
     ]
 
 
-def scores(accent: Accent, observations: Iterable[Observation]) -> dict[str, Any]:
+def scores(
+    accent: Accent, observations: Iterable[Observation], *, recognized: bool = True
+) -> dict[str, Any]:
     """The Schwazzle score of `observations` overall and in each part of the accent (None
     where no counted habit had a chance)."""
-    judged = standings(accent, observations)
+    judged = standings(accent, observations, recognized=recognized)
     return {
         "overall": _round_score(score(judged)),
         "parts": {

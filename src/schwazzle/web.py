@@ -36,7 +36,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.base import RequestResponseEndpoint
 
-from schwazzle import accent, access, align, live, recognize, score, stress, trace
+from schwazzle import accent, access, align, benchview, live, recognize, score, stress, trace
 from schwazzle.align import AlignerMissing, AlignmentError
 from schwazzle.api import HabitsSession, Practice, UnknownAttempt, UnknownSession
 from schwazzle.problem import Problem
@@ -64,6 +64,11 @@ SETUP_PROBLEM = (
 class ReferenceRequest(BaseModel):
     text: str
     voice: str | None = None
+
+
+class RatingRequest(BaseModel):
+    speaker: str
+    rating: float | None  # 0 to 100: how American the speaker sounds; None forgets it
 
 
 class NativeRequest(BaseModel):
@@ -377,6 +382,51 @@ def create_app(practice: Practice) -> FastAPI:
             pass
         finally:
             await run_in_threadpool(record.save)
+
+    # ---------- the bench page: the voice bench's speakers (benchview.py) ----------
+
+    bench: list[Practice] = []  # the bench's own data folder, opened when first needed
+
+    def bench_practice() -> Practice:
+        if not bench:
+            bench.append(Practice(benchview.FOLDER / "practice", practice.accent))
+        return bench[0]
+
+    @app.get("/api/bench")
+    def bench_rows() -> dict[str, Any]:
+        rows = benchview.rows(practice.accent, practice.data_dir)
+        return {"rows": rows, "folder": str(benchview.FOLDER)}
+
+    @app.post("/api/bench/ratings")
+    def bench_rate(req: RatingRequest) -> dict[str, Any]:
+        _guard(lambda: benchview.rate(practice.data_dir, req.speaker, req.rating))
+        return {"speaker": req.speaker, "rating": req.rating}
+
+    @app.get("/api/bench/attempts/{attempt_id}")
+    def bench_attempt(attempt_id: str) -> dict[str, Any]:
+        try:
+            d = bench_practice().saved(attempt_id)
+        except UnknownAttempt:
+            raise fail(404, "ATTEMPT-GONE", "That bench take isn't in the bench's cache.") from None
+        for k in ("reference", "you"):
+            d[k]["audio_url"] = f"/bench/media/{d[k]['audio']}"
+        d["spectrograms_url"] = f"/api/bench/attempts/{attempt_id}/spectrograms"
+        return d
+
+    @app.get("/api/bench/attempts/{attempt_id}/spectrograms/{who}")
+    def bench_spectrograms(attempt_id: str, who: str) -> dict[str, Any]:
+        try:
+            s = _guard(lambda: bench_practice().spectrograms(attempt_id, who))
+        except UnknownAttempt:
+            raise fail(404, "ATTEMPT-GONE", "That bench take isn't in the bench's cache.") from None
+        return {k: v.to_dict() for k, v in s.items()}
+
+    @app.get("/bench/media/{relative:path}")
+    def bench_media(relative: str) -> FileResponse:
+        try:
+            return FileResponse(bench_practice().file(relative))
+        except FileNotFoundError:
+            raise fail(404, "NOT-FOUND", "That recording isn't in the bench's cache.") from None
 
     @app.get("/media/{relative:path}")
     def media(relative: str) -> FileResponse:

@@ -193,6 +193,20 @@
   .tl.side { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .lab-body { margin-top: 18px; }
   a.chip { text-decoration: none; }
+  body:has(#bench:not([hidden])) { max-width: 1100px; }
+  .bench-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 10px; }
+  .bench-controls label { display: flex; align-items: center; gap: 6px; font-size: .9rem; }
+  .bench-controls select { width: auto; padding: 6px; }
+  .bench-stats { border-collapse: collapse; margin: 10px 0 18px; }
+  .bench-stats th { text-align: left; font-weight: 600; padding: 2px 12px 2px 0; }
+  .bench-stats td { padding: 2px 12px 2px 0; }
+  .bench-row { border-top: 1px solid var(--line); padding: 10px 0; }
+  .bench-row.focus { background: var(--soft); }
+  .bench-bars { display: grid; grid-template-columns: max-content 1fr max-content; gap: 2px 8px; align-items: center; max-width: 520px; margin: 4px 0; }
+  .bench-bar { height: 8px; background: var(--meter); border-radius: 4px; overflow: hidden; }
+  .bench-bar i { display: block; height: 100%; }
+  .bench-rate { margin: 6px 0 0; align-items: center; }
+  .bench-rate .chip { padding: 3px 10px; font-size: .8rem; }
   @media (min-width: 1100px) {
     .lab-body { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; align-items: start; }
     .lab-body > :first-child { position: sticky; top: 12px; }
@@ -273,7 +287,15 @@
     <a class="level" href="#/diphthongs"><span class="icon">🌊</span><h3>Diphthongs</h3><p>Live vowel movement</p></a>
     <a class="level" href="#/lab"><span class="icon">🔬</span><h3>Lab</h3><p>Say a word or a phrase: every part of your accent</p></a>
     <a class="level" href="#/habits"><span class="icon">🧭</span><h3>Accentometer</h3><p>Read until it knows your habits</p></a>
+    <a class="level" href="#/bench"><span class="icon">⚖️</span><h3>Bench</h3><p>Natives and learners: does the score agree with the classifier and your ear?</p></a>
   </div>
+</section>
+<!-- The bench page: the voice bench's speakers (bench.js) -->
+<section id="bench" hidden>
+  <h2>Bench</h2>
+  <p class="explain">The voice bench's speakers: American natives, learners of English and Kokoro's voices, all reading the same paragraph. Each point is a speaker: the closer to the dashed line, the more the Schwazzle score agrees.</p>
+  <div id="bench-status" class="status small"></div>
+  <div id="bench-body"></div>
 </section>
 
 <!-- Accentometer: the habits session (habits.js) -->
@@ -2004,6 +2026,7 @@ addEventListener("DOMContentLoaded", () => init().catch((e) => showError($("stat
 </script>
 <script src="/static/live.js?v=__V__"></script>
 <script src="/static/lab.js?v=__V__"></script>
+<script src="/static/bench.js?v=__V__"></script>
 <script src="/static/score.js?v=__V__"></script>
 <script src="/static/habits.js?v=__V__"></script>
 </body>

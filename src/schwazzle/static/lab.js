@@ -146,7 +146,8 @@ const spectrogramCache = new Map();  // "attempt/who" -> Promise of {wide, narro
 
 function addSpectrograms(div, who, t0, pxs, rec) {
   const key = `${result.id}/${who}`;
-  if (!spectrogramCache.has(key)) spectrogramCache.set(key, api(`/api/attempts/${result.id}/spectrograms/${who}`).catch((e) => { spectrogramCache.delete(key); throw e; }));
+  const url = `${result.spectrograms_url || `/api/attempts/${result.id}/spectrograms`}/${who}`;
+  if (!spectrogramCache.has(key)) spectrogramCache.set(key, api(url).catch((e) => { spectrogramCache.delete(key); throw e; }));
   spectrogramCache.get(key).then((s) => {
     for (const [cls, sp] of [["spec-wide", s.wide], ["spec-narrow", s.narrow]]) {
       const svg = div.querySelector("." + cls);
