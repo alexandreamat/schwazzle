@@ -32,6 +32,7 @@ dev = [
     "pytest>=8",
     "types-pyyaml>=6.0.12.20261122",
     "httpx>=0.29.0",
+    "pyarrow>=26.0.1",
 ]
 
 [build-system]

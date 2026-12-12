@@ -403,7 +403,7 @@ def _sound(h: Habit, threshold: float, p: Pair) -> Observation | None:
         case "flat":
             if not (r.track_z and y.track_z) or math.dist(*r.track_z) < MIN_MOVEMENT:
                 return None
-            hit = "flat" in codes
+            hit, value = "flat" in codes, math.dist(*y.track_z) / math.dist(*r.track_z)
         case "devoiced":
             if r.voicing < VOICED:
                 return None

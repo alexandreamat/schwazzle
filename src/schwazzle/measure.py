@@ -342,6 +342,43 @@ def _formants_at(formant: Any, t: float) -> tuple[float, float] | None:
     return (float(f[0]), float(f[1])) if np.all(np.isfinite(f)) else None
 
 
+@dataclass(frozen=True)
+class Quality:
+    """What a recording lets through, before any analysis."""
+
+    snr: float  # dB from the quietest moments (5th percentile) to the loudest (95th)
+    clipped: float  # share of samples within 10% of the peak: many when it was clipped
+
+
+def quality(audio: Path | parselmouth.Sound) -> Quality:
+    """How far the voice stands above the background, and whether it was clipped. The SNR
+    reads about 5 dB above the true one (speech over noise) with steady noise, more with
+    noise that comes and goes. Clipping shows even after the level is set (audio.to_wav):
+    clean speech has hardly any samples near its peak, clipped speech has flat tops."""
+    sound = _sound(audio)
+    if sound is None:
+        return Quality(0.0, 0.0)
+    db = sound.to_intensity(minimum_pitch=100, time_step=0.01).values[0]
+    db = db[np.isfinite(db)]
+    x = np.abs(sound.values[0])
+    peak = x.max()
+    clipped = float(np.mean(x >= 0.9 * peak)) if peak > 0 else 0.0
+    if not db.size:
+        return Quality(0.0, clipped)
+    return Quality(float(np.percentile(db, 95) - np.percentile(db, 5)), clipped)
+
+
+def _sound(audio: Path | parselmouth.Sound) -> parselmouth.Sound | None:
+    """Mono, at least 0.1 s; None for an empty or unreadable recording."""
+    try:
+        sound = audio if isinstance(audio, parselmouth.Sound) else parselmouth.Sound(str(audio))
+    except parselmouth.PraatError:  # no sound at all: an empty recording (a phone sent one)
+        return None
+    if sound.n_channels > 1:
+        sound = sound.convert_to_mono()
+    return sound if sound.duration >= 0.1 else None
+
+
 def speech_time(audio: Path | parselmouth.Sound) -> float:
     """Seconds of `audio` loud enough to be speech rather than room noise.
 
@@ -351,13 +388,8 @@ def speech_time(audio: Path | parselmouth.Sound) -> float:
     noise. A recording with no frame clearly above the floor
     has no speech.
     """
-    try:
-        sound = audio if isinstance(audio, parselmouth.Sound) else parselmouth.Sound(str(audio))
-    except parselmouth.PraatError:  # no sound at all: an empty recording (a phone sent one)
-        return 0.0
-    if sound.n_channels > 1:
-        sound = sound.convert_to_mono()
-    if sound.duration < 0.1:
+    sound = _sound(audio)
+    if sound is None:
         return 0.0
     step = 0.01
     db = sound.to_intensity(minimum_pitch=100, time_step=step).values[0]

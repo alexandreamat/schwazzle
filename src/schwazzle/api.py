@@ -45,7 +45,7 @@ from schwazzle.align import (
 )
 from schwazzle.align import pronunciations as dictionary_pronunciations
 from schwazzle.compare import Comparison, compare
-from schwazzle.measure import Analysis, Phone, analyze, speech_time
+from schwazzle.measure import Analysis, Phone, analyze, quality, speech_time
 from schwazzle.problem import Problem
 from schwazzle.recognize import Recognition
 
@@ -58,6 +58,12 @@ MIN_SPEECH_PER_WORD = 0.12
 # Most speech for the text before the take is refused as more than the text: per word, plus
 # a margin (a slow learner takes about twice a native's 0.3 s).
 MAX_SPEECH_PER_WORD, MAX_SPEECH_MARGIN = 1.0, 1.5
+# A take is refused as too noisy when its voice stands less than MIN_SNR dB above the
+# background (measure.quality: about 10 dB over steady noise, where vowels can no longer be
+# measured), and as no speech at all under NO_VOICE_SNR (noise alone varies this little).
+# Clipped: more than MAX_CLIPPED of its samples are near its peak (speech: under 0.03%;
+# four times too loud: 1.4-2.3%; twice: 0.03-0.06%, too close to call, and it harms little).
+MIN_SNR, NO_VOICE_SNR, MAX_CLIPPED = 15.0, 6.0, 0.003
 # Or the recognizer hears this many times the sounds it hears in the reference, plus a margin.
 MAX_SOUNDS_RATIO, MAX_SOUNDS_MARGIN = 1.5, 4
 _ATTEMPT_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
@@ -1103,7 +1109,20 @@ class Practice:
 def _check_speech(wav: Path, text: str) -> None:
     """Refuse a recording with far too little speech for `text`, in words the user can act
     on, instead of letting the aligner fail on it."""
-    heard, words = speech_time(wav), len(text.split())
+    heard, words, q = speech_time(wav), len(text.split()), quality(wav)
+    if q.clipped > MAX_CLIPPED:
+        raise AttemptError(
+            "CLIPPED",
+            "That was too loud for the microphone, so it came out distorted. Hold the phone "
+            "a little further away, or speak a little softer, and record again.",
+        )
+    if NO_VOICE_SNR <= q.snr < MIN_SNR:
+        raise AttemptError(
+            "TOO-NOISY",
+            "I could hardly hear your voice over the background noise, so I can't measure "
+            "your accent reliably. Find somewhere quieter, or hold the phone closer, and "
+            "record again.",
+        )
     if heard < 0.15:
         raise AttemptError(
             "NO-SPEECH",

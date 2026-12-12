@@ -130,7 +130,8 @@ def test_too_little_speech_is_explained(practice: Practice, tmp_path: Path) -> N
     rng = np.random.default_rng(0)
     rate = 16_000
     quiet = rng.normal(0, 30, rate * 3)  # room noise
-    quiet[rate : rate + rate // 3] += 3000 * np.sin(np.arange(rate // 3) * 0.06)  # 1/3 s "word"
+    _, speech = wavfile.read(SAMPLE_WAV)
+    quiet[rate : rate + rate // 3] += speech[rate : rate + rate // 3]  # 1/3 s of a word
     wav = tmp_path / "short.wav"
     wavfile.write(wav, rate, quiet.astype(np.int16))
     with pytest.raises(AttemptError, match="too little for 7 words"):
@@ -141,6 +142,26 @@ def test_too_little_speech_is_explained(practice: Practice, tmp_path: Path) -> N
     wavfile.write(wav, rate, np.zeros(0, np.int16))  # an empty recording (a phone sent one)
     with pytest.raises(AttemptError, match="couldn't hear any speech"):
         practice.attempt("kit", wav)
+
+
+def test_noisy_or_clipped_take_is_explained(practice: Practice, tmp_path: Path) -> None:
+    """A voice barely above the background, or too loud for the microphone, is refused
+    with what to do about it, not judged."""
+    from scipy.io import wavfile
+
+    rate, x = wavfile.read(SAMPLE_WAV)
+    x = x.astype(float)
+    rng = np.random.default_rng(0)
+    noise = rng.normal(0, 1, x.size)
+    noise *= np.sqrt(np.mean(x**2) / np.mean(noise**2)) * 10 ** (-5 / 20)  # 5 dB below
+    wav = tmp_path / "take.wav"
+    wavfile.write(wav, rate, (x + noise).astype(np.int16))
+    with pytest.raises(AttemptError, match="background noise"):
+        practice.attempt(SAMPLE_TEXT, wav)
+    loud = np.clip(x * 4, -32768, 32767)  # four times too loud: flat tops
+    wavfile.write(wav, rate, loud.astype(np.int16))
+    with pytest.raises(AttemptError, match="too loud"):
+        practice.attempt(SAMPLE_TEXT, wav)
 
 
 def test_more_than_the_text_is_refused(practice: Practice) -> None:
