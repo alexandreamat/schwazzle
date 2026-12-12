@@ -62,6 +62,7 @@ class Bench:
         self.accent = accent
         self._practice: Practice | None = None
         self._classify: score.Distribution | None = None
+        self._references: dict[tuple[str, str], float] = {}  # (text, voice): its probability
         self.version = version()
 
     @property
@@ -136,11 +137,14 @@ def _classified(bench: Bench, key: str, wav: Path, text: str, voice: str) -> dic
     assert bench.accent.scorer is not None
     target = bench.accent.scorer.target
     you = bench.classify(wav)
-    ref = bench.practice.reference(text, voice)
+    if (text, voice) not in bench._references:
+        ref = bench.practice.reference(text, voice)
+        ref_p = bench.classify(bench.practice.file(ref.audio)).get(target, 0.0)
+        bench._references[(text, voice)] = ref_p
     c = {
         "accents": dict(sorted(you.items(), key=lambda kv: -kv[1])[:TOP]),
         "target": you.get(target, 0.0),
-        "reference": bench.classify(bench.practice.file(ref.audio)).get(target, 0.0),
+        "reference": bench._references[(text, voice)],
     }
     _save(path, c)
     return c
