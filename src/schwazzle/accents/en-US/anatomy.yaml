@@ -1,0 +1,51 @@
+# The anatomy of the accent: the parts every measurement, habit and screen belongs to, in
+# the order they are shown. Two branches, in the usual terms of phonetics:
+#   segmentals   the single sounds
+#   prosody      what spans several sounds: stress, rhythm, melody
+# Each part: id, branch, name, about (plain words, shown to the user).
+# A part with nothing measured yet is still listed: it is part of the accent.
+
+parts:
+  - id: vowels
+    branch: segmentals
+    name: Vowels
+    about: Where each vowel is made in the mouth (its place on the vowel chart) and how long
+      it lasts.
+  - id: diphthongs
+    branch: segmentals
+    name: Diphthongs
+    about: The vowels that glide from one place to another, as in "face", "goat", "price",
+      "mouth" and "choice"; where they start, where they end, how far they move.
+  - id: consonants
+    branch: segmentals
+    name: Consonants
+    about: Where and how each consonant is made (th, r, l, ng...), and the consonants
+      American English puts together at the start and end of words.
+  - id: voicing
+    branch: segmentals
+    name: Voicing
+    about: Whether the vocal folds buzz, which tells b, d, g, v, z from p, t, k, f, s; and the
+      clues around them, such as the longer vowel before b, d, g.
+  - id: mergers
+    branch: segmentals
+    name: Mergers
+    about: Pairs of sounds American English keeps apart ("ship" and "sheep", "full" and
+      "fool") said as one.
+  - id: connected-speech
+    branch: segmentals
+    name: Connected speech
+    about: How words change when they are joined in a phrase; linked, dropped, blended and
+      weakened sounds.
+  - id: word-stress
+    branch: prosody
+    name: Word stress
+    about: Which syllable of a word is strong.
+  - id: rhythm
+    branch: prosody
+    name: Rhythm
+    about: Strong syllables stand out and weak ones shrink, short and with a neutral vowel.
+  - id: intonation
+    branch: prosody
+    name: Intonation
+    about: The melody of the voice; which word carries the main movement, and how a
+      statement or a question ends.

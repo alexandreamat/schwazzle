@@ -43,6 +43,10 @@ LITTLE_MOVEMENT, MIN_MOVEMENT = 0.5, 0.5
 LONG, SHORT = 1.6, 0.6
 PITCH_ST = 3.0
 
+# The parts of the accent (anatomy.yaml) that the notes on a pair of sounds belong to.
+VOWELS, DIPHTHONGS, CONSONANTS = "vowels", "diphthongs", "consonants"
+VOICING, RHYTHM, INTONATION = "voicing", "rhythm", "intonation"
+
 MISSING, EXTRA = "not found in your recording", "not in the reference"
 
 PHONE_SEVERITY, INSERTION_SEVERITY = 2.0, 1.0
@@ -63,8 +67,9 @@ class Pair:
     vowel_shift: tuple[float, float] | None = None  # your F1, F2 z-scores minus reference's
     notes: tuple[str, ...] = ()
     severity: float = 0.0
-    # one per note: what it is about (sounds, phones, length, vowels, pitch, voicing)
-    aspects: tuple[str, ...] = ()
+    # one per note: the part of the accent it is about (anatomy.yaml: vowels, diphthongs,
+    # consonants, voicing, rhythm, intonation)
+    parts: tuple[str, ...] = ()
     # one per note, what it found, for counting (habits.py): missing, extra, long, short,
     # vowel, flat, pitch, devoiced, voiced, substituted, deleted, inserted-before/-after
     codes: tuple[str, ...] = ()
@@ -113,7 +118,7 @@ class Pair:
             "ref_formants": _hz(self.ref),
             "you_formants": _hz(self.you),
             "notes": list(self.notes),
-            "aspects": list(self.aspects),
+            "parts": list(self.parts),
             "codes": list(self.codes),
             "severity": round(self.severity, 2),
             "heard": self.heard,
@@ -170,19 +175,20 @@ def compare(
     pairs = []
     for r, y in _pair_phones(ref, you, accent.base):
         word = (r or y or _NO_PHONE).word
+        sound = _sound_part((r or y or _NO_PHONE).phone, accent)
         if r is None or y is None:
             what, code = (MISSING, "missing") if y is None else (EXTRA, "extra")
             pairs.append(
-                Pair(word, r, y, notes=(what,), severity=1.0, aspects=("sounds",), codes=(code,))
+                Pair(word, r, y, notes=(what,), severity=1.0, parts=(sound,), codes=(code,))
             )
             continue
-        notes, aspects, codes, severity = [], [], [], 0.0
+        notes, parts, codes, severity = [], [], [], 0.0
 
         ratio = (y.duration / you_tempo) / (r.duration / ref_tempo)
         if ratio >= LONG or ratio <= SHORT:
             notes.append(f"duration ×{ratio:.1f} the reference's (normalized for speech rate)")
             severity += abs(math.log2(ratio))
-            aspects.append("length")
+            parts.append(RHYTHM)
             codes.append("long" if ratio > 1 else "short")
 
         shift = None
@@ -191,7 +197,7 @@ def compare(
             vowel_notes, weight = _vowel_quality(r, y, ref, accent)
             notes += [note for note, _ in vowel_notes]
             codes += [code for _, code in vowel_notes]
-            aspects += ["vowels"] * len(vowel_notes)
+            parts += [sound] * len(vowel_notes)
             severity += weight
 
         pitch = None
@@ -200,14 +206,14 @@ def compare(
             if abs(pitch) >= PITCH_ST:
                 notes.append(f"F0 {pitch:+.0f} st relative to the reference's contour")
                 severity += abs(pitch) / PITCH_ST
-                aspects.append("pitch")
+                parts.append(INTONATION)
                 codes.append("pitch")
 
         if not is_vowel(r.phone):
             if (r.voicing >= 0.5 and y.voicing < 0.3) or (r.voicing < 0.3 and y.voicing >= 0.5):
                 notes.append(f"voiced {y.voicing:.0%} of its duration (reference {r.voicing:.0%})")
                 severity += 1.0
-                aspects.append("voicing")
+                parts.append(VOICING)
                 codes.append("devoiced" if y.voicing < r.voicing else "voiced")
 
         recognized: dict[str, Any] = {}
@@ -216,7 +222,7 @@ def compare(
             recognized, found = _recognition(r, y, verdicts, yours, accent)
             notes[:0] = [note for note, _, _ in found]
             codes[:0] = [code for _, code, _ in found]
-            aspects[:0] = ["phones"] * len(found)
+            parts[:0] = [sound] * len(found)
             severity += sum(weight for _, _, weight in found)
         pairs.append(
             Pair(
@@ -228,7 +234,7 @@ def compare(
                 shift,
                 tuple(notes),
                 severity,
-                tuple(aspects),
+                tuple(parts),
                 tuple(codes),
                 **recognized,
             )  # fmt: skip
@@ -296,6 +302,12 @@ def _recognition(
             note = f"[{_ipa(mine, accent)}] recognized {where} it"
             found.append((note, f"inserted-{where}", INSERTION_SEVERITY))
     return fields, found
+
+
+def _sound_part(label: str, accent: Accent) -> str:
+    """The part of the accent a sound belongs to: vowels, diphthongs or consonants."""
+    info = accent.phone(label)
+    return DIPHTHONGS if info.diphthong else VOWELS if info.vowel else CONSONANTS
 
 
 def _ipa(heard: Sequence[Heard], accent: Accent) -> str:

@@ -43,6 +43,36 @@ you.wav ──► resynth (one feature corrected) ──► score again ──�
 6. **Practice loop** (done): levels from vowels to phrases, live feedback, every take scored
    against the native voice.
 
+## Direction (December 2026)
+
+For now schwazzle is a lab for its owner; making it user-friendly and hosting it come later.
+
+**The anatomy of an accent** organizes everything: the code, the accent's files
+(`anatomy.yaml`) and the page. Segmentals (single sounds): vowels, diphthongs, consonants,
+voicing, mergers, connected speech. Prosody: word stress, rhythm, intonation. A habit is a
+check inside one part, never a parallel structure. Checks describe what American speakers do
+(what a phonologist would hear), never mistakes typical of one language.
+
+**Scores.** A headline "% American", built from our own measurements to reproduce the accent
+classifier (the target: agree so well that the classifier can go), and one score per part,
+for you and for the native voice alike. Checked on the bench (bench/): the scatter of our
+score against the classifier's, natives against learners, and the owner's ear.
+
+**Steps.**
+
+1. Restructure by anatomy: parts in `anatomy.yaml`, habits and comparison notes tagged with
+   their part (done).
+2. One Lab page, reusing what exists, in sound, word or phrase mode: on top a timeline per
+   speaker on one time scale (spectrogram with the pitch line and formants over it, waveform
+   shaded voiced, voiceless or silent, words and sounds); below, one tab per part, each with
+   your score and the native's. A sidebar on a computer, tabs on a phone.
+3. A bench page: our score against the classifier's, every bench speaker playable, and the
+   owner's agree or disagree.
+4. Sharper measurements, each checked on the bench: mergers and vowel distances within your
+   own speech, dark l, the t tap, aspiration, voicing, connected speech found from the model.
+5. Later: daily exercises from what the Lab shows, then the user-facing version and cheap
+   hosting.
+
 ## Where it is going
 
 The end product is a website usable from a phone (perhaps an app later): record in the browser,
@@ -57,8 +87,9 @@ Nothing about a language is in the code. Each target accent is a folder of YAML 
 - `phones.yaml`: the aligner's sound labels, with IPA symbol, example word, the phone
   recognizer's symbol, and for a diphthong its offglide;
 - `repertoire.yaml`: the practice items;
+- `anatomy.yaml`: the parts of the accent, in two branches (segmentals, prosody);
 - `habits.yaml`, `words.yaml`, `sentences.yaml`: the speech habits the habits session looks
-  for, and the common words and sentences it gives to read.
+  for, each in one part, and the common words and sentences it gives to read.
 
 ### Transcription
 

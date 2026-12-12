@@ -1,4 +1,6 @@
-# Speech habits the "Find my habits" session looks for (habits.py).
+# Speech habits the Accentometer looks for (habits.py), each in one part of the accent
+# (anatomy.yaml). Each is something American speakers do, checked against the native voice
+# saying the same words; never a list of mistakes typical of one language.
 #
 # You read lines aloud: random common words (words.yaml) and whole sentences. Every line is
 # compared with the reference voice saying the same text. Each habit has chances (a word
@@ -31,7 +33,7 @@ session:
   tolerance: 0.25  # default for every habit
 
 # Each habit:
-#   id, aspect, name, about (plain words, shown to the user)
+#   id, part (of the accent, anatomy.yaml), name, about (plain words, shown to the user)
 #   kind         what is counted (habits.py, KINDS)
 #   lines        words, sentences or all (default): which lines give it chances
 #   threshold    the amount that counts as a hit, for kinds that measure one
@@ -45,98 +47,20 @@ session:
 #   after        the previous sound in the word must match this
 
 habits:
-  # ---- sounds: what the phone recognizer heard (needs it running) ----
-  - id: th
-    aspect: sounds
-    name: th
-    about: The th of "think" and "this" said as another sound, such as s, t, f, d or z.
-    kind: substituted
-    tolerance: 0.35  # natives' 90th percentile (voice bench)
-    phones: [TH, DH]
-  - id: r
-    aspect: sounds
-    name: r
-    about: The r of "red" and "car" said as another sound (a tapped or rolled r) or left out.
-    kind: substituted
-    reliable: false  # AUC 0.58; at most 0.74 for one language
-    phones: [R]
-  - id: v
-    aspect: sounds
-    name: v
-    about: The v of "very" said as b or w.
-    kind: substituted
-    reliable: false  # AUC 0.51; 0.53 for Spanish speakers, who merge b and v
-    phones: [V]
-  - id: z
-    aspect: sounds
-    name: z
-    about: The z of "zoo" and "eyes" said as s.
-    kind: substituted
-    tolerance: 0.75  # natives' 90th percentile (voice bench)
-    phones: [Z]
-  - id: sh-ch
-    aspect: sounds
-    name: sh, ch, j, zh
-    about: The sounds of "ship", "chip", "jump" and "measure" swapped for one another or for s.
-    kind: substituted
-    reliable: false  # AUC 0.55
-    phones: [SH, CH, JH, ZH]
-  - id: y
-    aspect: sounds
-    name: y
-    about: The y of "yes" said as j (as in "jet") or left out.
-    kind: substituted
-    phones: [Y]
-  - id: h
-    aspect: sounds
-    name: h
-    about: The h of "house" left out, or said harsher, from further back in the throat.
-    kind: substituted
-    reliable: false  # AUC 0.51: natives drop the h of 'her', 'his' too
-    phones: [HH]
-  - id: ng
-    aspect: sounds
-    name: ng
-    about: The ng of "sing" said as n, or with a g after it.
-    kind: substituted
-    reliable: false  # AUC 0.54
-    phones: [NG]
-  - id: final-consonants
-    aspect: sounds
-    name: Dropped final consonants
-    about: The last consonant of a word left out ("las" for "last").
-    kind: deleted
-    phones: [consonants]
-    position: final
-  - id: vowel-before-s
-    aspect: sounds
-    name: Extra vowel before s
-    about: A vowel added before s followed by another consonant at the start of a word
-      ("eSpain", "estreet").
-    kind: inserted_before
-    phones: [S]
-    position: initial
-    before: {phones: [consonants]}
-  - id: vowel-after-consonant
-    aspect: sounds
-    name: Extra vowel at word end
-    about: A short vowel added after a word's last consonant ("bigə", "streetə").
-    kind: inserted_after
-    phones: [consonants]
-    position: final
 
-  # ---- vowels: their quality, on the vowel chart (formants) ----
+  # ---- vowels ----
   - id: kit
-    aspect: vowels
+    part: vowels
     name: KIT ("ship")
-    about: Your KIT vowel lands away from the native one, often toward the vowel of "sheep".
+    about: >-
+      Your KIT vowel lands away from the native one.
     kind: vowel
     reliable: false  # AUC 0.61; natives' rate up to 0.71 against one reference voice
     tolerance: 0.35
     phones: [IH]
     stress: "12"
   - id: fleece
-    aspect: vowels
+    part: vowels
     name: FLEECE ("sheep")
     about: Your FLEECE vowel lands away from the native one.
     kind: vowel
@@ -145,7 +69,7 @@ habits:
     phones: [IY]
     stress: "12"
   - id: dress
-    aspect: vowels
+    part: vowels
     name: DRESS ("bed")
     about: Your DRESS vowel lands away from the native one.
     kind: vowel
@@ -153,25 +77,26 @@ habits:
     phones: [EH]
     stress: "12"
   - id: trap
-    aspect: vowels
+    part: vowels
     name: TRAP ("cat")
-    about: Your TRAP vowel lands away from the native one, often toward the vowel of "cut" or
-      "bed".
+    about: >-
+      Your TRAP vowel lands away from the native one.
     kind: vowel
     reliable: false  # AUC 0.62; found in 25 of 30 natives: American TRAP varies (raised before n, m)
     tolerance: 0.35
     phones: [AE]
     stress: "12"
   - id: strut
-    aspect: vowels
+    part: vowels
     name: STRUT ("cup")
-    about: Your STRUT vowel lands away from the native one, often toward the vowel of "cop".
+    about: >-
+      Your STRUT vowel lands away from the native one.
     kind: vowel
     tolerance: 0.45  # LibriSpeech natives: 36%, 44% through fair setups (randomised bench)
     phones: [AH]
     stress: "12"
   - id: lot-thought
-    aspect: vowels
+    part: vowels
     name: LOT, THOUGHT ("cot", "caught")
     about: Your LOT and THOUGHT vowels land away from the native ones.
     kind: vowel
@@ -179,17 +104,18 @@ habits:
     phones: [AA, AO]
     stress: "12"
   - id: foot-goose
-    aspect: vowels
+    part: vowels
     name: FOOT, GOOSE ("full", "fool")
-    about: Your FOOT and GOOSE vowels land away from the native ones (American GOOSE is said
-      further forward than in most languages).
+    about: >-
+      Your FOOT and GOOSE vowels land away from the native ones. American GOOSE is made
+      with the tongue well forward.
     kind: vowel
     reliable: false  # AUC 0.49; natives' rate up to 1.0
     tolerance: 0.35
     phones: [UH, UW]
     stress: "12"
   - id: nurse
-    aspect: vowels
+    part: vowels
     name: NURSE ("bird")
     about: Your NURSE vowel, an r-colored vowel, lands away from the native one.
     kind: vowel
@@ -197,15 +123,17 @@ habits:
     phones: [ER]
     stress: "12"
   - id: schwa
-    aspect: vowels
+    part: vowels
     name: Schwa
     about: Full vowels where English uses the short, neutral schwa ("bAnAnA" with three a's
       instead of "bənænə").
     kind: vowel
     phones: [AH0]
     tolerance: 0.65  # natives' 90th percentile (voice bench)
+
+  # ---- diphthongs ----
   - id: flat-diphthongs
-    aspect: vowels
+    part: diphthongs
     name: Flat diphthongs
     about: The vowels of "face", "goat", "price", "mouth" and "choice" move from one vowel
       to another; yours hardly move.
@@ -213,32 +141,113 @@ habits:
     tolerance: 0.6  # natives' 90th percentile (voice bench)
     phones: [EY, OW, AY, AW, OY]
 
+  # ---- consonants ----
+  - id: th
+    part: consonants
+    name: th
+    about: >-
+      American th ("think", "this") lets the air through between the tongue tip and the
+      teeth. Yours was heard as another sound.
+    kind: substituted
+    tolerance: 0.35  # natives' 90th percentile (voice bench)
+    phones: [TH, DH]
+  - id: r
+    part: consonants
+    name: r
+    about: >-
+      The American r ("red", "car") is made with the tongue bunched or curled back,
+      touching nothing. Yours was heard as another sound, or not at all.
+    kind: substituted
+    reliable: false  # AUC 0.58; at most 0.74 for one language
+    phones: [R]
+  - id: v
+    part: consonants
+    name: v
+    about: >-
+      The American v ("very") is made with the top teeth on the lower lip. Yours was heard
+      as another sound.
+    kind: substituted
+    reliable: false  # AUC 0.51; 0.53 for Spanish speakers, who merge b and v
+    phones: [V]
+  - id: sh-ch
+    part: consonants
+    name: sh, ch, j, zh
+    about: >-
+      sh, ch, j and zh ("ship", "chip", "jump", "measure") are four different American
+      sounds. Yours was heard as one of the others, or as s.
+    kind: substituted
+    reliable: false  # AUC 0.55
+    phones: [SH, CH, JH, ZH]
+  - id: y
+    part: consonants
+    name: y
+    about: >-
+      y ("yes") is a quick glide from the position of "ee". Yours was heard as another
+      sound, or not at all.
+    kind: substituted
+    phones: [Y]
+  - id: h
+    part: consonants
+    name: h
+    about: >-
+      h ("house") is plain breath through an open throat. Yours was heard as another
+      sound, or not at all.
+    kind: substituted
+    reliable: false  # AUC 0.51: natives drop the h of 'her', 'his' too
+    phones: [HH]
+  - id: ng
+    part: consonants
+    name: ng
+    about: >-
+      ng ("sing") is one sound, made with the back of the tongue, with no g after it.
+      Yours was heard as n, or with a g.
+    kind: substituted
+    reliable: false  # AUC 0.54
+    phones: [NG]
+  - id: final-consonants
+    part: consonants
+    name: Final consonants
+    about: >-
+      American English keeps the last consonant of a word ("last", "hand"). Yours wasn't
+      heard.
+    kind: deleted
+    phones: [consonants]
+    position: final
+  - id: vowel-after-consonant
+    part: consonants
+    name: Extra vowel after a consonant
+    about: >-
+      American words end in consonants and clusters ("big", "street"). A short vowel was
+      heard after yours.
+    kind: inserted_after
+    phones: [consonants]
+    position: final
+
   # ---- voicing ----
+  - id: z
+    part: voicing
+    name: z
+    about: >-
+      z ("zoo", "eyes") is s with the vocal folds buzzing. Yours was heard as s.
+    kind: substituted
+    tolerance: 0.75  # natives' 90th percentile (voice bench)
+    phones: [Z]
   - id: final-devoicing
-    aspect: voicing
-    name: Final devoicing
-    about: The b, d, g, v, z... at the end of "cab", "bed", "bag", "have", "eyes" said
-      without the voice, like p, t, k, f, s.
+    part: voicing
+    name: Voiced final consonants
+    about: >-
+      American b, d, g, v, z keep their buzz at the end of a word ("cab", "bed", "eyes").
+      Yours had none, like p, t, k, f, s.
     kind: devoiced
     reliable: false  # AUC 0.48; 0.54 for Russian speakers, who devoice: the measure fails
     phones: [B, D, G, V, DH, Z, ZH, JH]
     position: final
-
-  # ---- length ----
-  - id: weak-vowels-long
-    aspect: length
-    name: Long weak vowels
-    about: Unstressed vowels as long as stressed ones. English makes them short.
-    kind: longer
-    tolerance: 0.35  # natives' 90th percentile (voice bench)
-    threshold: 1.5
-    phones: [vowels]
-    stress: "0"
   - id: lengthening-before-voiced
-    aspect: length
-    name: Short vowels before b, d, g, z
-    about: English lengthens a vowel before a voiced consonant at the end of a word ("bead"
-      is longer than "beat"); yours stay short, so "bead" can sound like "beat".
+    part: voicing
+    name: Longer vowels before b, d, g, z
+    about: >-
+      American English makes a vowel longer before b, d, g, z at the end of a word ("bead"
+      is longer than "beat"). Yours stay short, so "bead" can sound like "beat".
     kind: shorter
     tolerance: 0.45  # natives' 90th percentile (voice bench)
     threshold: 0.75
@@ -246,9 +255,19 @@ habits:
     stress: "12"
     before: {phones: [B, D, G, V, DH, Z, ZH, JH], position: final}
 
-  # ---- stress ----
+  # ---- connected-speech ----
+  - id: pauses
+    part: connected-speech
+    name: Pauses between words
+    about: >-
+      Native speakers join the words of a phrase without a break. You paused between them.
+    kind: pauses
+    lines: sentences
+    threshold: 0.25  # seconds
+
+  # ---- word-stress ----
   - id: word-stress
-    aspect: stress
+    part: word-stress
     name: Wrong word stress
     about: The strongest syllable of the word (longest, loudest, highest) isn't the one the
       native speaker stresses ("deVELop" said "DEvelop").
@@ -257,8 +276,17 @@ habits:
     tolerance: 0.3
 
   # ---- rhythm ----
+  - id: weak-vowels-long
+    part: rhythm
+    name: Long weak vowels
+    about: Unstressed vowels as long as stressed ones. English makes them short.
+    kind: longer
+    tolerance: 0.35  # natives' 90th percentile (voice bench)
+    threshold: 1.5
+    phones: [vowels]
+    stress: "0"
   - id: even-rhythm
-    aspect: rhythm
+    part: rhythm
     name: Even rhythm
     about: Your syllables are all about the same length. English alternates long stressed
       and short weak syllables.
@@ -269,14 +297,14 @@ habits:
 
   # ---- intonation ----
   - id: flat-pitch
-    aspect: intonation
+    part: intonation
     name: Flat pitch
     about: Your voice moves up and down much less than the native speaker's.
     kind: range
     lines: sentences
     threshold: 0.7  # your pitch range at most this share of the reference's
   - id: no-final-fall
-    aspect: intonation
+    part: intonation
     name: No final fall
     about: At the end of a statement, American English pitch falls; yours stays level or
       rises.
@@ -284,7 +312,7 @@ habits:
     lines: sentences
     threshold: 1.5  # semitones below the speaker's usual pitch that count as a fall
   - id: main-emphasis
-    aspect: intonation
+    part: intonation
     name: Wrong sentence stress
     about: The biggest pitch movement of the sentence, which marks the most important word,
       falls on a different word than the native speaker's.
@@ -293,11 +321,3 @@ habits:
     tolerance: 0.35
     reliable: false  # randomised bench: natives 53% of chances, learners 65%
 
-  # ---- phrasing ----
-  - id: pauses
-    aspect: phrasing
-    name: Pauses between words
-    about: Short pauses between words that native speakers join up.
-    kind: pauses
-    lines: sentences
-    threshold: 0.25  # seconds

@@ -5,6 +5,8 @@
 - phones.yaml: the aligner's phone labels, with the IPA symbol shown, the recognizer's
   symbol, example word, vowel or not, and a diphthong's offglide;
 - repertoire.yaml: practice items in groups;
+- anatomy.yaml: the parts of the accent (vowels, consonants, ..., rhythm, intonation), in two
+  branches, segmentals and prosody, that every habit and screen belongs to;
 - habits.yaml, words.yaml, sentences.yaml (optional): the speech habits the habits session
   looks for, and the common words and sentences it gives to read (habits.py), besides the
   repertoire groups habits.yaml names.
@@ -100,11 +102,24 @@ class Selector:
 
 
 @dataclass(frozen=True)
+class Part:
+    """A part of the accent (anatomy.yaml): vowels, consonants, ..., rhythm, intonation."""
+
+    id: str
+    branch: str  # segmentals (single sounds) or prosody (stress, rhythm, melody)
+    name: str
+    about: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
 class Habit:
     """A speech habit the habits session looks for (habits.yaml, habits.py)."""
 
     id: str
-    aspect: str
+    part: str  # a Part's id
     name: str
     about: str
     kind: str
@@ -119,7 +134,7 @@ class Habit:
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
-            "aspect": self.aspect,
+            "part": self.part,
             "name": self.name,
             "about": self.about,
             "kind": self.kind,
@@ -187,6 +202,7 @@ class Accent:
     # words said weak in a sentence though the dictionary stresses them (prosody.py)
     function_words: frozenset[str] = frozenset()
     words: tuple[str, ...] = ()  # common words, for the habits session
+    parts: tuple[Part, ...] = ()
     habits: tuple[Habit, ...] = ()
     session: Session | None = None
     # voices whose vowels set the live targets (live.py, consensus); `voices` if empty
@@ -264,6 +280,7 @@ class Accent:
             "voices": self.voices,
             "panel": list(self.panel),
             "phones": {k: v.to_dict() for k, v in self.phones.items()},
+            "parts": [p.to_dict() for p in self.parts],
             "mergers": [m.to_dict() for m in self.mergers],
             "merged": [m.id for m in self.merged],
             "groups": [
@@ -288,6 +305,12 @@ def load(code: str = DEFAULT) -> Accent:
         return yaml.safe_load((folder / name).read_text(encoding="utf-8"))
 
     meta, phones, rep = read("accent.yaml"), read("phones.yaml"), read("repertoire.yaml")
+    parts = tuple(
+        Part(str(p["id"]), str(p["branch"]), str(p["name"]), " ".join(str(p["about"]).split()))
+        for p in read("anatomy.yaml")["parts"]
+    )
+    if bad := {p.branch for p in parts} - {"segmentals", "prosody"}:
+        raise ValueError(f"{code}: parts' branch must be segmentals or prosody, not {bad}")
     habits = read("habits.yaml") if (folder / "habits.yaml").is_file() else {}
     words = read("words.yaml") if (folder / "words.yaml").is_file() else {}
     sentences = read("sentences.yaml") if (folder / "sentences.yaml").is_file() else {}
@@ -332,7 +355,8 @@ def load(code: str = DEFAULT) -> Accent:
         primary_stress=str(phones.get("primary_stress", "")),
         function_words=frozenset(str(meta.get("function_words", "")).lower().split()),
         words=tuple(str(words.get("words", "")).split()),
-        habits=tuple(_habit(h, habits["session"]) for h in habits.get("habits", [])),
+        parts=parts,
+        habits=tuple(_habit(h, habits["session"], parts) for h in habits.get("habits", [])),
         session=_session(habits["session"], groups, sentences.get("sentences", []))
         if habits
         else None,
@@ -370,13 +394,15 @@ def _selector(d: dict[str, Any]) -> Selector:
     )
 
 
-def _habit(d: dict[str, Any], session: dict[str, Any]) -> Habit:
+def _habit(d: dict[str, Any], session: dict[str, Any], parts: tuple[Part, ...]) -> Habit:
+    if d["part"] not in {p.id for p in parts}:
+        raise ValueError(f"habit {d['id']}: no part {d['part']!r} in anatomy.yaml")
     lines = str(d.get("lines", "all"))
     if lines not in ("words", "sentences", "all"):
         raise ValueError(f"habit {d['id']}: lines must be words, sentences or all")
     return Habit(
         str(d["id"]),
-        str(d["aspect"]),
+        str(d["part"]),
         str(d["name"]),
         " ".join(str(d.get("about", "")).split()),
         str(d["kind"]),

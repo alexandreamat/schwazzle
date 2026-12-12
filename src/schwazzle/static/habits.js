@@ -30,10 +30,8 @@ const STATE_TEXT = {
   unavailable: "Needs the phone recognizer",
   unreliable: "Not counted yet: native speakers show these as often as learners",
 };
-const ASPECT_TEXT = {
-  sounds: "sounds", vowels: "vowels", voicing: "voicing", length: "length", stress: "word stress",
-  rhythm: "rhythm", intonation: "intonation", phrasing: "phrasing",
-};
+// a part of the accent's name (anatomy.yaml), lower case, for the chip beside a habit
+const partName = (id) => (accent?.parts?.find((p) => p.id === id)?.name || id).toLowerCase();
 
 function openHabits() {  // afresh each time: no old session
   showScreen("habits");
@@ -464,7 +462,7 @@ function habitRow(x, s) {
     ? `<span class="hb-p"><i style="width:${(100 * x.p).toFixed(0)}%"></i></span><span class="small muted">${x.hits}/${x.chances}</span>` : "";
   const shows = ["found", "occasional", "checking"].includes(x.state), points = shows ? cost(x.id) : null;
   const examples = shows ? x.examples.map((e, k) => exampleChip(e, k, x.id, s)).join("") : "";
-  return `<li><div class="hb-row"><b>${esc(x.name)}</b>${points ? ` <span class="hb-cost">−${points} ${points === 1 ? "point" : "points"}</span>` : ""} <span class="chip-aspect">${esc(ASPECT_TEXT[x.aspect] || x.aspect)}</span>
+  return `<li><div class="hb-row"><b>${esc(x.name)}</b>${points ? ` <span class="hb-cost">−${points} ${points === 1 ? "point" : "points"}</span>` : ""} <span class="chip-aspect">${esc(partName(x.part))}</span>
     ${shows ? `<button class="link small" data-practice="${esc(x.id)}">Practice →</button>` : ""}</div>
     <div class="small muted">${esc(x.about)}</div>
     ${meter ? `<div class="hb-ev">${meter}</div>` : ""}

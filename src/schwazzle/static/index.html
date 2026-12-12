@@ -498,25 +498,36 @@ const lastOf = {};  // voice + text -> the latest result
 const view = { tab: "duration", word: null };
 const buffers = {}, peaks = {};  // url -> AudioBuffer (for drawing waveforms only), its peak
 
-// The aspects of speech, in the usual terms. `aspect` is what the comparison flags.
+// What the comparison found on a pair of sounds, by kind: its `codes`, one per note. (A note's
+// part of the accent is in `parts`.)
+const FOUND = {
+  phones: ["substituted", "deleted", "inserted-before", "inserted-after"],  // the recognizer
+  sounds: ["missing", "extra"], length: ["long", "short"], vowels: ["vowel", "flat"],
+  pitch: ["pitch"], voicing: ["devoiced", "voiced"],
+};
+const isFound = (code, kind) => !!FOUND[kind]?.includes(code);
+const found = (p, kind) => p.codes.some((c) => isFound(c, kind));
+const noteOf = (p, kind) => p.notes[p.codes.findIndex((c) => isFound(c, kind))];
+
+// One tab per kind of measurement; `found` is the kind of note it lists.
 const TABS = [
   { group: "Segmental", items: [
-    { id: "phones", name: "Phone recognition", aspect: "phones", when: (r) => r.comparison.pairs.some((p) => p.heard !== null) },
-    { id: "vowels", name: "Vowel quality", aspect: "vowels", needsWord: true },
-    { id: "voicing", name: "Consonant voicing", aspect: "voicing" },
+    { id: "phones", name: "Phone recognition", found: "phones", when: (r) => r.comparison.pairs.some((p) => p.heard !== null) },
+    { id: "vowels", name: "Vowel quality", found: "vowels", needsWord: true },
+    { id: "voicing", name: "Consonant voicing", found: "voicing" },
   ]},
   { group: "Prosody", items: [
-    { id: "duration", name: "Duration & rhythm", aspect: "length", also: ["sounds"] },
-    { id: "intonation", name: "Intonation", aspect: "pitch" },
+    { id: "duration", name: "Duration & rhythm", found: "length", also: ["sounds"] },
+    { id: "intonation", name: "Intonation", found: "pitch" },
     // its own count: the words stressed on another syllable than the native speaker's
-    { id: "stress", name: "Word stress", aspect: "stress", when: (r) => r.comparison.stress?.length,
+    { id: "stress", name: "Word stress", found: "stress", when: (r) => r.comparison.stress?.length,
       count: () => stressInView().filter((w) => w.you_top !== w.ref_top).length },
   ]},
   { group: "Habits", items: [
     { id: "accentHabits", name: "Accented speech habits", when: (r) => r.habits?.length, count: () => habitsShown().length },
   ]},
 ];
-const aspectsOf = (t) => [t.aspect, ...(t.also || [])];
+const foundOf = (t) => [t.found, ...(t.also || [])];
 
 // ---------- basics ----------
 
@@ -1178,11 +1189,12 @@ function legendPerLine(map) {
   }
 }
 
-// How far one sound differs in one aspect, 0 (not flagged) to 1, for the overview's shading.
-function strength(p, aspect) {
-  if (!p.aspects.includes(aspect)) return 0;
+// How far one sound differs in one kind of measurement, 0 (not flagged) to 1, for the
+// overview's shading.
+function strength(p, kind) {
+  if (!found(p, kind)) return 0;
   const clip = (x) => Math.max(0.15, Math.min(1, x));
-  switch (aspect) {
+  switch (kind) {
     case "phones": return clip(p.chance === null ? 1 : 1 - p.chance);
     case "vowels": return clip(Math.hypot(p.f1_shift || 0, p.f2_shift || 0) / 2.5);
     case "sounds": return 1;
@@ -1192,24 +1204,24 @@ function strength(p, aspect) {
   }
 }
 
-// Overview: the text's words in reading order, each over a stack of cells, one per aspect that
+// Overview: the text's words in reading order, each over a stack of cells, one per kind that
 // differs somewhere; a cell is shaded by the biggest difference in that word.
 function renderTop() {
   palette();
-  const aspects = tabsFor(result).filter((t) => !t.count);
+  const kinds = tabsFor(result).filter((t) => !t.count);
   const byWord = new Map();
   for (const p of result.comparison.pairs) {
     const w = byWord.get(p.word_index) || byWord.set(p.word_index, {}).get(p.word_index);
-    for (const t of aspects) w[t.aspect] = Math.max(w[t.aspect] || 0, ...aspectsOf(t).map((a) => strength(p, a)));
+    for (const t of kinds) w[t.found] = Math.max(w[t.found] || 0, ...foundOf(t).map((a) => strength(p, a)));
   }
-  const rows = aspects.filter((t) => [...byWord.values()].some((w) => w[t.aspect]));
-  const quiet = aspects.filter((t) => !rows.includes(t)).map((t) => t.name.toLowerCase());
+  const rows = kinds.filter((t) => [...byWord.values()].some((w) => w[t.found]));
+  const quiet = kinds.filter((t) => !rows.includes(t)).map((t) => t.name.toLowerCase());
   const ws = words(result.reference.analysis.phones);
   $("map").innerHTML = !rows.length
     ? '<p style="margin:0"><b>No clear differences from the reference. Well done!</b></p>'
     : `<div class="map"><div class="keys"><b>&nbsp;</b>${rows.map((t) => `<span>${esc(t.name)}</span>`).join("")}</div>` +
       ws.map((w) => `<div><b>${esc(w.word)}</b>` + rows.map((t) => {
-        const v = byWord.get(w.index)?.[t.aspect] || 0;
+        const v = byWord.get(w.index)?.[t.found] || 0;
         return v ? `<button class="on" data-w="${w.index}" data-tab="${t.id}" title="${esc(w.word)}: ${esc(t.name)}" style="background:color-mix(in srgb, ${C.bad} ${Math.round(20 + 80 * v)}%, ${C.seg_b})"></button>`
           : '<button tabindex="-1" aria-hidden="true"></button>';
       }).join("") + "</div>").join("") + "</div>" +
@@ -1269,7 +1281,7 @@ async function updateCorrected() {
 }
 for (const c of document.querySelectorAll('input[name="fix"]')) c.addEventListener("change", updateCorrected);
 
-// ---------- look closer: whole text or one word, one tab per aspect ----------
+// ---------- look closer: whole text or one word, one tab per kind of measurement ----------
 
 function words(phones) {
   const out = new Map();
@@ -1323,7 +1335,7 @@ function renderTabs() {
   if (!tab || (tab.needsWord && view.word === null)) view.tab = "duration";
   $("tabs").innerHTML = TABS.map((g) => `<div class="tabgroup"><b>${esc(g.group)}</b><div>` +
     g.items.filter((t) => !t.when || t.when(result)).map((t) => {
-      const n = t.count ? t.count() : inView.filter(([p]) => aspectsOf(t).some((a) => p.aspects.includes(a))).length;
+      const n = t.count ? t.count() : inView.filter(([p]) => foundOf(t).some((a) => found(p, a))).length;
       const locked = t.needsWord && view.word === null;
       return `<button class="tab" role="tab" data-tab="${t.id}" aria-selected="${view.tab === t.id}" ${locked ? "disabled" : ""}
         title="${locked ? "Choose a word above first" : `${n} sound${n === 1 ? "" : "s"} differ${n === 1 ? "s" : ""} here`}">${esc(t.name)}${locked ? '<span class="n zero">word</span>' : `<span class="n ${n ? "" : "zero"}">${n}</span>`}</button>`;
@@ -1354,15 +1366,15 @@ function header(panel, title) {
   panel.insertAdjacentHTML("beforeend", `<h3>${title}</h3>`);
 }
 
-function notesList(panel, aspect, { plays = true } = {}) {
-  const want = [].concat(aspect);
-  const rows = pairsInView().filter(([p]) => p.aspects.some((a) => want.includes(a)));
+function notesList(panel, kind, { plays = true } = {}) {
+  const want = [].concat(kind);
+  const rows = pairsInView().filter(([p]) => want.some((k) => found(p, k)));
   if (!rows.length) {
     panel.insertAdjacentHTML("beforeend", `<p class="muted">No clear difference from the reference here${view.word === null ? "" : " in this word"}.</p>`);
     return;
   }
   panel.insertAdjacentHTML("beforeend", '<ul class="notes">' + rows.map(([p, i]) =>
-    `<li><b>${esc(p.word)}</b> <span class="ipa">/${esc(p.ipa)}/</span>: ${esc(p.notes.filter((_, k) => want.includes(p.aspects[k])).join("; "))}${plays ? "<br>" + playButtons(i) : ""}</li>`
+    `<li><b>${esc(p.word)}</b> <span class="ipa">/${esc(p.ipa)}/</span>: ${esc(p.notes.filter((_, k) => want.some((w) => isFound(p.codes[k], w))).join("; "))}${plays ? "<br>" + playButtons(i) : ""}</li>`
   ).join("") + "</ul>");
 }
 
@@ -1479,8 +1491,8 @@ function duration(panel) {
   const W = width(panel), H = view.word === null ? 56 : 90, gap = 46, m = timeMaps(), k = rateFactor(), pairs = result.comparison.pairs;
   const segsOf = (key) => pairs.map((p, i) => p[key] && {
     i, k: i, t0: p[key][0], t1: p[key][1], ipa: key === "you_time" ? p.you_ipa || p.ipa : p.ipa,
-    bad: key === "you_time" ? p.aspects.includes("length") || p.aspects.includes("sounds") : p.aspects.includes("sounds"),
-    title: `${p.word}: /${p.ipa}/` + (p.notes.length ? " – " + p.notes.filter((_, j) => ["length", "sounds"].includes(p.aspects[j])).join("; ") : ""),
+    bad: key === "you_time" ? found(p, "length") || found(p, "sounds") : found(p, "sounds"),
+    title: `${p.word}: /${p.ipa}/` + (p.notes.length ? " – " + p.notes.filter((_, j) => isFound(p.codes[j], "length") || isFound(p.codes[j], "sounds")).join("; ") : ""),
   }).filter(Boolean);
   const wins = windows(), refSegs = segsOf("ref_time"), youSegs = segsOf("you_time"), pad = 0.06;
   const refWords = words(result.reference.analysis.phones), youWords = words(result.you.analysis.phones);
@@ -1523,11 +1535,11 @@ function phones(panel) {
   for (const [p, i] of pairsInView()) {
     if (!p.ref_time || !p.you_time) continue;
     if (!byWord.has(p.word_index)) byWord.set(p.word_index, { word: p.word, cols: [] });
-    const flag = (where) => p.notes.some((n, k) => p.aspects[k] === "phones" && n.endsWith(where + " it"));
+    const flag = (where) => p.notes.some((n, k) => isFound(p.codes[k], "phones") && n.endsWith(where + " it"));
     const cols = byWord.get(p.word_index).cols;
     if (p.inserted_before) cols.push(extraCol(p.inserted_before, flag("before")));
-    const judged = p.aspects.includes("phones") && !/recognized (before|after) it$/.test(p.notes[p.aspects.indexOf("phones")]);
-    cols.push(`<div class="pr-col ${judged ? "bad" : ""} ${p.checked ? "" : "unchecked"}" title="${esc(p.notes.filter((_, k) => p.aspects[k] === "phones").join("; ") || (p.checked ? "as expected" : "not judged: the reference's phone wasn't recognized as expected either"))}">
+    const judged = found(p, "phones") && !/recognized (before|after) it$/.test(noteOf(p, "phones"));
+    cols.push(`<div class="pr-col ${judged ? "bad" : ""} ${p.checked ? "" : "unchecked"}" title="${esc(p.notes.filter((_, k) => isFound(p.codes[k], "phones")).join("; ") || (p.checked ? "as expected" : "not judged: the reference's phone wasn't recognized as expected either"))}">
       <button class="ipa ref"${play(i)} data-who="ref">${esc(p.you_ipa && p.you_ipa !== p.ipa ? p.ipa + " | " + p.you_ipa : p.ipa)}</button>
       <button class="ipa"${play(i)} data-who="you">${esc(p.heard === "" ? "–" : p.heard)}</button></div>`);
     if (p.inserted_after) cols.push(extraCol(p.inserted_after, flag("after")));
@@ -1774,10 +1786,10 @@ function voicing(panel) {
   header(panel, "Consonant voicing");
   const rows = pairsInView().filter(([p]) => !p.vowel && p.ref_voicing !== null && p.you_voicing !== null)
     .map(([p, i]) => {
-      const bad = p.aspects.includes("voicing");
+      const bad = found(p, "voicing");
       return {
         i, word: p.word, word_index: p.word_index, ipa: p.ipa, bad,
-        title: bad ? p.notes[p.aspects.indexOf("voicing")] : "",
+        title: bad ? noteOf(p, "voicing") : "",
         label: bad ? (p.you_voicing < p.ref_voicing ? "voice off" : "voice on") : "",
         marks: (x0, w, y, h) => `<rect class="hit" data-pair="${i}" data-who="ref" x="${x0}" y="${y + 3}" width="${Math.max(4, p.ref_voicing * w)}" height="${h / 2 - 4}" fill="${C.ref}" rx="2"/>
           <rect class="hit" data-pair="${i}" data-who="you" x="${x0}" y="${y + h / 2}" width="${Math.max(4, p.you_voicing * w)}" height="${h / 2 - 4}" fill="${C.you}" rx="2"/>`,
@@ -1891,11 +1903,11 @@ function intonation(panel) {
     }
     // where your pitch differs most from the native speaker's: on your lane
     for (const [p] of pairsInView()) {
-      if (!p.aspects.includes("pitch") || !p.ref_time) continue;
+      if (!found(p, "pitch") || !p.ref_time) continue;
       const mid = (p.ref_time[0] + p.ref_time[1]) / 2;
       if (mid < win.r0 || mid > win.r1) continue;
       const x = X(mid), y = you.y0 + 11;
-      s += `<g><title>${esc(p.notes[p.aspects.indexOf("pitch")])}</title>
+      s += `<g><title>${esc(noteOf(p, "pitch"))}</title>
         <circle cx="${x}" cy="${y}" r="9" fill="${C.bad}"/><text x="${x}" y="${y + 4}" text-anchor="middle" style="fill:${C.bg};font-weight:700">!</text>
         <text x="${x + 13}" y="${y + 4}" class="bad-t">${p.pitch_st > 0 ? "+" : ""}${Math.round(p.pitch_st)} st</text></g>`;
     }

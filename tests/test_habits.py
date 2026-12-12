@@ -13,6 +13,7 @@ from conftest import SAMPLE_TEXT, SAMPLE_TEXTGRID, SAMPLE_WAV, Fakes, write_text
 from fastapi.testclient import TestClient
 from parselmouth.praat import call
 
+from schwazzle import compare as comparison
 from schwazzle import habits, score
 from schwazzle.accent import Accent, Habit, Selector, load
 from schwazzle.align import read_textgrid
@@ -55,8 +56,21 @@ def test_catalog(accent: Accent) -> None:
     ids = [h.id for h in accent.habits]
     assert len(ids) == len(set(ids)) >= 25
     assert {h.kind for h in accent.habits} <= set(habits.KINDS)
-    aspects = {h.aspect for h in accent.habits}
-    assert {"sounds", "vowels", "stress", "rhythm", "intonation", "phrasing"} <= aspects
+    parts = [p.id for p in accent.parts]
+    assert {h.part for h in accent.habits} <= set(parts)
+    assert {"vowels", "consonants", "rhythm", "intonation"} <= {h.part for h in accent.habits}
+
+
+def test_anatomy(accent: Accent) -> None:
+    """Every part a comparison note can name is in the accent's anatomy, segmentals first."""
+    ids = [p.id for p in accent.parts]
+    assert len(ids) == len(set(ids))
+    assert {
+        comparison.VOWELS, comparison.DIPHTHONGS, comparison.CONSONANTS,
+        comparison.VOICING, comparison.RHYTHM, comparison.INTONATION,
+    } <= set(ids)  # fmt: skip
+    branches = [p.branch for p in accent.parts]
+    assert branches == sorted(branches, key=["segmentals", "prosody"].index)
     assert accent.session is not None and len(accent.session.sentences) >= 20
     assert len(accent.words) >= 1000 and len(set(accent.words)) == len(accent.words)
 

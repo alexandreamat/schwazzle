@@ -49,7 +49,7 @@ def test_substitution_is_found(practice: Practice, fakes: Fakes, tmp_path: Path)
     i = next(k for k, p in enumerate(phones) if p.label == "S")
     fakes.mishear = {i: "θ"}
     result = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
-    flagged = [p for p in result.comparison.pairs if "phones" in p.aspects]
+    flagged = [p for p in result.comparison.pairs if "substituted" in p.codes]
     assert len(flagged) == 1 and flagged[0].heard == "θ" and flagged[0].checked
     assert flagged[0].notes[0] == "recognized as [θ] instead of /s/"
     assert list(tmp_path.glob("refs/*/ref.heard.npz"))  # the reference's is cached
@@ -202,7 +202,7 @@ def test_result_has_what_the_page_draws(client: TestClient) -> None:
     analysis = body["you"]["analysis"]
     assert analysis["pitch"] and analysis["median_f0"]
     pair = body["comparison"]["pairs"][0]
-    assert pair["ref_time"] and pair["you_time"] and pair["aspects"] == []
+    assert pair["ref_time"] and pair["you_time"] and pair["parts"] == []
     assert any(p["ref_z"] for p in body["comparison"]["pairs"])
 
 
