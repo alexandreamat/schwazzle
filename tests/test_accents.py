@@ -70,7 +70,7 @@ def test_modern_symbols_and_recognizer_symbols() -> None:
     assert [a.phone(x).ipa for x in ("IY1", "IY0", "UW1", "AH1", "AH0", "ER1", "ER0", "CH")] == [
         "ij", "i", "ʉw", "ɐ", "ə", "ɝ", "ɚ", "t͡ʃ",
     ]  # fmt: skip
-    assert a.phone("IY1").recognized == "i" and a.phone("EY1").recognized == "eɪ"
+    assert a.phone("IY1").recognized == "iː" and a.phone("EY1").recognized == "eɪ"
     assert a.phone("EY1").offglide == "j" and a.phone("OW1").offglide == "w"
     assert not a.phone("AA1").diphthong and not a.phone("IY0").diphthong
 
@@ -78,10 +78,10 @@ def test_modern_symbols_and_recognizer_symbols() -> None:
 def test_mergers() -> None:
     a = load()
     assert [m.id for m in a.mergers] == ["cot-caught"] and not a.merged
-    assert a.recognizer is not None and not a.recognizer.same("ɑ", "ɔ")
+    assert a.recognizer is not None and not a.recognizer.same("ɑː", "ɔː")
     m = a.with_mergers(["cot-caught"])
     assert m.phone("AO1").ipa == "ɑ" == m.phone("AA1").ipa
-    assert m.recognizer is not None and m.recognizer.same("ɑ", "ɔ")
+    assert m.recognizer is not None and m.recognizer.same("ɑː", "ɔː")
     assert m.merged_with("AO1") == {"AA", "AO"} and a.merged_with("AO1") == {"AO"}
     assert a.with_mergers([]) is a
     assert m.to_dict()["merged"] == ["cot-caught"]

@@ -28,7 +28,7 @@ from typing import Any
 
 import numpy as np
 
-from schwazzle import mdd
+from schwazzle import mdd, recognize
 from schwazzle.accent import Accent, load
 from schwazzle.measure import Analysis, Phone
 from schwazzle.prosody import Prosody, prosody
@@ -79,6 +79,9 @@ class Pair:
     ref_heard: str | None = None
     checked: bool = False
     chance: float | None = None  # the recognizer's highest probability for the expected sound
+    # How unlike the reference's your sound is to the recognizer's network (recognize.unlike):
+    # 0 the same, 1 unrelated. None without phone recognition.
+    unlike: float | None = None
     inserted_before: str = ""  # heard just before it, not in the text (yours only)
     inserted_after: str = ""
 
@@ -127,6 +130,7 @@ class Pair:
             "chance": _round(self.chance, 2),
             "inserted_before": self.inserted_before,
             "inserted_after": self.inserted_after,
+            "unlike": _round(self.unlike, 3),
         }
 
 
@@ -217,9 +221,14 @@ def compare(
                 codes.append("devoiced" if y.voicing < r.voicing else "voiced")
 
         recognized: dict[str, Any] = {}
+        if heard:
+            recognized["unlike"] = recognize.unlike(
+                heard[0], (r.start, r.end), heard[1], (y.start, y.end)
+            )
         if verdicts:
             assert yours is not None
-            recognized, found = _recognition(r, y, verdicts, yours, accent)
+            fields, found = _recognition(r, y, verdicts, yours, accent)
+            recognized |= fields
             notes[:0] = [note for note, _, _ in found]
             codes[:0] = [code for _, code, _ in found]
             parts[:0] = [sound] * len(found)

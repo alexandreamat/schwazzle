@@ -11,7 +11,7 @@
 #             is fronted in most of the US: ʉw). Every label has its own symbol; accents
 #             where two sounds merge are settings (mergers in accent.yaml).
 #   heard     the symbol the phone recognizer writes for it, if different (accent.yaml,
-#             recognizer). It writes the traditional symbols.
+#             recognizer). It writes espeak's symbols: long vowels with ː, diphthongs as eɪ, aɪ, oʊ.
 #   example   a word with the sound.
 #   vowel     true for vowels and diphthongs.
 #   offglide  for a diphthong: the glide it ends in (j or w). Its onset and offset are
@@ -33,21 +33,21 @@ phones:
   IH: {ipa: ɪ, example: kit, vowel: true, words: [kit, bit, sit, fit, kick, ship, lid, fish]}
   EH: {ipa: ɛ, example: dress, vowel: true, words: [dress, bet, set, pet, neck, step, bed, head]}
   AE: {ipa: æ, example: cat, vowel: true, words: [cat, bat, sat, back, tap, bad, cap, sack]}
-  AA: {ipa: ɑ, example: father, vowel: true, words: [father, hot, pot, top, cop, sock, shop, box]}
-  AO: {ipa: ɔ, example: thought, vowel: true, words: [thought, bought, caught, taught, talk, walk, sauce, hawk]}
+  AA: {ipa: ɑ, heard: ɑː, example: father, vowel: true, words: [father, hot, pot, top, cop, sock, shop, box]}
+  AO: {ipa: ɔ, heard: ɔː, example: thought, vowel: true, words: [thought, bought, caught, taught, talk, walk, sauce, hawk]}
   UH: {ipa: ʊ, example: foot, vowel: true, words: [foot, book, put, good, look, cook, hook, push]}
   AH: {ipa: ɐ, heard: ʌ, example: cup, vowel: true, words: [cup, cut, bus, duck, tub, hut, puff, luck]}
-  ER: {ipa: ɝ, example: nurse, vowel: true, words: [nurse, bird, hurt, work, shirt, word, first, church]}
+  ER: {ipa: ɝ, heard: ɜː, example: nurse, vowel: true, words: [nurse, bird, hurt, work, shirt, word, first, church]}
   # unstressed variants with their own symbol
   AH0: {ipa: ə, example: about, vowel: true, words: [about, ago, sofa, comma, panda, zebra, extra, data]}
   ER0: {ipa: ɚ, example: letter, vowel: true, words: [letter, butter, water, paper, doctor, sister, mother, later]}
   IY0: {ipa: i, example: happy, vowel: true, words: [happy, city, pretty, money, funny, coffee, busy, lucky]}
   # diphthongs
-  IY: {ipa: ij, heard: i, example: fleece, vowel: true, offglide: j, words: [fleece, beet, seat, feet, keep, sheep, leaf, piece]}
+  IY: {ipa: ij, heard: iː, example: fleece, vowel: true, offglide: j, words: [fleece, beet, seat, feet, keep, sheep, leaf, piece]}
   EY: {ipa: ej, heard: eɪ, example: face, vowel: true, offglide: j, words: [face, bait, gate, cake, tape, shape, safe, date]}
   AY: {ipa: aj, heard: aɪ, example: price, vowel: true, offglide: j, words: [price, bite, kite, type, ice, white, side, fight]}
   OY: {ipa: oj, heard: ɔɪ, example: choice, vowel: true, offglide: j, words: [choice, boy, toy, coin, voice, join, noise, point]}
-  UW: {ipa: ʉw, heard: u, example: goose, vowel: true, offglide: w, words: [goose, boot, food, shoot, suit, tooth, juice, loose]}
+  UW: {ipa: ʉw, heard: uː, example: goose, vowel: true, offglide: w, words: [goose, boot, food, shoot, suit, tooth, juice, loose]}
   OW: {ipa: ow, heard: oʊ, example: goat, vowel: true, offglide: w, words: [goat, boat, coat, soap, road, note, both, coach]}
   AW: {ipa: aw, heard: aʊ, example: mouth, vowel: true, offglide: w, words: [mouth, house, out, south, couch, shout, doubt, loud]}
   # consonants

@@ -1149,8 +1149,11 @@ class Practice:
         recognizer or it failed: the rest of the analysis goes on without it."""
         if self._recognize is None:
             return None
+        assert self.accent.recognizer is not None
         if cache.exists():
-            return recognize.read(cache)
+            kept = recognize.read(cache)
+            if kept.model == self.accent.recognizer.model:
+                return kept
         try:
             heard = self._recognize(wav, self.accent)
         except Exception:

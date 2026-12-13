@@ -43,13 +43,23 @@ scorer:
   target: American
 
 # Phone recognizer for mispronunciation detection (recognize.py): wav2vec 2.0 XLSR-53
-# fine-tuned on the hand-transcribed part of L2-ARCTIC (non-native English speakers), so it
-# writes what was said, not what English words should sound like. Apache-2.0.
+# fine-tuned on Common Voice in many languages to write the sounds of each (espeak's IPA),
+# so it has the sounds other languages put in English: a tapped or trilled r ([ɾ], [r]), a
+# French [ʁ], a pure [o] for /ow/. (The English-only model before it wrote every r as [ɹ].)
+# Apache-2.0.
 recognizer:
-  model: mrrubino/wav2vec2-large-xlsr-53-l2-arctic-phoneme
+  model: facebook/wav2vec2-xlsr-53-espeak-cv-ft
   equivalent:  # in the recognizer's symbols (phones.yaml, heard)
-    - [ə, ʌ]  # the model has no [ə]
-    - [ɝ, ɚ]  # the model has no [ɝ]
+    - [ə, ɐ, ʌ]  # weak and strong STRUT: it writes them in turn
+    - [ɜː, ɜ, ɚ]  # NURSE, lettER
+    - [iː, i]  # FLEECE, happY: the same sound, longer or shorter
+    - [uː, u]
+    - [ɑː, ɑ]
+    - [ɔː, ɔ, oː]  # THOUGHT, before r: [oːɹ]
+    - [t, ɾ, ʔ]  # an American t between vowels is tapped ("water"), before n stopped ("button")
+    - [d, ɾ]  # so is a d ("ladder")
+    - [l, ɫ, l̩]  # dark and syllabic l ("bottle")
+    - [n, n̩]
 
 # Mergers: sounds with different labels that many native speakers say alike. Each one is a
 # setting on the page, off by default (the sounds are kept apart; their live targets come

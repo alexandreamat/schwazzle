@@ -2,8 +2,8 @@
 
 The model is the native voice reading the same text (compare.py pairs its sounds with yours).
 Each dimension is a raw distance in its own units, 0 when you match the model; the bench
-page (benchview.py, bench.js) puts them on one scale by dividing by what the bench's real
-natives score, and combines them as a vector's length.
+page (benchview.py, bench.js) puts them on one scale by dividing by how much the bench's
+real natives differ among themselves, and combines them.
 
 The dimensions follow how pronunciation research splits an accent: segments (vowels,
 consonants: substituted, dropped, added), prosody (rhythm, intonation, word stress) and
@@ -23,7 +23,12 @@ DIMENSIONS: tuple[tuple[str, str, str], ...] = (
     (
         "vowels",
         "Vowel quality",
-        "how far each vowel sits from the model's, within each voice's own vowel range",
+        "how unlike the model's each vowel sounds to the recognizer's network (0 same)",
+    ),
+    (
+        "formants",
+        "Vowel chart",
+        "how far each vowel sits from the model's on the vowel chart, within each voice's range",
     ),
     (
         "consonants",
@@ -57,7 +62,8 @@ def measure(c: Comparison) -> dict[str, float | None]:
     consonants = [p for p in both if p.checked and not is_vowel(p.ref.phone)]  # type: ignore[union-attr]
     words = {p.word for p in both if p.heard is not None}
     out: dict[str, float | None] = {
-        "vowels": _mean([d for p in vowels if (d := _vowel(p, c)) is not None]),
+        "vowels": _mean([p.unlike for p in vowels if p.unlike is not None]),
+        "formants": _mean([d for p in vowels if (d := _vowel(p, c)) is not None]),
         "consonants": _worst(consonants, lambda p: "substituted" in p.codes, c),
         "dropped": _share(consonants, lambda p: "deleted" in p.codes),
         "added": (

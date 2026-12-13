@@ -253,8 +253,10 @@ class Accent:
 
     @property
     def symbols(self) -> frozenset[str]:
-        """Every symbol the phone recognizer writes for the accent's phones."""
-        return frozenset(p.recognized for p in self.phones.values())
+        """Every symbol the phone recognizer writes for the accent's phones, and the ones
+        it counts as the same."""
+        found = frozenset(p.recognized for p in self.phones.values())
+        return found.union(*self.recognizer.equivalent) if self.recognizer else found
 
     @property
     def items(self) -> tuple[Item, ...]:
