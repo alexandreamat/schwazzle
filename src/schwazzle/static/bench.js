@@ -232,7 +232,7 @@ function drawBenchCharts() {
   if (bench.formula === "A") {
     const pts = combined.filter((p) => p.x != null && p.y != null);
     const rms = Math.sqrt(pts.reduce((a, p) => a + (p.x - p.y) ** 2, 0) / (pts.length || 1));
-    $("bench-combined").innerHTML = benchScatterSvg(combined, { title: "Predicted % native vs the classifier", x: `Schwazzle: 100 × e^(−λ Σ w·d), %   (λ = ${bench.lambda.toPrecision(2)}, typical miss ${rms.toFixed(0)} points)`, y: target, xFrom: 0, xTo: 100, diagonal: true });
+    $("bench-combined").innerHTML = benchScatterSvg(combined, { title: "Predicted % native vs the classifier", x: `Schwazzle: 100 × e^(−λ Σ w·d), %   (λ = ${bench.lambda.toPrecision(2)}, typical miss ${rms.toFixed(0)} points)`, y: target, xFrom: 0, xTo: 100, diagonal: true, xShort: "predicted %" });
     $("bench-combined-hist").innerHTML = benchHistogram(combined.map((p) => [p.x, p.group]), { title: "Predicted % native by group", x: "Schwazzle's predicted % native", from: 0, to: 100, bin: 5 });
   } else {
     $("bench-combined").innerHTML = benchScatterSvg(combined, { title: "Combined distance vs the classifier", x: "combined distance from the model voice (native spreads)", y: target });
@@ -302,7 +302,7 @@ function benchScatterSvg(points, o) {
   s += `<clipPath id="${clip}"><rect x="${L}" y="${Y(100)}" width="${W - L - R}" height="${Y(0) - Y(100)}"/></clipPath>`;
   s += `<line clip-path="url(#${clip})" x1="${X(lo)}" y1="${Y(line(lo))}" x2="${X(hi)}" y2="${Y(line(hi))}" stroke="${C.fg}" stroke-width="2"/>`;
   const a = line(0), b = slope, sign = b < 0 ? "−" : "+";
-  s += `<text x="${W - R}" y="${T - 2}" text-anchor="end" style="font-size:10px;fill:${C.muted}">line: ${a.toFixed(0)} ${sign} ${Math.abs(b).toFixed(1)} × distance</text>`;
+  s += `<text x="${W - R}" y="${T - 2}" text-anchor="end" style="font-size:10px;fill:${C.muted}">line: ${a.toFixed(0)} ${sign} ${Math.abs(b).toFixed(1)} × ${o.xShort || "distance"}</text>`;
   s += `<text x="${L}" y="16" style="font-size:13px;font-weight:700;fill:${C.fg}">${esc(o.title)}</text>`;
   s += `<text x="${W - R}" y="16" text-anchor="end" style="font-size:13px;font-weight:700;fill:${C.fg}">r = ${Number.isNaN(r) ? "–" : r.toFixed(2)}</text>`;
   s += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" style="font-size:10.5px;fill:${C.fg}">${esc(o.x)}</text>`;
