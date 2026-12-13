@@ -204,6 +204,15 @@
   .bench-stats { border-collapse: collapse; margin: 10px 0 18px; }
   .bench-stats th { text-align: left; font-weight: 600; padding: 2px 12px 2px 0; }
   .bench-stats td { padding: 2px 12px 2px 0; }
+  #bench .card { margin-bottom: 16px; }
+  .bench-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; align-items: start; }
+  .bench-chart svg { width: 100%; height: auto; display: block; }
+  .bench-accents { margin: 8px 0 10px; align-items: center; }
+  .bench-accents .chip { display: inline-flex; gap: 4px; align-items: center; padding: 3px 10px; font-size: .8rem; cursor: pointer; }
+  .bench-accents .chip input { width: auto; margin: 0; }
+  .bench-weights { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 16px; margin: 8px 0; }
+  .bench-weights label { display: grid; grid-template-columns: 9.5em 1fr 2.2em; align-items: center; gap: 8px; font-size: .88rem; }
+  .bench-weights input { width: 100%; padding: 0; }
   .bench-row { border-top: 1px solid var(--line); padding: 10px 0; }
   .bench-row.focus { background: var(--soft); }
   .bench-bars { display: grid; grid-template-columns: max-content 1fr max-content; gap: 2px 8px; align-items: center; max-width: 520px; margin: 4px 0; }
@@ -291,13 +300,13 @@
     <a class="level" href="#/diphthongs"><span class="icon">🌊</span><h3>Diphthongs</h3><p>Live vowel movement</p></a>
     <a class="level" href="#/lab"><span class="icon">🔬</span><h3>Lab</h3><p>Say a word or a phrase: every part of your accent</p></a>
     <a class="level" href="#/habits"><span class="icon">🧭</span><h3>Accentometer</h3><p>Read until it knows your habits</p></a>
-    <a class="level" href="#/bench"><span class="icon">⚖️</span><h3>Bench</h3><p>Natives and learners: does the score agree with the classifier and your ear?</p></a>
+    <a class="level" href="#/bench"><span class="icon">⚖️</span><h3>Bench</h3><p>Natives and learners: do the distances predict the classifier?</p></a>
   </div>
 </section>
 <!-- The bench page: the voice bench's speakers (bench.js) -->
 <section id="bench" hidden>
   <h2>Bench</h2>
-  <p class="explain">The voice bench's speakers: American natives, learners of English and Kokoro's voices, all reading the same paragraph. Each point is a speaker: the closer to the dashed line, the more the Schwazzle score agrees.</p>
+  <p class="explain">American natives and learners of English, all reading the same paragraph. Can Schwazzle's distances from the native model predict what the accent classifier hears?</p>
   <div id="bench-status" class="status small"></div>
   <div id="bench-body"></div>
 </section>

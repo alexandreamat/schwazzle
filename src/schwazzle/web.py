@@ -36,7 +36,18 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.base import RequestResponseEndpoint
 
-from schwazzle import accent, access, align, benchview, live, recognize, score, stress, trace
+from schwazzle import (
+    accent,
+    access,
+    align,
+    benchview,
+    distance,
+    live,
+    recognize,
+    score,
+    stress,
+    trace,
+)
 from schwazzle.align import AlignerMissing, AlignmentError
 from schwazzle.api import HabitsSession, Practice, UnknownAttempt, UnknownSession
 from schwazzle.problem import Problem
@@ -395,7 +406,7 @@ def create_app(practice: Practice) -> FastAPI:
     @app.get("/api/bench")
     def bench_rows() -> dict[str, Any]:
         rows = benchview.rows(practice.accent, practice.data_dir)
-        return {"rows": rows, "folder": str(benchview.FOLDER)}
+        return {"rows": rows, "folder": str(benchview.FOLDER), "dimensions": distance.to_dict()}
 
     @app.post("/api/bench/ratings")
     def bench_rate(req: RatingRequest) -> dict[str, Any]:

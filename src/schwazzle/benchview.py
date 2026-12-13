@@ -48,6 +48,7 @@ def rows(accent: Accent, data_dir: Path, folder: Path = FOLDER) -> list[dict[str
             row["attempt"] = r.get("attempt")
             row["scores"] = habits.scores(accent, seen, recognized=r.get("recognized", True))
             row["features"] = features(seen)
+            row["distances"] = r.get("distances")
         out.append(row)
     return sorted(out, key=lambda x: str(x["speaker"]))
 

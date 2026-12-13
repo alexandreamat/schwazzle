@@ -33,7 +33,18 @@ from typing import Any
 
 import numpy as np
 
-from schwazzle import audio, habits, live, recognize, resynth, score, spectrum, stress, tts
+from schwazzle import (
+    audio,
+    distance,
+    habits,
+    live,
+    recognize,
+    resynth,
+    score,
+    spectrum,
+    stress,
+    tts,
+)
 from schwazzle.accent import Accent, Habit
 from schwazzle.align import (
     AlignerMissing,
@@ -173,6 +184,8 @@ class Attempt:
             ],
             # the Schwazzle score of this take, overall and per part of the accent
             "scores": habits.scores(self.comparison.accent, self.observations),
+            # how far from the native model, one raw distance per dimension (distance.py)
+            "distances": distance.measure(self.comparison),
         }
 
 

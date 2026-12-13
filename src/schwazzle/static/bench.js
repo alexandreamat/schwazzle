@@ -1,11 +1,17 @@
-// The bench page: the voice bench's speakers (benchview.py). Does the Schwazzle score agree
-// with the accent classifier, and with the owner's ear? A scatter of one against the other
-// (each point a speaker), how well they agree, and every speaker to hear, rate and open in
-// the Lab.
+// The bench page, a console: the voice bench's natives and learners (benchview.py). What
+// the classifier hears (the accents to add up are chosen here), each dimension's distance from
+// the native model against it (distance.py), and all of them combined as a vector's length,
+// with weights to slide or fit; then every speaker to hear, rate and open in the Lab.
 // Shares the page's globals (index.html, live.js, lab.js): $, api, esc, accent, C, palette,
 // width, showScreen, decode, renderDrill, drill, result.
 
-const bench = { rows: null, x: "classifier", y: "american", focus: null, error: "" };
+const bench = { rows: null, dims: [], accents: null, weights: {}, focus: null, error: "" };
+
+// The classifier's verdict to model: its probabilities of the chosen accents, added up. Western
+// native English by default: a native of any of these sounds native; Indian, Jamaican,
+// Singaporean... English are left out, as they carry an accent a learner wouldn't aim for.
+const WESTERN = ["American", "Canadian", "English", "Irish", "Scottish", "Welsh", "Australian", "New zealand"];
+const BENCH_GROUP = { native: "natives (born in the USA)", learner: "learners" };
 
 async function openBench() {
   showScreen("bench");
@@ -13,7 +19,11 @@ async function openBench() {
   if (!bench.rows) {
     $("bench-body").innerHTML = '<p class="muted spin">Loading the bench…</p>';
     try {
-      bench.rows = (await api("/api/bench")).rows;
+      const d = await api("/api/bench");
+      bench.rows = d.rows.filter((r) => r.group in BENCH_GROUP);
+      bench.dims = d.dimensions;
+      for (const m of bench.dims) bench.weights[m.id] = 1;
+      bench.accents = new Set(WESTERN);
     } catch (e) {
       bench.error = e.message;
     }
@@ -21,21 +31,42 @@ async function openBench() {
   drawBench();
 }
 
-const BENCH_GROUP = { native: "natives", learner: "learners", synthetic: "Kokoro voices" };
-
-function benchValue(r, axis) {
-  if (axis === "classifier") return r.classifier;
-  if (axis === "rating") return r.rating;
-  if (!r.scores) return null;
-  return axis === "overall" || axis === "american" ? r.scores[axis] : r.scores.parts[axis];
+// The classifier's score of a row, in %: the chosen accents' probabilities added up.
+function benchTarget(r) {
+  if (!r.accents || !Object.keys(r.accents).length) return null;
+  let s = 0;
+  for (const [k, v] of Object.entries(r.accents)) if (bench.accents.has(k)) s += v;
+  return 100 * Math.min(1, s);
 }
 
-function benchAxisName(axis) {
-  if (axis === "classifier") return "the classifier (% American, native voice = 100)";
-  if (axis === "rating") return "your ear";
-  if (axis === "overall") return "Schwazzle score, overall";
-  if (axis === "american") return "Schwazzle: % American (predicted)";
-  return "Schwazzle score, " + (accent.parts.find((p) => p.id === axis)?.name || axis).toLowerCase();
+// Each dimension on one scale: its raw distance over the natives' average on it. 1: as far
+// from the model as the average native.
+function benchScales() {
+  const out = {};
+  for (const m of bench.dims) {
+    const v = bench.rows.filter((r) => r.group === "native").map((r) => r.distances?.[m.id]).filter((x) => x != null);
+    const mean = v.reduce((a, b) => a + b, 0) / (v.length || 1);
+    out[m.id] = mean > 0 ? mean : null;
+  }
+  return out;
+}
+
+function benchDistance(r, id, scales) {
+  const raw = r.distances?.[id];
+  return raw == null || !scales[id] ? null : raw / scales[id];
+}
+
+// The combined distance: the length of the vector of weighted dimensions, √Σ (w·d)².
+function benchCombined(r, scales, weights = bench.weights) {
+  if (!r.distances) return null;
+  let s = 0, any = false;
+  for (const m of bench.dims) {
+    const d = benchDistance(r, m.id, scales);
+    if (d == null) continue;
+    s += (weights[m.id] * d) ** 2;
+    any = true;
+  }
+  return any ? Math.sqrt(s) : null;
 }
 
 function drawBench() {
@@ -47,72 +78,173 @@ function drawBench() {
       <code>uv run pytest -m bench</code> (about an hour the first time); its speakers then show here.</p>`;
     return;
   }
-  const opts = (pairs, cur) => pairs.map(([v, n]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
-  const fitted = all.some((r) => r.scores?.american != null);
-  const ys = [...(fitted ? [["american", "% American"]] : []), ["overall", "overall"], ...accent.parts.map((p) => [p.id, p.name])];
-  if (!fitted && bench.y === "american") bench.y = "overall";
-  body.innerHTML = `${benchHeadline(all)}<div class="bench-controls">
-      <label>Across <select id="bench-x">${opts([["classifier", "the classifier"], ["rating", "your ear"]], bench.x)}</select></label>
-      <label>Up <select id="bench-y">${opts(ys.map(([v, n]) => [v, "Schwazzle: " + n]), bench.y)}</select></label>
-    </div><div id="bench-scatter"></div><div id="bench-stats"></div><h3>Speakers</h3>
-    <p class="small muted">Lowest on the classifier first. Rate how American each one sounds to you; your ratings become an axis.</p>
+  const labels = [...new Set(all.flatMap((r) => Object.keys(r.accents || {})))].sort();
+  const missing = !all.some((r) => r.distances);
+  body.innerHTML = `
+    <div class="card"><h3>1. What the classifier hears</h3>
+      <p class="small muted">Its probabilities of the ticked accents, added up, for each speaker. Natives should pile up on the right.</p>
+      <div class="chips bench-accents">
+        <button class="secondary" data-preset="western">Western native English</button>
+        <button class="secondary" data-preset="american">American only</button>
+        ${labels.map((k) => `<label class="chip"><input type="checkbox" data-accent="${esc(k)}" ${bench.accents.has(k) ? "checked" : ""}> ${esc(k)}</label>`).join("")}
+      </div>
+      <div id="bench-hist"></div></div>
+    <div class="card"><h3>2. Each dimension alone</h3>
+      <p class="small muted">Distance from the native model, in units of the average native (1 = as far as the average native strays from the model voice, 0 = on the model). Line: least squares. r: Pearson correlation of the points shown.</p>
+      ${missing ? '<p class="bad-t small">The bench results have no distances yet: run the bench again.</p>' : ""}
+      <div id="bench-dims" class="bench-grid"></div></div>
+    <div class="card"><h3>3. All dimensions combined</h3>
+      <p class="small muted">Combined distance = √(Σ (weight × distance)²): the length of the accent's vector. Slide the weights, or let the fit pick them: it tries weights one at a time and keeps whatever makes the correlation strongest. Left out: each speaker predicted with weights fitted without them, the honest figure.</p>
+      <div id="bench-weights" class="bench-weights"></div>
+      <div class="row"><button id="bench-fit">Fit the weights</button><button class="secondary" id="bench-reset">All weights 1</button><span id="bench-fit-note" class="small muted"></span></div>
+      <div class="bench-grid"><div id="bench-combined"></div><div id="bench-combined-hist"></div></div></div>
+    <h3>Speakers</h3>
+    <p class="small muted">Lowest on the classifier first. Rate how native each one sounds to you.</p>
     <div id="bench-list"></div>`;
-  for (const [id, key] of [["bench-x", "x"], ["bench-y", "y"]]) {
-    $(id).addEventListener("change", () => { bench[key] = $(id).value; drawBench(); });
+  for (const b of body.querySelectorAll("[data-preset]")) {
+    b.addEventListener("click", () => { bench.accents = new Set(b.dataset.preset === "western" ? WESTERN : ["American"]); drawBench(); });
   }
-  const rows = all;
-  benchScatter($("bench-scatter"), rows);
-  benchStats($("bench-stats"), rows);
+  for (const c of body.querySelectorAll("[data-accent]")) {
+    c.addEventListener("change", () => { c.checked ? bench.accents.add(c.dataset.accent) : bench.accents.delete(c.dataset.accent); drawBenchCharts(); });
+  }
+  $("bench-fit").addEventListener("click", () => {
+    const scales = benchScales(), rows = all.filter((r) => benchTarget(r) != null && r.distances);
+    bench.weights = benchFit(rows, scales);
+    $("bench-fit-note").textContent = "Fitting without each speaker in turn…";
+    setTimeout(() => {
+      const pred = rows.map((r) => {
+        const w = benchFit(rows.filter((q) => q.speaker !== r.speaker), scales, 2);
+        return [benchCombined(r, scales, w), benchTarget(r)];
+      });
+      bench.leftOut = pearson(pred.map((p) => p[0]), pred.map((p) => p[1]));
+      drawBenchWeights();
+      drawBenchCharts();
+    }, 30);
+    drawBenchWeights();
+    drawBenchCharts();
+  });
+  $("bench-reset").addEventListener("click", () => { for (const m of bench.dims) bench.weights[m.id] = 1; bench.leftOut = null; drawBenchWeights(); drawBenchCharts(); });
+  drawBenchWeights();
+  drawBenchCharts();
+}
+
+function drawBenchWeights() {
+  const box = $("bench-weights");
+  box.innerHTML = bench.dims.map((m) => `<label><span>${esc(m.name)}</span>
+    <input type="range" min="0" max="3" step="0.1" value="${bench.weights[m.id]}" data-weight="${m.id}"><b>${bench.weights[m.id].toFixed(1)}</b></label>`).join("");
+  for (const s of box.querySelectorAll("[data-weight]")) {
+    s.addEventListener("input", () => {
+      bench.weights[s.dataset.weight] = Number(s.value);
+      s.nextElementSibling.textContent = Number(s.value).toFixed(1);
+      bench.leftOut = null;
+      drawBenchCharts();
+    });
+  }
+  $("bench-fit-note").textContent = bench.leftOut != null ? `left out: r = ${bench.leftOut.toFixed(2)}` : "";
+}
+
+// Weights that make the combined distance correlate most strongly (most negatively) with the
+// classifier: one weight at a time, up or down a step, kept if r improves; steps halve.
+function benchFit(rows, scales, rounds = 6) {
+  const w = {}, ids = bench.dims.map((m) => m.id);
+  for (const id of ids) w[id] = 1;
+  const y = rows.map(benchTarget);
+  const score = () => { const r = pearson(rows.map((q) => benchCombined(q, scales, w)), y); return Number.isNaN(r) ? 0 : r; };
+  let best = score();
+  for (let step = 1, k = 0; k < rounds; k++, step /= 2) {
+    for (let again = true, n = 0; again && n < 20; n++) {
+      again = false;
+      for (const id of ids) {
+        for (const d of [step, -step]) {
+          const old = w[id];
+          w[id] = Math.min(3, Math.max(0, old + d));
+          const s = score();
+          if (s < best - 1e-6) { best = s; again = true; } else w[id] = old;
+        }
+      }
+    }
+  }
+  for (const id of ids) w[id] = Math.round(w[id] * 10) / 10;
+  return w;
+}
+
+function drawBenchCharts() {
+  const rows = bench.rows, scales = benchScales(), target = "classifier (% " + (bench.accents.size === 1 ? [...bench.accents][0] : "native English") + ")";
+  $("bench-hist").innerHTML = benchHistogram(rows.map((r) => [benchTarget(r), r.group]), { title: "Classifier score by group", x: target, from: 0, to: 100, bin: 5 });
+  $("bench-dims").innerHTML = bench.dims.map((m) => benchScatterSvg(
+    rows.map((r) => ({ x: benchDistance(r, m.id, scales), y: benchTarget(r), group: r.group, speaker: r.speaker })),
+    { title: m.name, x: `distance (× average native) — raw: ${m.unit}`, y: target, small: true })).join("");
+  const combined = rows.map((r) => ({ x: benchCombined(r, scales), y: benchTarget(r), group: r.group, speaker: r.speaker }));
+  $("bench-combined").innerHTML = benchScatterSvg(combined, { title: "Combined distance vs the classifier", x: "combined distance (× average native)", y: target });
+  const top = Math.max(1, ...combined.map((p) => p.x ?? 0));
+  $("bench-combined-hist").innerHTML = benchHistogram(combined.map((p) => [p.x, p.group]), { title: "Combined distance by group", x: "combined distance (× average native)", nativeLow: true, from: 0, to: niceTicks(0, top).at(-1), bin: niceTicks(0, top)[1] / 2 });
   benchList($("bench-list"), rows);
 }
 
-function benchScatter(box, rows) {
-  const W = Math.min(width(box), 560), H = W, pad = 44, X = (v) => pad + v / 100 * (W - pad - 10), Y = (v) => H - pad - v / 100 * (H - pad - 10);
-  const col = { native: C.ref, learner: C.you, synthetic: C.muted };
-  let s = "";
-  for (const v of [0, 25, 50, 75, 100]) {
-    s += `<line x1="${X(v)}" x2="${X(v)}" y1="${Y(0)}" y2="${Y(100)}" stroke="${C.grid}"/><line x1="${X(0)}" x2="${X(100)}" y1="${Y(v)}" y2="${Y(v)}" stroke="${C.grid}"/>`;
-    s += `<text x="${X(v)}" y="${Y(0) + 14}" text-anchor="middle" class="muted-t" style="font-size:10px">${v}</text><text x="${X(0) - 6}" y="${Y(v) + 4}" text-anchor="end" class="muted-t" style="font-size:10px">${v}</text>`;
-  }
-  s += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(100)}" y2="${Y(100)}" stroke="${C.axis}" stroke-dasharray="4 4"/>`;
-  s += `<text x="${(X(0) + X(100)) / 2}" y="${H - 6}" text-anchor="middle" style="font-size:12px;fill:${C.fg}">${esc(benchAxisName(bench.x))}</text>`;
-  s += `<text transform="translate(14 ${(Y(0) + Y(100)) / 2}) rotate(-90)" text-anchor="middle" style="font-size:12px;fill:${C.fg}">${esc(benchAxisName(bench.y))}</text>`;
-  for (const r of rows) {
-    const x = benchValue(r, bench.x), y = benchValue(r, bench.y);
-    if (x == null || y == null) continue;
-    const on = bench.focus === r.speaker;
-    s += `<circle class="hit" data-speaker="${esc(r.speaker)}" cx="${X(x).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="${on ? 7 : 4.5}" fill="${col[r.group] || C.fg}" fill-opacity=".75" stroke="${on ? C.fg : C.bg}" stroke-width="${on ? 2 : 1}"><title>${esc(r.speaker)} (${esc(r.language || "")}): ${Math.round(x)}, ${Math.round(y)}</title></circle>`;
-  }
-  box.innerHTML = `<div class="legend small">${Object.entries(BENCH_GROUP).map(([g, n]) => `<span><i style="background:${col[g]}"></i>${n}</span>`).join("")}<span>dashed: perfect agreement</span><span>tap a point for its speaker</span></div>
-    <svg viewBox="0 0 ${W} ${H}" style="max-width:${W}px">${s}</svg>`;
-  for (const c of box.querySelectorAll("[data-speaker]")) {
-    c.addEventListener("click", () => {
-      bench.focus = c.dataset.speaker;
-      drawBench();
-      document.querySelector(`[data-row="${CSS.escape(bench.focus)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
-  }
+// Round tick values covering lo..hi, about n of them.
+function niceTicks(lo, hi, n = 6) {
+  const span = hi - lo || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => span / s <= n) || 10 * mag;
+  const out = [];
+  for (let v = Math.floor(lo / step) * step; v <= hi + step * 0.999; v += step) out.push(Math.round(v / step) * step);
+  return out;
 }
 
-// How well the two axes agree, over the speakers that have both: Pearson's r (and r², the
-// share of one's spread the other's line explains) and Spearman's rank correlation (do they put
-// the speakers in the same order); and how well the score up tells natives from learners (AUC).
-function benchStats(box, rows) {
-  const pts = rows.map((r) => [benchValue(r, bench.x), benchValue(r, bench.y), r.group]).filter(([x, y]) => x != null && y != null);
-  if (pts.length < 3) return (box.innerHTML = `<p class="small muted">Too few speakers with both values (${pts.length}).</p>`);
-  const r = pearson(pts.map((p) => p[0]), pts.map((p) => p[1])), rho = pearson(ranks(pts.map((p) => p[0])), ranks(pts.map((p) => p[1])));
-  const nat = rows.filter((x) => x.group === "native").map((x) => benchValue(x, bench.y)).filter((v) => v != null);
-  const lea = rows.filter((x) => x.group === "learner").map((x) => benchValue(x, bench.y)).filter((v) => v != null);
+const fmtTick = (v) => (Math.abs(v) >= 10 || Number.isInteger(v) ? String(Math.round(v * 10) / 10) : v.toFixed(Math.abs(v) < 1 ? 2 : 1).replace(/0+$/, "").replace(/\.$/, ""));
+
+// A scatter, each point a speaker: ticks on both axes, axis titles, the least-squares line
+// and Pearson's r in the title.
+function benchScatterSvg(points, o) {
+  const pts = points.filter((p) => p.x != null && p.y != null && Number.isFinite(p.x));
+  const W = o.small ? 330 : 520, H = o.small ? 290 : 420, L = 46, B = 44, T = 30, R = 10;
+  if (pts.length < 3) return `<div class="bench-chart"><b>${esc(o.title)}</b><p class="small muted">Too few speakers measured (${pts.length}).</p></div>`;
+  const xs = niceTicks(0, Math.max(...pts.map((p) => p.x))), ys = niceTicks(0, 100, 5);
+  const x0 = xs[0], x1 = xs.at(-1), X = (v) => L + (v - x0) / (x1 - x0) * (W - L - R), Y = (v) => H - B - v / 100 * (H - B - T);
+  const col = { native: C.ref, learner: C.you };
+  const r = pearson(pts.map((p) => p.x), pts.map((p) => p.y));
+  const mx = pts.reduce((s, p) => s + p.x, 0) / pts.length, my = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+  const slope = pts.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0) / (pts.reduce((s, p) => s + (p.x - mx) ** 2, 0) || 1);
+  const line = (v) => Math.max(0, Math.min(100, my + slope * (v - mx)));
+  let s = "";
+  for (const v of xs) s += `<line x1="${X(v)}" x2="${X(v)}" y1="${Y(0)}" y2="${Y(100)}" stroke="${C.grid}"/><text x="${X(v)}" y="${Y(0) + 14}" text-anchor="middle" style="font-size:10px;fill:${C.muted}">${fmtTick(v)}</text>`;
+  for (const v of ys) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${C.grid}"/><text x="${L - 5}" y="${Y(v) + 4}" text-anchor="end" style="font-size:10px;fill:${C.muted}">${v}</text>`;
+  for (const p of pts) s += `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="${o.small ? 3.2 : 4.5}" fill="${col[p.group]}" fill-opacity=".75" stroke="${C.bg}"><title>${esc(p.speaker)}: ${p.x.toFixed(2)}, ${p.y.toFixed(0)}%</title></circle>`;
+  s += `<line x1="${X(x0)}" y1="${Y(line(x0))}" x2="${X(x1)}" y2="${Y(line(x1))}" stroke="${C.fg}" stroke-width="2"/>`;
+  s += `<text x="${L}" y="16" style="font-size:13px;font-weight:700;fill:${C.fg}">${esc(o.title)}</text>`;
+  s += `<text x="${W - R}" y="16" text-anchor="end" style="font-size:13px;font-weight:700;fill:${C.fg}">r = ${Number.isNaN(r) ? "–" : r.toFixed(2)}</text>`;
+  s += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" style="font-size:10.5px;fill:${C.fg}">${esc(o.x)}</text>`;
+  s += `<text transform="translate(11 ${(Y(0) + Y(100)) / 2}) rotate(-90)" text-anchor="middle" style="font-size:10.5px;fill:${C.fg}">${esc(o.y)}</text>`;
+  return `<div class="bench-chart"><svg viewBox="0 0 ${W} ${H}" style="max-width:${W}px">${s}</svg>${o.small ? "" : benchLegend()}</div>`;
+}
+
+const benchLegend = () => `<div class="legend small">${Object.entries(BENCH_GROUP).map(([g, n]) => `<span><i style="background:${g === "native" ? C.ref : C.you}"></i>${n}</span>`).join("")}<span>each dot is a speaker</span></div>`;
+
+// Two histograms on one axis: natives and learners, speakers per bin; and how often a random
+// native is to the right of a random learner.
+function benchHistogram(values, o) {
+  const W = 520, H = 260, L = 46, B = 44, T = 30, R = 10, bins = Math.max(1, Math.round((o.to - o.from) / o.bin));
+  const count = { native: new Array(bins).fill(0), learner: new Array(bins).fill(0) };
+  for (const [v, g] of values) {
+    if (v == null || !(g in count)) continue;
+    count[g][Math.min(bins - 1, Math.max(0, Math.floor((v - o.from) / o.bin)))] += 1;
+  }
+  const top = Math.max(1, ...count.native, ...count.learner), ys = niceTicks(0, top, 5).filter((v) => Number.isInteger(v));
+  const yMax = ys.at(-1), X = (v) => L + (v - o.from) / (o.to - o.from) * (W - L - R), Y = (v) => H - B - v / yMax * (H - B - T);
+  let s = "";
+  for (const v of niceTicks(o.from, o.to, 10)) s += `<line x1="${X(v)}" x2="${X(v)}" y1="${Y(0)}" y2="${Y(yMax)}" stroke="${C.grid}"/><text x="${X(v)}" y="${Y(0) + 14}" text-anchor="middle" style="font-size:10px;fill:${C.muted}">${fmtTick(v)}</text>`;
+  for (const v of ys) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${C.grid}"/><text x="${L - 5}" y="${Y(v) + 4}" text-anchor="end" style="font-size:10px;fill:${C.muted}">${v}</text>`;
+  for (const [g, c] of [["learner", C.you], ["native", C.ref]]) {
+    count[g].forEach((n, i) => { if (n) s += `<rect x="${X(o.from + i * o.bin) + 1}" y="${Y(n)}" width="${X(o.from + o.bin) - X(o.from) - 2}" height="${Y(0) - Y(n)}" fill="${c}" fill-opacity=".55"><title>${n} ${g}s</title></rect>`; });
+  }
+  const nat = values.filter(([v, g]) => v != null && g === "native").map(([v]) => v), lea = values.filter(([v, g]) => v != null && g === "learner").map(([v]) => v);
   let wins = 0;
-  for (const a of nat) for (const b of lea) wins += a > b ? 1 : a === b ? 0.5 : 0;
-  const auc = nat.length && lea.length ? wins / (nat.length * lea.length) : null;
-  const f = (v) => (v == null || Number.isNaN(v) ? "–" : v.toFixed(2));
-  box.innerHTML = `<table class="bench-stats"><tr><th>speakers</th><td>${pts.length}</td><td class="muted small">with both values</td></tr>
-    <tr><th>Pearson r</th><td>${f(r)}</td><td class="muted small">1: the points lie on one rising line</td></tr>
-    <tr><th>r²</th><td>${f(r * r)}</td><td class="muted small">share of the spread up that the line explains</td></tr>
-    <tr><th>Spearman ρ</th><td>${f(rho)}</td><td class="muted small">1: both put the speakers in the same order</td></tr>
-    ${bench.y === "american" && accent.american ? `<tr><th>left out</th><td>${f(accent.american.left_out_r)}</td><td class="muted small">Pearson r when each speaker is predicted by a line fitted without them (${accent.american.speakers} speakers): the honest figure, as the line was fitted on these speakers</td></tr>` : ""}
-    <tr><th>AUC</th><td>${f(auc)}</td><td class="muted small">chance a native scores above a learner, up (0.5: a coin toss)</td></tr></table>`;
+  for (const a of nat) for (const b of lea) wins += (o.nativeLow ? a < b : a > b) ? 1 : a === b ? 0.5 : 0;
+  const auc = nat.length && lea.length ? wins / (nat.length * lea.length) : NaN;
+  s += `<text x="${L}" y="16" style="font-size:13px;font-weight:700;fill:${C.fg}">${esc(o.title)}</text>`;
+  s += `<text x="${W - R}" y="16" text-anchor="end" style="font-size:11px;fill:${C.muted}">native ${o.nativeLow ? "left" : "right"} of learner: ${Number.isNaN(auc) ? "–" : Math.round(100 * auc) + "%"} of pairs</text>`;
+  s += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" style="font-size:10.5px;fill:${C.fg}">${esc(o.x)}</text>`;
+  s += `<text transform="translate(11 ${(Y(0) + Y(yMax)) / 2}) rotate(-90)" text-anchor="middle" style="font-size:10.5px;fill:${C.fg}">speakers per bin</text>`;
+  return `<div class="bench-chart"><svg viewBox="0 0 ${W} ${H}" style="max-width:${W}px">${s}</svg>${benchLegend()}</div>`;
 }
 
 function pearson(a, b) {
@@ -136,13 +268,13 @@ function ranks(v) {  // ties share their mean rank
 const RATING_STEPS = [[0, "0 foreign"], [25, "25"], [50, "50"], [75, "75"], [100, "100 native"]];
 
 function benchList(box, rows) {
-  const sorted = [...rows].sort((a, b) => (a.classifier ?? 999) - (b.classifier ?? 999));
+  const scales = benchScales(), sorted = [...rows].sort((a, b) => (benchTarget(a) ?? 999) - (benchTarget(b) ?? 999));
   box.innerHTML = sorted.map((r) => {
-    const sc = r.scores?.overall, bar = (v, col) => (v == null ? '<span class="muted small">–</span>' : `<span class="bench-bar"><i style="width:${v}%;background:${col}"></i></span><span class="small">${Math.round(v)}</span>`);
+    const t = benchTarget(r), dist = benchCombined(r, scales), bar = (v, col) => (v == null ? '<span class="muted small">–</span>' : `<span class="bench-bar"><i style="width:${v}%;background:${col}"></i></span><span class="small">${Math.round(v)}</span>`);
     const rate = RATING_STEPS.map(([v, n]) => `<button class="chip" data-rate="${v}" aria-pressed="${r.rating === v}">${n}</button>`).join("");
     return `<div class="bench-row ${bench.focus === r.speaker ? "focus" : ""}" data-row="${esc(r.speaker)}">
       <div><b>${esc(r.speaker)}</b> <span class="muted small">${esc(BENCH_GROUP[r.group] || r.group)}${r.language && r.language !== "english" ? ", " + esc(r.language) : ""}${r.detail ? ", " + esc(r.detail) : ""}</span></div>
-      <div class="bench-bars"><span class="small muted">classifier</span>${bar(r.classifier, C.muted)}<span class="small muted">Schwazzle</span>${bar(sc, C.you)}</div>
+      <div class="bench-bars"><span class="small muted">classifier</span>${bar(t, C.muted)}<span class="small muted">distance</span><span class="small">${dist == null ? "–" : dist.toFixed(2)}</span><span></span></div>
       ${r.error ? `<p class="small bad-t">Refused: ${esc(r.error)}</p>` : ""}
       <div class="row small">${r.attempt ? `<button class="secondary" data-play="${esc(r.attempt)}">▶ Listen</button><button class="secondary" data-lab="${esc(r.attempt)}">Open in the Lab</button>` : ""}</div>
       <div class="chips bench-rate" data-speaker="${esc(r.speaker)}"><span class="small muted">Your ear:</span>${rate}</div>
@@ -158,7 +290,6 @@ function benchList(box, rows) {
         await api("/api/bench/ratings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ speaker, rating: same ? null : v }) });
         for (const x of bench.rows) if (x.speaker === speaker) x.rating = same ? null : v;
         for (const c of g.querySelectorAll("[data-rate]")) c.setAttribute("aria-pressed", !same && Number(c.dataset.rate) === v);
-        if (bench.x === "rating") { benchScatter($("bench-scatter"), bench.rows); benchStats($("bench-stats"), bench.rows); }
       });
     }
   }
@@ -198,25 +329,4 @@ async function benchOpenInLab(id, row) {
     $("drill-status").insertAdjacentHTML("beforeend", `<p class="small">A bench speaker's take. <a href="#/bench" onclick="openBench(); return false;">↩ Back to the bench</a></p>`);
     renderDrill();
   } catch (e) { problem($("bench-status"), "BENCH-OPEN", e.message); }
-}
-
-// The headline: how well Schwazzle tracks the classifier (and the owner's ear), as recorded.
-// With the % American fitted, the left-out correlation (each speaker predicted by a line
-// fitted without them); before, the overall score's.
-function benchHeadline(all) {
-  const rows = all;
-  const pair = (fx, fy) => {
-    const p = rows.map((r) => [fx(r), fy(r)]).filter(([x, y]) => x != null && y != null);
-    return p.length >= 3 ? { r: pearson(p.map((q) => q[0]), p.map((q) => q[1])), n: p.length } : null;
-  };
-  const fit = accent.american, ours = (r) => r.scores?.american ?? r.scores?.overall;
-  const vsClassifier = fit ? { r: fit.left_out_r, n: fit.speakers } : pair(ours, (r) => r.classifier);
-  const vsEar = pair(ours, (r) => r.rating), earVsClassifier = pair((r) => r.rating, (r) => r.classifier);
-  const tile = (label, v, note) => `<div class="bench-tile"><div class="small muted">${label}</div>
-    <div class="bench-big">${v ? v.r.toFixed(2) : "–"}</div><div class="small muted">${v ? `${note}, ${v.n} speakers` : "not enough speakers yet"}</div></div>`;
-  return `<div class="card bench-head"><h3>How well Schwazzle tracks</h3>
-    <p class="small muted">Correlation (Pearson r): 1 means the points lie on one rising line, 0 means no relation. ${fit ? "The classifier figure is honest: each speaker is predicted by a % American fitted without them." : "The % American isn't fitted yet: this is the overall score's."}</p>
-    <div class="bench-tiles">${tile("Schwazzle vs the classifier", vsClassifier, fit ? "left out" : "overall score")}
-    ${tile("Schwazzle vs your ear", vsEar, "your ratings")}
-    ${tile("Your ear vs the classifier", earVsClassifier, "your ratings")}</div></div>`;
 }

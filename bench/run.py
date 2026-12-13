@@ -23,7 +23,7 @@ from typing import Any
 import schwazzle
 from bench import corpus
 from bench.corpus import CACHE, Speaker
-from schwazzle import score
+from schwazzle import distance, score
 from schwazzle.accent import Accent
 from schwazzle.api import Practice
 from schwazzle.problem import Problem
@@ -91,6 +91,7 @@ class Bench:
                     "attempt": attempt.id,
                     "recognized": any(p.heard is not None for p in attempt.comparison.pairs),
                     "observations": [o.to_dict() for o in attempt.observations],
+                    "distances": distance.measure(attempt.comparison),
                 }
             except Problem as e:
                 r |= {"error": str(e), "code": e.code}
