@@ -33,8 +33,17 @@ DIMENSIONS: tuple[tuple[str, str, str], ...] = (
     ("dropped", "Dropped consonants", "share of consonants not heard"),
     ("added", "Added sounds", "added sounds per word"),
     ("rhythm", "Rhythm", "how much longer or shorter each vowel is than the model's (1 = twice)"),
-    ("intonation", "Intonation", "pitch gap from the model's on each vowel, in semitones"),
+    (
+        "intonation",
+        "Intonation",
+        "how unlike the model's the melody is, word by word (1 − correlation of word pitch)",
+    ),
     ("stress", "Word stress", "share of words stressed on another vowel"),
+    (
+        "contrast",
+        "Stress contrast",
+        "how much less stressed vowels outlast the others than in the model (1 = half as much)",
+    ),
     ("pace", "Pace", "how much slower or faster than the model (1 = twice)"),
 )
 
@@ -58,10 +67,11 @@ def measure(c: Comparison) -> dict[str, float | None]:
             else None
         ),
         "rhythm": _rms([math.log2(p.duration_ratio) for p in vowels if p.duration_ratio]),
-        "intonation": _rms([p.pitch_st for p in vowels if p.pitch_st is not None]),
+        "intonation": _melody(vowels),
         "stress": (
             sum(w.ref_top != w.you_top for w in c.stress) / len(c.stress) if c.stress else None
         ),
+        "contrast": _contrast(vowels, c),
         "pace": _pace(both),
     }
     return {k: None if v is None else round(v, 4) for k, v in out.items()}
@@ -81,6 +91,62 @@ def _vowel(p: Pair, c: Comparison) -> float | None:
     if r.formants_z and y.formants_z:
         return math.dist(r.formants_z[:2], y.formants_z[:2])
     return None
+
+
+# Words with a pitch in both takes that a melody needs to be compared.
+MIN_WORDS = 4
+
+
+def _melody(vowels: Sequence[Pair]) -> float | None:
+    """1 − the correlation of the two melodies, word by word: each word's pitch (its vowels'
+    median, in semitones from the speaker's own median). 0: the same rises and falls; 1:
+    unrelated. Each voice against its own median, so a deep voice compares with a high one."""
+    voiced = [p for p in vowels if p.ref and p.you and p.ref.f0 and p.you.f0]
+    if not voiced:
+        return None
+    mine = float(np.median([p.you.f0 for p in voiced]))  # type: ignore[union-attr]
+    theirs = float(np.median([p.ref.f0 for p in voiced]))  # type: ignore[union-attr]
+    words: dict[int, tuple[list[float], list[float]]] = {}
+    for p in voiced:
+        assert p.ref and p.you and p.ref.f0 and p.you.f0
+        y, r = words.setdefault(p.ref.word_index, ([], []))
+        y.append(12 * math.log2(p.you.f0 / mine))
+        r.append(12 * math.log2(p.ref.f0 / theirs))
+    if len(words) < MIN_WORDS:
+        return None
+    a = [float(np.median(y)) for y, _ in words.values()]
+    b = [float(np.median(r)) for _, r in words.values()]
+    if np.std(a) == 0 or np.std(b) == 0:
+        return None
+    return 1 - float(np.corrcoef(a, b)[0, 1])
+
+
+def _contrast(vowels: Sequence[Pair], c: Comparison) -> float | None:
+    """How much less your stressed vowels (the dictionary's main stress) outlast the others
+    than the model's do, in octaves: log2 of the model's stressed/unstressed duration ratio
+    over yours, 0 if yours contrast as much or more. Learners often give every vowel the same
+    length ("ba-na-na"), where natives shorten the weak ones."""
+    primary = c.accent.primary_stress
+    if not primary:
+        return None
+
+    def ratio(side: Callable[[Pair], float]) -> float | None:
+        stressed = [side(p) for p in vowels if _mark(p, c) == primary]
+        weak = [side(p) for p in vowels if _mark(p, c) != primary]
+        if not stressed or not weak or not sum(weak):
+            return None
+        return float(np.mean(stressed) / np.mean(weak))
+
+    mine = ratio(lambda p: p.you.duration)  # type: ignore[union-attr]
+    theirs = ratio(lambda p: p.ref.duration)  # type: ignore[union-attr]
+    if mine is None or theirs is None or mine <= 0:
+        return None
+    return max(0.0, math.log2(theirs / mine))
+
+
+def _mark(p: Pair, c: Comparison) -> str:
+    assert p.ref is not None
+    return p.ref.phone[len(c.accent.base(p.ref.phone)) :]
 
 
 def _pace(both: Sequence[Pair]) -> float | None:

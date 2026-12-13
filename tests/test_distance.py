@@ -54,3 +54,21 @@ def test_one_sound_always_wrong_counts_fully(sample: Analysis) -> None:
     d = distance.measure(replace(c, pairs=pairs))
     assert d["consonants"] == 1.0  # every token of that sound, though few of all consonants
     assert d["dropped"] == 0.0
+
+
+def test_flat_stress_and_inverted_melody(sample: Analysis) -> None:
+    """Every vowel the same length: the stress contrast is lost; pitch turned upside down:
+    the melody runs against the model's."""
+    phones = list(sample.phones)
+    is_vowel = compare(sample, sample).accent.is_vowel
+    vowel = {i for i, p in enumerate(phones) if is_vowel(p.phone)}
+    t, flat = 0.0, []
+    for i, p in enumerate(phones):
+        length = 0.1 if i in vowel else p.duration
+        f0 = 40000 / p.f0 if p.f0 else None  # mirrored around 200 Hz
+        flat.append(replace(p, start=t, end=t + length, f0=f0))
+        t += length
+    d = distance.measure(compare(sample, replace(sample, phones=tuple(flat))))
+    assert d["contrast"] is not None and d["contrast"] > 0.2
+    assert d["intonation"] is not None and d["intonation"] > 1
+    assert distance.measure(compare(sample, sample))["intonation"] == 0
