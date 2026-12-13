@@ -5,7 +5,7 @@
 // Shares the page's globals (index.html, live.js, lab.js): $, api, esc, accent, C, palette,
 // width, showScreen, decode, renderDrill, drill, result.
 
-const bench = { rows: null, dims: [], accents: null, weights: {}, focus: null, error: "" };
+const bench = { rows: null, dims: [], accents: null, weights: {}, power: 2, focus: null, error: "" };
 
 // The classifier's verdict to model: its probabilities of the chosen accents, added up. Western
 // native English by default: a native of any of these sounds native; Indian, Jamaican,
@@ -58,17 +58,22 @@ function benchDistance(r, id, scales) {
   return raw == null || !k ? null : raw / k.sd;
 }
 
-// The combined distance: the length of the vector of weighted dimensions, √Σ (w·d)².
-function benchCombined(r, scales, weights = bench.weights) {
+// The combined distance: the length of the vector of weighted dimensions, (Σ (w·d)^p)^(1/p).
+// p = 2: the usual (Euclidean) length; the higher p, the more the worst dimension decides
+// alone; p = ∞: the worst dimension only (one thing gives the accent away).
+function benchCombined(r, scales, weights = bench.weights, p = bench.power) {
   if (!r.distances) return null;
-  let s = 0, any = false;
+  let s = 0, worst = 0, any = false;
   for (const m of bench.dims) {
     const d = benchDistance(r, m.id, scales);
     if (d == null) continue;
-    s += (weights[m.id] * d) ** 2;
+    const x = weights[m.id] * d;
+    s += x ** p;
+    worst = Math.max(worst, x);
     any = true;
   }
-  return any ? Math.sqrt(s) : null;
+  if (!any) return null;
+  return p === Infinity ? worst : s ** (1 / p);
 }
 
 function drawBench() {
@@ -96,9 +101,9 @@ function drawBench() {
       ${missing ? '<p class="bad-t small">The bench results have no distances yet: run the bench again.</p>' : ""}
       <div id="bench-dims" class="bench-grid"></div></div>
     <div class="card"><h3>3. All dimensions combined</h3>
-      <p class="small muted">Combined distance = √(Σ (weight × distance)²): the length of the accent's vector. Slide the weights, or let the fit pick them: it tries weights one at a time and keeps whatever makes the correlation strongest. Left out: each speaker predicted with weights fitted without them, the honest figure.</p>
+      <p class="small muted">Combined distance = (Σ (weight × distance)<sup>p</sup>)<sup>1/p</sup>: the length of the accent's vector. p = 2 is the usual length; the higher p, the more the single worst dimension decides; p = ∞ takes only the worst one (one thing can give an accent away). Slide the weights, or let the fit pick them: it tries weights one at a time and keeps whatever makes the correlation strongest. Left out: each speaker predicted with weights fitted without them, the honest figure.</p>
       <div id="bench-weights" class="bench-weights"></div>
-      <div class="row"><button id="bench-fit">Fit the weights</button><button class="secondary" id="bench-reset">All weights 1</button><span id="bench-fit-note" class="small muted"></span></div>
+      <div class="row"><label class="small">p <select id="bench-power">${[1, 2, 4, 8, Infinity].map((p) => `<option value="${p}" ${p === bench.power ? "selected" : ""}>${p === Infinity ? "∞ (worst only)" : p}</option>`).join("")}</select></label><button id="bench-fit">Fit the weights</button><button class="secondary" id="bench-reset">All weights 1</button><span id="bench-fit-note" class="small muted"></span></div>
       <div class="bench-grid"><div id="bench-combined"></div><div id="bench-combined-hist"></div></div></div>
     <div id="bench-pick" class="card bench-pick" hidden></div>
     <h3>Speakers</h3>
@@ -126,6 +131,7 @@ function drawBench() {
     drawBenchWeights();
     drawBenchCharts();
   });
+  $("bench-power").addEventListener("change", () => { bench.power = Number($("bench-power").value); bench.leftOut = null; drawBenchWeights(); drawBenchCharts(); });
   $("bench-reset").addEventListener("click", () => { for (const m of bench.dims) bench.weights[m.id] = 1; bench.leftOut = null; drawBenchWeights(); drawBenchCharts(); });
   drawBenchWeights();
   drawBenchCharts();
