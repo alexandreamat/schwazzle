@@ -20,14 +20,18 @@ from schwazzle.compare import Comparison, Pair
 
 # id, name, unit: what one point of the raw distance is
 DIMENSIONS: tuple[tuple[str, str, str], ...] = (
-    ("vowels", "Vowel quality", "SD of your own vowels, F1/F2"),
+    (
+        "vowels",
+        "Vowel quality",
+        "how far each vowel sits from the model's, within each voice's own vowel range",
+    ),
     ("consonants", "Consonant quality", "share of consonants heard as another sound"),
     ("dropped", "Dropped consonants", "share of consonants not heard"),
     ("added", "Added sounds", "added sounds per word"),
-    ("rhythm", "Rhythm", "octaves (log2 of your duration / native's, RMS)"),
-    ("intonation", "Intonation", "semitones (RMS)"),
+    ("rhythm", "Rhythm", "how much longer or shorter each vowel is than the model's (1 = twice)"),
+    ("intonation", "Intonation", "pitch gap from the model's on each vowel, in semitones"),
     ("stress", "Word stress", "share of words stressed on another vowel"),
-    ("pace", "Pace", "octaves (log2 of your speaking time / native's)"),
+    ("pace", "Pace", "how much slower or faster than the model (1 = twice)"),
 )
 
 

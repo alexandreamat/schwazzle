@@ -90,7 +90,7 @@ function drawBench() {
       </div>
       <div id="bench-hist"></div></div>
     <div class="card"><h3>2. Each dimension alone</h3>
-      <p class="small muted">Distance from the native model, in units of the average native (1 = as far as the average native strays from the model voice, 0 = on the model). Line: least squares. r: Pearson correlation of the points shown.</p>
+      <p class="small muted">Each dot is a speaker. Across: how far they are from the model voice on this dimension, divided by the natives' average, so 1 = as far as the average native and 0 = exactly like the model. Up: the classifier. Line: least squares. r: Pearson correlation.</p>
       ${missing ? '<p class="bad-t small">The bench results have no distances yet: run the bench again.</p>' : ""}
       <div id="bench-dims" class="bench-grid"></div></div>
     <div class="card"><h3>3. All dimensions combined</h3>
@@ -173,11 +173,11 @@ function drawBenchCharts() {
   $("bench-hist").innerHTML = benchHistogram(rows.map((r) => [benchTarget(r), r.group]), { title: "Classifier score by group", x: target, from: 0, to: 100, bin: 5 });
   $("bench-dims").innerHTML = bench.dims.map((m) => benchScatterSvg(
     rows.map((r) => ({ x: benchDistance(r, m.id, scales), y: benchTarget(r), group: r.group, speaker: r.speaker })),
-    { title: m.name, x: `distance (× average native) — raw: ${m.unit}`, y: target, small: true })).join("");
+    { title: m.name, x: "distance from the model voice (1 = the average native)", y: target, small: true, note: m.unit })).join("");
   const combined = rows.map((r) => ({ x: benchCombined(r, scales), y: benchTarget(r), group: r.group, speaker: r.speaker }));
-  $("bench-combined").innerHTML = benchScatterSvg(combined, { title: "Combined distance vs the classifier", x: "combined distance (× average native)", y: target });
+  $("bench-combined").innerHTML = benchScatterSvg(combined, { title: "Combined distance vs the classifier", x: "combined distance from the model voice (each dimension: 1 = the average native)", y: target });
   const top = Math.max(1, ...combined.map((p) => p.x ?? 0));
-  $("bench-combined-hist").innerHTML = benchHistogram(combined.map((p) => [p.x, p.group]), { title: "Combined distance by group", x: "combined distance (× average native)", nativeLow: true, from: 0, to: niceTicks(0, top).at(-1), bin: niceTicks(0, top)[1] / 2 });
+  $("bench-combined-hist").innerHTML = benchHistogram(combined.map((p) => [p.x, p.group]), { title: "Combined distance by group", x: "combined distance from the model voice (each dimension: 1 = the average native)", nativeLow: true, from: 0, to: niceTicks(0, top).at(-1), bin: niceTicks(0, top)[1] / 2 });
   benchList($("bench-list"), rows);
 }
 
@@ -214,7 +214,7 @@ function benchScatterSvg(points, o) {
   s += `<text x="${W - R}" y="16" text-anchor="end" style="font-size:13px;font-weight:700;fill:${C.fg}">r = ${Number.isNaN(r) ? "–" : r.toFixed(2)}</text>`;
   s += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" style="font-size:10.5px;fill:${C.fg}">${esc(o.x)}</text>`;
   s += `<text transform="translate(11 ${(Y(0) + Y(100)) / 2}) rotate(-90)" text-anchor="middle" style="font-size:10.5px;fill:${C.fg}">${esc(o.y)}</text>`;
-  return `<div class="bench-chart"><svg viewBox="0 0 ${W} ${H}" style="max-width:${W}px">${s}</svg>${o.small ? "" : benchLegend()}</div>`;
+  return `<div class="bench-chart"><svg viewBox="0 0 ${W} ${H}" style="max-width:${W}px">${s}</svg>${o.note ? `<p class="small muted">Measured as: ${esc(o.note)}</p>` : ""}${o.small ? "" : benchLegend()}</div>`;
 }
 
 const benchLegend = () => `<div class="legend small">${Object.entries(BENCH_GROUP).map(([g, n]) => `<span><i style="background:${g === "native" ? C.ref : C.you}"></i>${n}</span>`).join("")}<span>each dot is a speaker</span></div>`;
