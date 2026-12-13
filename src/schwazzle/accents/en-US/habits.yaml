@@ -260,15 +260,17 @@ habits:
     about: >-
       American English lets out a puff of air after p, t, k at the start of a stressed
       syllable ("pin", "top", "key"): the voice starts late after the release. Yours starts
-      at once, so "pin" can sound like "bin". Tolerance not yet set on real speakers.
+      at once, so "pin" can sound like "bin".
     kind: unaspirated
+    reliable: false  # AUC 0.59 on the bench; natives' rate up to 0.75
     phones: [P, T, K]
     before: {phones: [vowels], stress: "1"}
 
   # ---- mergers ----
   # Pairs American English keeps apart, measured within each speaker: how far apart you
   # keep the two vowels against how far apart the native voice keeps them in the same line.
-  # Tolerances not yet set on real speakers (the bench will tell).
+  # Checked on the voice bench (December 2026): ship/sheep and cot/caught tell learners
+  # apart; bed/bad doesn't.
   - id: kit-fleece
     part: mergers
     name: ship and sheep
@@ -276,6 +278,7 @@ habits:
       American English keeps KIT ("ship") and FLEECE ("sheep") apart. Yours are close
       together, so "ship" can sound like "sheep".
     kind: merger
+    # bench: natives 0 of 30 takes, learners 22 of 37
     phones: [IH, IY]
     stress: "12"
   - id: foot-goose-merger
@@ -294,6 +297,7 @@ habits:
       American English keeps DRESS ("bed") and TRAP ("bad") apart. Yours are close
       together.
     kind: merger
+    reliable: false  # bench: natives 7 of 30 takes, learners 9 of 37
     phones: [EH, AE]
     stress: "12"
   - id: trap-strut
@@ -310,6 +314,7 @@ habits:
     about: >-
       American English keeps STRUT ("cut") and LOT ("cot") apart. Yours are close together.
     kind: merger
+    tolerance: 0.4  # bench: natives 10 of 30 takes, learners 18 of 37
     phones: [AH, AA]
     stress: "12"
   - id: lot-thought-merger
@@ -320,6 +325,7 @@ habits:
       voice; yours are close together. About half of Americans merge them: switch on the
       cot–caught merger in Settings if you want to.
     kind: merger
+    # bench: natives 6 of 60 takes, learners 39 of 89
     phones: [AA, AO]
     stress: "12"
 
@@ -332,6 +338,7 @@ habits:
       (joined to the next word, dropped, weakened or tapped, as in "wanna", "gotta", "wadder"
       for water); you said it as in the dictionary, one word at a time.
     kind: connected
+    reliable: false  # AUC 0.53 on the bench: natives 45%, learners 50% (the recognizer)
   - id: pauses
     part: connected-speech
     name: Pauses between words
