@@ -213,6 +213,10 @@
   .bench-weights { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 16px; margin: 8px 0; }
   .bench-weights label { display: grid; grid-template-columns: 9.5em 1fr 2.2em; align-items: center; gap: 8px; font-size: .88rem; }
   .bench-weights input { width: 100%; padding: 0; }
+  .bench-pick { position: sticky; bottom: 8px; z-index: 5; max-height: 60vh; overflow: auto; box-shadow: 0 4px 24px rgba(0,0,0,.35); }
+  .bench-pick .bench-close { float: right; padding: 2px 10px; }
+  .bench-pick .bench-stats { margin: 6px 0 8px; }
+  .bench-pick .bench-stats td, .bench-pick .bench-stats th { padding: 1px 10px 1px 0; vertical-align: top; }
   .bench-row { border-top: 1px solid var(--line); padding: 10px 0; }
   .bench-row.focus { background: var(--soft); }
   .bench-bars { display: grid; grid-template-columns: max-content 1fr max-content; gap: 2px 8px; align-items: center; max-width: 520px; margin: 4px 0; }

@@ -39,21 +39,23 @@ function benchTarget(r) {
   return 100 * Math.min(1, s);
 }
 
-// Each dimension on one scale: its raw distance over the natives' average on it. 1: as far
-// from the model as the average native.
+// Each dimension on one scale, 0 for a native: how far beyond the natives' average a speaker
+// is, in natives' standard deviations (how much natives differ among themselves). 0: no
+// further from the model voice than the average native; 2: two native spreads further.
 function benchScales() {
   const out = {};
   for (const m of bench.dims) {
     const v = bench.rows.filter((r) => r.group === "native").map((r) => r.distances?.[m.id]).filter((x) => x != null);
     const mean = v.reduce((a, b) => a + b, 0) / (v.length || 1);
-    out[m.id] = mean > 0 ? mean : null;
+    const sd = Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / (v.length || 1));
+    out[m.id] = v.length >= 3 && sd > 0 ? { mean, sd } : null;
   }
   return out;
 }
 
 function benchDistance(r, id, scales) {
-  const raw = r.distances?.[id];
-  return raw == null || !scales[id] ? null : raw / scales[id];
+  const raw = r.distances?.[id], k = scales[id];
+  return raw == null || !k ? null : Math.max(0, (raw - k.mean) / k.sd);
 }
 
 // The combined distance: the length of the vector of weighted dimensions, √Σ (w·d)².
@@ -90,7 +92,7 @@ function drawBench() {
       </div>
       <div id="bench-hist"></div></div>
     <div class="card"><h3>2. Each dimension alone</h3>
-      <p class="small muted">Each dot is a speaker. Across: how far they are from the model voice on this dimension, divided by the natives' average, so 1 = as far as the average native and 0 = exactly like the model. Up: the classifier. Line: least squares. r: Pearson correlation.</p>
+      <p class="small muted">Each dot is a speaker; tap one to see and hear them. Across: distance on this dimension, 0 = like the average native, each step = one native spread further (how much natives differ among themselves). Up: the classifier. Line: least squares. r: Pearson correlation.</p>
       ${missing ? '<p class="bad-t small">The bench results have no distances yet: run the bench again.</p>' : ""}
       <div id="bench-dims" class="bench-grid"></div></div>
     <div class="card"><h3>3. All dimensions combined</h3>
@@ -98,6 +100,7 @@ function drawBench() {
       <div id="bench-weights" class="bench-weights"></div>
       <div class="row"><button id="bench-fit">Fit the weights</button><button class="secondary" id="bench-reset">All weights 1</button><span id="bench-fit-note" class="small muted"></span></div>
       <div class="bench-grid"><div id="bench-combined"></div><div id="bench-combined-hist"></div></div></div>
+    <div id="bench-pick" class="card bench-pick" hidden></div>
     <h3>Speakers</h3>
     <p class="small muted">Lowest on the classifier first. Rate how native each one sounds to you.</p>
     <div id="bench-list"></div>`;
@@ -173,12 +176,34 @@ function drawBenchCharts() {
   $("bench-hist").innerHTML = benchHistogram(rows.map((r) => [benchTarget(r), r.group]), { title: "Classifier score by group", x: target, from: 0, to: 100, bin: 5 });
   $("bench-dims").innerHTML = bench.dims.map((m) => benchScatterSvg(
     rows.map((r) => ({ x: benchDistance(r, m.id, scales), y: benchTarget(r), group: r.group, speaker: r.speaker })),
-    { title: m.name, x: "distance from the model voice (1 = the average native)", y: target, small: true, note: m.unit })).join("");
+    { title: m.name, x: "distance beyond the natives (native spreads)", y: target, small: true, note: m.unit })).join("");
   const combined = rows.map((r) => ({ x: benchCombined(r, scales), y: benchTarget(r), group: r.group, speaker: r.speaker }));
-  $("bench-combined").innerHTML = benchScatterSvg(combined, { title: "Combined distance vs the classifier", x: "combined distance from the model voice (each dimension: 1 = the average native)", y: target });
+  $("bench-combined").innerHTML = benchScatterSvg(combined, { title: "Combined distance vs the classifier", x: "combined distance beyond the natives (native spreads)", y: target });
   const top = Math.max(1, ...combined.map((p) => p.x ?? 0));
-  $("bench-combined-hist").innerHTML = benchHistogram(combined.map((p) => [p.x, p.group]), { title: "Combined distance by group", x: "combined distance from the model voice (each dimension: 1 = the average native)", nativeLow: true, from: 0, to: niceTicks(0, top).at(-1), bin: niceTicks(0, top)[1] / 2 });
+  $("bench-combined-hist").innerHTML = benchHistogram(combined.map((p) => [p.x, p.group]), { title: "Combined distance by group", x: "combined distance beyond the natives (native spreads)", nativeLow: true, from: 0, to: niceTicks(0, top).at(-1), bin: niceTicks(0, top)[1] / 2 });
   benchList($("bench-list"), rows);
+  for (const c of $("bench-body").querySelectorAll("[data-pick]")) {
+    c.addEventListener("click", () => { bench.focus = c.dataset.pick; drawBenchCharts(); });
+  }
+  benchPick(scales);
+}
+
+// The tapped speaker, kept in view at the bottom: who, what the classifier hears, each
+// dimension's raw measurement and its distance beyond the natives; to hear and open.
+function benchPick(scales) {
+  const box = $("bench-pick"), r = bench.rows.find((x) => x.speaker === bench.focus);
+  if (!r) return (box.hidden = true);
+  box.hidden = false;
+  const f = (v, d = 2) => (v == null ? "–" : v.toFixed(d));
+  const dims = bench.dims.map((m) => `<tr><th>${esc(m.name)}</th><td>${f(r.distances?.[m.id], 3)}</td><td>${f(benchDistance(r, m.id, scales), 1)}</td><td class="muted">${esc(m.unit)}</td></tr>`).join("");
+  box.innerHTML = `<button class="secondary bench-close" aria-label="Close">✕</button>
+    <b>${esc(r.speaker)}</b> <span class="muted small">${esc(BENCH_GROUP[r.group])}${r.language && r.language !== "english" ? ", " + esc(r.language) : ""}</span>
+    <div class="small">Classifier: <b>${f(benchTarget(r), 0)}%</b>   Combined distance: <b>${f(benchCombined(r, scales), 1)}</b></div>
+    <table class="bench-stats small"><tr><th></th><th>measured</th><th>distance</th><th class="muted">measured as</th></tr>${dims}</table>
+    <div class="row">${r.attempt ? `<button data-pick-play="${esc(r.attempt)}">▶ Listen</button><button class="secondary" data-pick-lab="${esc(r.attempt)}">Open in the Lab</button>` : '<span class="small muted">No take to play.</span>'}</div>`;
+  box.querySelector(".bench-close").addEventListener("click", () => { bench.focus = null; drawBenchCharts(); });
+  box.querySelector("[data-pick-play]")?.addEventListener("click", (e) => benchPlay(r.attempt, e.currentTarget));
+  box.querySelector("[data-pick-lab]")?.addEventListener("click", () => benchOpenInLab(r.attempt, r));
 }
 
 // Round tick values covering lo..hi, about n of them.
@@ -209,7 +234,11 @@ function benchScatterSvg(points, o) {
   let s = "";
   for (const v of xs) s += `<line x1="${X(v)}" x2="${X(v)}" y1="${Y(0)}" y2="${Y(100)}" stroke="${C.grid}"/><text x="${X(v)}" y="${Y(0) + 14}" text-anchor="middle" style="font-size:10px;fill:${C.muted}">${fmtTick(v)}</text>`;
   for (const v of ys) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${C.grid}"/><text x="${L - 5}" y="${Y(v) + 4}" text-anchor="end" style="font-size:10px;fill:${C.muted}">${v}</text>`;
-  for (const p of pts) s += `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="${o.small ? 3.2 : 4.5}" fill="${col[p.group]}" fill-opacity=".75" stroke="${C.bg}"><title>${esc(p.speaker)}: ${p.x.toFixed(2)}, ${p.y.toFixed(0)}%</title></circle>`;
+  for (const p of pts) {
+    const on = bench.focus === p.speaker, cx = X(p.x).toFixed(1), cy = Y(p.y).toFixed(1);
+    s += `<circle cx="${cx}" cy="${cy}" r="${on ? 7 : o.small ? 3.2 : 4.5}" fill="${col[p.group]}" fill-opacity=".8" stroke="${on ? C.fg : C.bg}" stroke-width="${on ? 2.5 : 1}"/>`;
+    s += `<circle class="hit" data-pick="${esc(p.speaker)}" cx="${cx}" cy="${cy}" r="10" fill="transparent" style="cursor:pointer"><title>${esc(p.speaker)}</title></circle>`;
+  }
   const clip = "c" + Math.random().toString(36).slice(2);
   s += `<clipPath id="${clip}"><rect x="${L}" y="${Y(100)}" width="${W - L - R}" height="${Y(0) - Y(100)}"/></clipPath>`;
   s += `<line clip-path="url(#${clip})" x1="${X(lo)}" y1="${Y(line(lo))}" x2="${X(hi)}" y2="${Y(line(hi))}" stroke="${C.fg}" stroke-width="2"/>`;
