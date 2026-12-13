@@ -5,7 +5,7 @@
 // Shares the page's globals (index.html, live.js, lab.js): $, api, esc, accent, C, palette,
 // width, showScreen, decode, renderDrill, drill, result.
 
-const bench = { rows: null, dims: [], accents: null, weights: {}, power: 2, focus: null, error: "" };
+const bench = { rows: null, dims: [], accents: null, weights: {}, power: 2, formula: "A", lambda: null, focus: null, error: "" };
 
 // The classifier's verdict to model: its probabilities of the chosen accents, added up. Western
 // native English by default: a native of any of these sounds native; Indian, Jamaican,
@@ -76,6 +76,42 @@ function benchCombined(r, scales, weights = bench.weights, p = bench.power) {
   return p === Infinity ? worst : s ** (1 / p);
 }
 
+// Formula A, the listener model: each dimension is a chance to give the accent away, and you
+// pass as native only if none does: N = Π e^(−λ·w·d) = e^(−λ Σ w·d), in %. λ puts the
+// prediction on the classifier's scale: the one with the least squared error.
+function benchSum(r, scales, weights = bench.weights) {
+  if (!r.distances) return null;
+  let s = 0, any = false;
+  for (const m of bench.dims) {
+    const d = benchDistance(r, m.id, scales);
+    if (d == null) continue;
+    s += weights[m.id] * d;
+    any = true;
+  }
+  return any ? s : null;
+}
+
+function benchLambda(rows, scales, weights = bench.weights) {
+  const pts = rows.map((r) => [benchSum(r, scales, weights), benchTarget(r)]).filter(([x, y]) => x != null && y != null);
+  const err = (k) => { const l = Math.exp(k); let e = 0; for (const [x, y] of pts) e += (100 * Math.exp(-l * x) - y) ** 2; return e; };
+  let a = -12, b = 3;  // golden-section search on log λ
+  for (let i = 0; i < 60; i++) {
+    const c = b - (b - a) / 1.618, d = a + (b - a) / 1.618;
+    if (err(c) < err(d)) b = d; else a = c;
+  }
+  return Math.exp((a + b) / 2);
+}
+
+function benchPredicted(r, scales, weights = bench.weights, lambda = bench.lambda) {
+  const x = benchSum(r, scales, weights);
+  return x == null || lambda == null ? null : 100 * Math.exp(-lambda * x);
+}
+
+// What section 3 plots for a speaker: formula A's predicted % native, or formula C's distance.
+function benchScore(r, scales, weights = bench.weights, lambda = bench.lambda) {
+  return bench.formula === "A" ? benchPredicted(r, scales, weights, lambda) : benchCombined(r, scales, weights);
+}
+
 function drawBench() {
   const body = $("bench-body");
   if (bench.error) return (body.innerHTML = `<p class="bad-t">${esc(bench.error)}</p>`);
@@ -101,9 +137,11 @@ function drawBench() {
       ${missing ? '<p class="bad-t small">The bench results have no distances yet: run the bench again.</p>' : ""}
       <div id="bench-dims" class="bench-grid"></div></div>
     <div class="card"><h3>3. All dimensions combined</h3>
-      <p class="small muted">Combined distance = (Σ (weight × distance)<sup>p</sup>)<sup>1/p</sup>: the length of the accent's vector. p = 2 is the usual length; the higher p, the more the single worst dimension decides; p = ∞ takes only the worst one (one thing can give an accent away). Slide the weights, or let the fit pick them: it tries weights one at a time and keeps whatever makes the correlation strongest. Left out: each speaker predicted with weights fitted without them, the honest figure.</p>
+      <p class="small muted"><b>A, listener model:</b> predicted % native = 100 × e<sup>−λ Σ w·d</sup>. Each dimension is a chance to give the accent away, and any one can: one big distance alone sends the prediction to 0. λ is set automatically so the predictions land on the classifier's scale; a perfect prediction lies on the dashed diagonal.
+      <b>C, power mean:</b> distance = (Σ (w·d)<sup>p</sup>)<sup>1/p</sup>; p = 1 adds up, p = ∞ takes only the worst dimension.
+      Slide the weights (w), or let the fit pick them: one weight at a time, kept if the prediction gets closer to the classifier (A: smaller error; C: stronger correlation). Left out: each speaker predicted with weights fitted without them, the honest figure.</p>
       <div id="bench-weights" class="bench-weights"></div>
-      <div class="row"><label class="small">p <select id="bench-power">${[1, 2, 4, 8, Infinity].map((p) => `<option value="${p}" ${p === bench.power ? "selected" : ""}>${p === Infinity ? "∞ (worst only)" : p}</option>`).join("")}</select></label><button id="bench-fit">Fit the weights</button><button class="secondary" id="bench-reset">All weights 1</button><span id="bench-fit-note" class="small muted"></span></div>
+      <div class="row"><label class="small">Formula <select id="bench-formula"><option value="A" ${bench.formula === "A" ? "selected" : ""}>A, listener model</option><option value="C" ${bench.formula === "C" ? "selected" : ""}>C, power mean</option></select></label><label class="small" ${bench.formula === "A" ? "hidden" : ""}>p <select id="bench-power">${[1, 2, 4, 8, Infinity].map((p) => `<option value="${p}" ${p === bench.power ? "selected" : ""}>${p === Infinity ? "∞ (worst only)" : p}</option>`).join("")}</select></label><button id="bench-fit">Fit the weights</button><button class="secondary" id="bench-reset">All weights 1</button><span id="bench-fit-note" class="small muted"></span></div>
       <div class="bench-grid"><div id="bench-combined"></div><div id="bench-combined-hist"></div></div></div>
     <div id="bench-pick" class="card bench-pick" hidden></div>
     <h3>Speakers</h3>
@@ -121,16 +159,19 @@ function drawBench() {
     $("bench-fit-note").textContent = "Fitting without each speaker in turn…";
     setTimeout(() => {
       const pred = rows.map((r) => {
-        const w = benchFit(rows.filter((q) => q.speaker !== r.speaker), scales, 2);
-        return [benchCombined(r, scales, w), benchTarget(r)];
+        const rest = rows.filter((q) => q.speaker !== r.speaker), w = benchFit(rest, scales, 2);
+        return [benchScore(r, scales, w, bench.formula === "A" ? benchLambda(rest, scales, w) : null), benchTarget(r)];
       });
-      bench.leftOut = pearson(pred.map((p) => p[0]), pred.map((p) => p[1]));
+      const r = pearson(pred.map((p) => p[0]), pred.map((p) => p[1]));
+      const rms = Math.sqrt(pred.reduce((a, [x, y]) => a + (x - y) ** 2, 0) / pred.length);
+      bench.leftOut = bench.formula === "A" ? `left out: r = ${r.toFixed(2)}, typical miss ${rms.toFixed(0)} points` : `left out: r = ${r.toFixed(2)}`;
       drawBenchWeights();
       drawBenchCharts();
     }, 30);
     drawBenchWeights();
     drawBenchCharts();
   });
+  $("bench-formula").addEventListener("change", () => { bench.formula = $("bench-formula").value; bench.leftOut = null; drawBench(); });
   $("bench-power").addEventListener("change", () => { bench.power = Number($("bench-power").value); bench.leftOut = null; drawBenchWeights(); drawBenchCharts(); });
   $("bench-reset").addEventListener("click", () => { for (const m of bench.dims) bench.weights[m.id] = 1; bench.leftOut = null; drawBenchWeights(); drawBenchCharts(); });
   drawBenchWeights();
@@ -149,16 +190,19 @@ function drawBenchWeights() {
       drawBenchCharts();
     });
   }
-  $("bench-fit-note").textContent = bench.leftOut != null ? `left out: r = ${bench.leftOut.toFixed(2)}` : "";
+  $("bench-fit-note").textContent = bench.leftOut || "";
 }
 
-// Weights that make the combined distance correlate most strongly (most negatively) with the
-// classifier: one weight at a time, up or down a step, kept if r improves; steps halve.
+// Weights that bring the prediction closest to the classifier, one weight at a time, up or
+// down a step, kept if it helps; steps halve. A: the least squared error (λ refitted each
+// time); C: the strongest (most negative) correlation.
 function benchFit(rows, scales, rounds = 6) {
   const w = {}, ids = bench.dims.map((m) => m.id);
   for (const id of ids) w[id] = 1;
   const y = rows.map(benchTarget);
-  const score = () => { const r = pearson(rows.map((q) => benchCombined(q, scales, w)), y); return Number.isNaN(r) ? 0 : r; };
+  const score = bench.formula === "A"
+    ? () => { const l = benchLambda(rows, scales, w); let e = 0; rows.forEach((q, i) => { const p = benchPredicted(q, scales, w, l); if (p != null) e += (p - y[i]) ** 2; }); return e; }
+    : () => { const r = pearson(rows.map((q) => benchCombined(q, scales, w)), y); return Number.isNaN(r) ? 0 : r; };
   let best = score();
   for (let step = 1, k = 0; k < rounds; k++, step /= 2) {
     for (let again = true, n = 0; again && n < 20; n++) {
@@ -183,10 +227,18 @@ function drawBenchCharts() {
   $("bench-dims").innerHTML = bench.dims.map((m) => benchScatterSvg(
     rows.map((r) => ({ x: benchDistance(r, m.id, scales), y: benchTarget(r), group: r.group, speaker: r.speaker })),
     { title: m.name, x: "distance from the model voice (native spreads)", y: target, small: true, note: m.unit })).join("");
-  const combined = rows.map((r) => ({ x: benchCombined(r, scales), y: benchTarget(r), group: r.group, speaker: r.speaker }));
-  $("bench-combined").innerHTML = benchScatterSvg(combined, { title: "Combined distance vs the classifier", x: "combined distance from the model voice (native spreads)", y: target });
-  const top = Math.max(1, ...combined.map((p) => p.x ?? 0));
-  $("bench-combined-hist").innerHTML = benchHistogram(combined.map((p) => [p.x, p.group]), { title: "Combined distance by group", x: "combined distance from the model voice (native spreads)", nativeLow: true, from: 0, to: niceTicks(0, top).at(-1), bin: niceTicks(0, top)[1] / 2 });
+  bench.lambda = bench.formula === "A" ? benchLambda(rows, scales) : null;
+  const combined = rows.map((r) => ({ x: benchScore(r, scales), y: benchTarget(r), group: r.group, speaker: r.speaker }));
+  if (bench.formula === "A") {
+    const pts = combined.filter((p) => p.x != null && p.y != null);
+    const rms = Math.sqrt(pts.reduce((a, p) => a + (p.x - p.y) ** 2, 0) / (pts.length || 1));
+    $("bench-combined").innerHTML = benchScatterSvg(combined, { title: "Predicted % native vs the classifier", x: `Schwazzle: 100 × e^(−λ Σ w·d), %   (λ = ${bench.lambda.toPrecision(2)}, typical miss ${rms.toFixed(0)} points)`, y: target, xFrom: 0, xTo: 100, diagonal: true });
+    $("bench-combined-hist").innerHTML = benchHistogram(combined.map((p) => [p.x, p.group]), { title: "Predicted % native by group", x: "Schwazzle's predicted % native", from: 0, to: 100, bin: 5 });
+  } else {
+    $("bench-combined").innerHTML = benchScatterSvg(combined, { title: "Combined distance vs the classifier", x: "combined distance from the model voice (native spreads)", y: target });
+    const top = Math.max(1, ...combined.map((p) => p.x ?? 0));
+    $("bench-combined-hist").innerHTML = benchHistogram(combined.map((p) => [p.x, p.group]), { title: "Combined distance by group", x: "combined distance from the model voice (native spreads)", nativeLow: true, from: 0, to: niceTicks(0, top).at(-1), bin: niceTicks(0, top)[1] / 2 });
+  }
   benchList($("bench-list"), rows);
   for (const c of $("bench-body").querySelectorAll("[data-pick]")) {
     c.addEventListener("click", () => { bench.focus = c.dataset.pick; drawBenchCharts(); });
@@ -204,7 +256,7 @@ function benchPick(scales) {
   const dims = bench.dims.map((m) => `<tr><th>${esc(m.name)}</th><td>${f(r.distances?.[m.id], 3)}</td><td>${f(benchDistance(r, m.id, scales), 1)}</td><td class="muted">${esc(m.unit)}</td></tr>`).join("");
   box.innerHTML = `<button class="secondary bench-close" aria-label="Close">✕</button>
     <b>${esc(r.speaker)}</b> <span class="muted small">${esc(BENCH_GROUP[r.group])}${r.language && r.language !== "english" ? ", " + esc(r.language) : ""}</span>
-    <div class="small">Classifier: <b>${f(benchTarget(r), 0)}%</b>   Combined distance: <b>${f(benchCombined(r, scales), 1)}</b></div>
+    <div class="small">Classifier: <b>${f(benchTarget(r), 0)}%</b>   ${bench.formula === "A" ? `Schwazzle predicts: <b>${f(benchPredicted(r, scales), 0)}%</b>` : `Combined distance: <b>${f(benchCombined(r, scales), 1)}</b>`}</div>
     <table class="bench-stats small"><tr><th></th><th>measured</th><th>distance</th><th class="muted">measured as</th></tr>${dims}</table>
     <div class="row">${r.attempt ? `<button data-pick-play="${esc(r.attempt)}">▶ Listen</button><button class="secondary" data-pick-lab="${esc(r.attempt)}">Open in the Lab</button>` : '<span class="small muted">No take to play.</span>'}</div>`;
   box.querySelector(".bench-close").addEventListener("click", () => { bench.focus = null; drawBenchCharts(); });
@@ -230,7 +282,7 @@ function benchScatterSvg(points, o) {
   const W = o.small ? 330 : 520, H = o.small ? 290 : 420, L = 46, B = 44, T = 30, R = 10;
   if (pts.length < 3) return `<div class="bench-chart"><b>${esc(o.title)}</b><p class="small muted">Too few speakers measured (${pts.length}).</p></div>`;
   const lo = Math.min(...pts.map((p) => p.x)), hi = Math.max(...pts.map((p) => p.x));
-  const xs = niceTicks(lo, hi), ys = niceTicks(0, 100, 5);
+  const xs = o.xTo != null ? niceTicks(o.xFrom, o.xTo, 5) : niceTicks(lo, hi), ys = niceTicks(0, 100, 5);
   const x0 = xs[0], x1 = xs.at(-1), X = (v) => L + (v - x0) / (x1 - x0) * (W - L - R), Y = (v) => H - B - v / 100 * (H - B - T);
   const col = { native: C.ref, learner: C.you };
   const r = pearson(pts.map((p) => p.x), pts.map((p) => p.y));
@@ -245,6 +297,7 @@ function benchScatterSvg(points, o) {
     s += `<circle cx="${cx}" cy="${cy}" r="${on ? 7 : o.small ? 3.2 : 4.5}" fill="${col[p.group]}" fill-opacity=".8" stroke="${on ? C.fg : C.bg}" stroke-width="${on ? 2.5 : 1}"/>`;
     s += `<circle class="hit" data-pick="${esc(p.speaker)}" cx="${cx}" cy="${cy}" r="10" fill="transparent" style="cursor:pointer"><title>${esc(p.speaker)}</title></circle>`;
   }
+  if (o.diagonal) s += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(100)}" y2="${Y(100)}" stroke="${C.axis}" stroke-dasharray="5 4"/>`;
   const clip = "c" + Math.random().toString(36).slice(2);
   s += `<clipPath id="${clip}"><rect x="${L}" y="${Y(100)}" width="${W - L - R}" height="${Y(0) - Y(100)}"/></clipPath>`;
   s += `<line clip-path="url(#${clip})" x1="${X(lo)}" y1="${Y(line(lo))}" x2="${X(hi)}" y2="${Y(line(hi))}" stroke="${C.fg}" stroke-width="2"/>`;
@@ -310,11 +363,11 @@ const RATING_STEPS = [[0, "0 foreign"], [25, "25"], [50, "50"], [75, "75"], [100
 function benchList(box, rows) {
   const scales = benchScales(), sorted = [...rows].sort((a, b) => (benchTarget(a) ?? 999) - (benchTarget(b) ?? 999));
   box.innerHTML = sorted.map((r) => {
-    const t = benchTarget(r), dist = benchCombined(r, scales), bar = (v, col) => (v == null ? '<span class="muted small">–</span>' : `<span class="bench-bar"><i style="width:${v}%;background:${col}"></i></span><span class="small">${Math.round(v)}</span>`);
+    const t = benchTarget(r), dist = bench.formula === "A" ? null : benchCombined(r, scales), pred = bench.formula === "A" ? benchPredicted(r, scales) : null, bar = (v, col) => (v == null ? '<span class="muted small">–</span>' : `<span class="bench-bar"><i style="width:${v}%;background:${col}"></i></span><span class="small">${Math.round(v)}</span>`);
     const rate = RATING_STEPS.map(([v, n]) => `<button class="chip" data-rate="${v}" aria-pressed="${r.rating === v}">${n}</button>`).join("");
     return `<div class="bench-row ${bench.focus === r.speaker ? "focus" : ""}" data-row="${esc(r.speaker)}">
       <div><b>${esc(r.speaker)}</b> <span class="muted small">${esc(BENCH_GROUP[r.group] || r.group)}${r.language && r.language !== "english" ? ", " + esc(r.language) : ""}${r.detail ? ", " + esc(r.detail) : ""}</span></div>
-      <div class="bench-bars"><span class="small muted">classifier</span>${bar(t, C.muted)}<span class="small muted">distance</span><span class="small">${dist == null ? "–" : dist.toFixed(2)}</span><span></span></div>
+      <div class="bench-bars"><span class="small muted">classifier</span>${bar(t, C.muted)}${bench.formula === "A" ? `<span class="small muted">Schwazzle</span>${bar(pred, C.you)}` : `<span class="small muted">distance</span><span class="small">${dist == null ? "–" : dist.toFixed(2)}</span><span></span>`}</div>
       ${r.error ? `<p class="small bad-t">Refused: ${esc(r.error)}</p>` : ""}
       <div class="row small">${r.attempt ? `<button class="secondary" data-play="${esc(r.attempt)}">▶ Listen</button><button class="secondary" data-lab="${esc(r.attempt)}">Open in the Lab</button>` : ""}</div>
       <div class="chips bench-rate" data-speaker="${esc(r.speaker)}"><span class="small muted">Your ear:</span>${rate}</div>

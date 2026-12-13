@@ -25,7 +25,11 @@ DIMENSIONS: tuple[tuple[str, str, str], ...] = (
         "Vowel quality",
         "how far each vowel sits from the model's, within each voice's own vowel range",
     ),
-    ("consonants", "Consonant quality", "share of consonants heard as another sound"),
+    (
+        "consonants",
+        "Consonant quality",
+        "your worst consonant sound: the share of its tokens heard as another sound",
+    ),
     ("dropped", "Dropped consonants", "share of consonants not heard"),
     ("added", "Added sounds", "added sounds per word"),
     ("rhythm", "Rhythm", "how much longer or shorter each vowel is than the model's (1 = twice)"),
@@ -45,7 +49,7 @@ def measure(c: Comparison) -> dict[str, float | None]:
     words = {p.word for p in both if p.heard is not None}
     out: dict[str, float | None] = {
         "vowels": _mean([d for p in vowels if (d := _vowel(p, c)) is not None]),
-        "consonants": _share(consonants, lambda p: "substituted" in p.codes),
+        "consonants": _worst(consonants, lambda p: "substituted" in p.codes, c),
         "dropped": _share(consonants, lambda p: "deleted" in p.codes),
         "added": (
             sum(("inserted-before" in p.codes) + ("inserted-after" in p.codes) for p in both)
@@ -83,6 +87,22 @@ def _pace(both: Sequence[Pair]) -> float | None:
     mine = sum(p.you.duration for p in both if p.you)
     theirs = sum(p.ref.duration for p in both if p.ref)
     return abs(math.log2(mine / theirs)) if mine > 0 and theirs > 0 else None
+
+
+# Tokens a consonant sound needs in a take for its share to count toward the worst one.
+MIN_TOKENS = 3
+
+
+def _worst(pairs: Sequence[Pair], hit: Callable[[Pair], bool], c: Comparison) -> float | None:
+    """The share of `hit` in the sound where it's highest, over sounds with MIN_TOKENS or
+    more: one sound always said wrong (every r) gives itself away however many others are
+    right; averaged over all consonants it would hardly show."""
+    by: dict[str, list[Pair]] = {}
+    for p in pairs:
+        assert p.ref is not None
+        by.setdefault(c.accent.base(p.ref.phone), []).append(p)
+    shares = [_share(ps, hit) or 0.0 for ps in by.values() if len(ps) >= MIN_TOKENS]
+    return max(shares) if shares else _share(pairs, hit)
 
 
 def _share(pairs: Sequence[Pair], hit: Callable[[Pair], bool]) -> float | None:

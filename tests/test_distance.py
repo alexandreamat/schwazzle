@@ -34,3 +34,23 @@ def test_a_shifted_vowel_and_a_slower_take_move_away(sample: Analysis) -> None:
     assert d["vowels"] is not None and d["vowels"] > 0
     assert d["pace"] == pytest.approx(0.585, abs=0.01)  # log2(1.5)
     assert d["rhythm"] == pytest.approx(0, abs=0.01)  # evenly slower: same rhythm
+
+
+def test_one_sound_always_wrong_counts_fully(sample: Analysis) -> None:
+    c = compare(sample, sample)
+    consonants = [p for p in c.pairs if p.ref and not c.accent.is_vowel(p.ref.phone)]
+    base = c.accent.base
+    counts: dict[str, int] = {}
+    for p in consonants:
+        counts[base(p.ref.phone)] = counts.get(base(p.ref.phone), 0) + 1  # type: ignore[union-attr]
+    sound = max(counts, key=lambda k: counts[k])
+    assert counts[sound] >= distance.MIN_TOKENS
+    pairs = tuple(
+        replace(p, checked=True, codes=("substituted",) if base(p.ref.phone) == sound else ())
+        if p.ref and not c.accent.is_vowel(p.ref.phone)
+        else p
+        for p in c.pairs
+    )
+    d = distance.measure(replace(c, pairs=pairs))
+    assert d["consonants"] == 1.0  # every token of that sound, though few of all consonants
+    assert d["dropped"] == 0.0
