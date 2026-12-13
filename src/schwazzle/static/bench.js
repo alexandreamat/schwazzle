@@ -198,18 +198,23 @@ function benchScatterSvg(points, o) {
   const pts = points.filter((p) => p.x != null && p.y != null && Number.isFinite(p.x));
   const W = o.small ? 330 : 520, H = o.small ? 290 : 420, L = 46, B = 44, T = 30, R = 10;
   if (pts.length < 3) return `<div class="bench-chart"><b>${esc(o.title)}</b><p class="small muted">Too few speakers measured (${pts.length}).</p></div>`;
-  const xs = niceTicks(0, Math.max(...pts.map((p) => p.x))), ys = niceTicks(0, 100, 5);
+  const lo = Math.min(...pts.map((p) => p.x)), hi = Math.max(...pts.map((p) => p.x));
+  const xs = niceTicks(lo, hi), ys = niceTicks(0, 100, 5);
   const x0 = xs[0], x1 = xs.at(-1), X = (v) => L + (v - x0) / (x1 - x0) * (W - L - R), Y = (v) => H - B - v / 100 * (H - B - T);
   const col = { native: C.ref, learner: C.you };
   const r = pearson(pts.map((p) => p.x), pts.map((p) => p.y));
   const mx = pts.reduce((s, p) => s + p.x, 0) / pts.length, my = pts.reduce((s, p) => s + p.y, 0) / pts.length;
   const slope = pts.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0) / (pts.reduce((s, p) => s + (p.x - mx) ** 2, 0) || 1);
-  const line = (v) => Math.max(0, Math.min(100, my + slope * (v - mx)));
+  const line = (v) => my + slope * (v - mx);  // the least-squares line, wherever it falls
   let s = "";
   for (const v of xs) s += `<line x1="${X(v)}" x2="${X(v)}" y1="${Y(0)}" y2="${Y(100)}" stroke="${C.grid}"/><text x="${X(v)}" y="${Y(0) + 14}" text-anchor="middle" style="font-size:10px;fill:${C.muted}">${fmtTick(v)}</text>`;
   for (const v of ys) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${C.grid}"/><text x="${L - 5}" y="${Y(v) + 4}" text-anchor="end" style="font-size:10px;fill:${C.muted}">${v}</text>`;
   for (const p of pts) s += `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="${o.small ? 3.2 : 4.5}" fill="${col[p.group]}" fill-opacity=".75" stroke="${C.bg}"><title>${esc(p.speaker)}: ${p.x.toFixed(2)}, ${p.y.toFixed(0)}%</title></circle>`;
-  s += `<line x1="${X(x0)}" y1="${Y(line(x0))}" x2="${X(x1)}" y2="${Y(line(x1))}" stroke="${C.fg}" stroke-width="2"/>`;
+  const clip = "c" + Math.random().toString(36).slice(2);
+  s += `<clipPath id="${clip}"><rect x="${L}" y="${Y(100)}" width="${W - L - R}" height="${Y(0) - Y(100)}"/></clipPath>`;
+  s += `<line clip-path="url(#${clip})" x1="${X(lo)}" y1="${Y(line(lo))}" x2="${X(hi)}" y2="${Y(line(hi))}" stroke="${C.fg}" stroke-width="2"/>`;
+  const a = line(0), b = slope, sign = b < 0 ? "−" : "+";
+  s += `<text x="${W - R}" y="${T - 2}" text-anchor="end" style="font-size:10px;fill:${C.muted}">line: ${a.toFixed(0)} ${sign} ${Math.abs(b).toFixed(1)} × distance</text>`;
   s += `<text x="${L}" y="16" style="font-size:13px;font-weight:700;fill:${C.fg}">${esc(o.title)}</text>`;
   s += `<text x="${W - R}" y="16" text-anchor="end" style="font-size:13px;font-weight:700;fill:${C.fg}">r = ${Number.isNaN(r) ? "–" : r.toFixed(2)}</text>`;
   s += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" style="font-size:10.5px;fill:${C.fg}">${esc(o.x)}</text>`;
