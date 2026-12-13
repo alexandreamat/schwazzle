@@ -34,3 +34,10 @@ Newest last. Answer inline or in chat; answered ones get removed.
    the recognizer: where the native changed a sound and you didn't) and aspiration. Each
    counts as soon as it fires once. Default: set each tolerance from the natives on the bench
    (90th percentile), as with the older habits.
+10. **% American is squeezed: predictions run from about 35 to 68**, while the classifier runs
+    from 0 to 100, so even a flawless take reads 67%. A straight-line fit pulls everything
+    toward the middle when it only partly agrees with the classifier (r 0.65). This
+    squeezing doesn't change the correlation or the order of speakers. Options:
+    stretch it so a flawless take reads 100 (honest about order, not about the classifier's
+    number), or leave it until the measurements improve. Default: leave it; the bench page
+    shows it as it is.
