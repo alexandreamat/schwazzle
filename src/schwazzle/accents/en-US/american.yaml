@@ -1,19 +1,19 @@
 # The overall % American (american.py): fitted by bench/fit.py on the voice bench.
 # weights: points of % American per point of each part's Schwazzle score.
-intercept: -351.25
+intercept: -470.918
 weights:
   vowels: 0.0
   diphthongs: 0.0
-  consonants: 0.9823
-  voicing: 0.8035
-  mergers: 0.9496
-  connected-speech: 0.0
+  consonants: 1.0187
+  voicing: 0.8177
+  mergers: 1.2896
+  connected-speech: 0.7331
   word-stress: 0.0
-  rhythm: 1.2075
-  intonation: 0.2442
+  rhythm: 1.213
+  intonation: 0.3508
 fitted:
-  speakers: 95
-  samples: 189
+  speakers: 94
+  samples: 94
   penalty: 0.1
-  left_out_r: 0.645
-  left_out_error: 27.7
+  left_out_r: 0.677
+  left_out_error: 28.2

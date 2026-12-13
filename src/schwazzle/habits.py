@@ -415,6 +415,8 @@ def _sound(h: Habit, threshold: float, p: Pair, accent: Accent) -> Observation |
             if not (r.formants_z and y.formants_z):
                 return None
             hit = "vowel" in codes
+            # how far yours lands from the native's, in z-scored F1/F2 (speaker-normalized)
+            value = math.dist(r.formants_z[:2], y.formants_z[:2])
         case "flat":
             if not (r.track_z and y.track_z) or math.dist(*r.track_z) < MIN_MOVEMENT:
                 return None

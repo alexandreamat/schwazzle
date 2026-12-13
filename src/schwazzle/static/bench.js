@@ -5,7 +5,7 @@
 // Shares the page's globals (index.html, live.js, lab.js): $, api, esc, accent, C, palette,
 // width, showScreen, decode, renderDrill, drill, result.
 
-const bench = { rows: null, condition: "clean", x: "classifier", y: "american", focus: null, error: "" };
+const bench = { rows: null, x: "classifier", y: "american", focus: null, error: "" };
 
 async function openBench() {
   showScreen("bench");
@@ -52,16 +52,15 @@ function drawBench() {
   const ys = [...(fitted ? [["american", "% American"]] : []), ["overall", "overall"], ...accent.parts.map((p) => [p.id, p.name])];
   if (!fitted && bench.y === "american") bench.y = "overall";
   body.innerHTML = `${benchHeadline(all)}<div class="bench-controls">
-      <label>Recording <select id="bench-condition">${opts([["clean", "as recorded"], ["phone", "through a phone"]], bench.condition)}</select></label>
       <label>Across <select id="bench-x">${opts([["classifier", "the classifier"], ["rating", "your ear"]], bench.x)}</select></label>
       <label>Up <select id="bench-y">${opts(ys.map(([v, n]) => [v, "Schwazzle: " + n]), bench.y)}</select></label>
     </div><div id="bench-scatter"></div><div id="bench-stats"></div><h3>Speakers</h3>
     <p class="small muted">Lowest on the classifier first. Rate how American each one sounds to you; your ratings become an axis.</p>
     <div id="bench-list"></div>`;
-  for (const [id, key] of [["bench-condition", "condition"], ["bench-x", "x"], ["bench-y", "y"]]) {
+  for (const [id, key] of [["bench-x", "x"], ["bench-y", "y"]]) {
     $(id).addEventListener("change", () => { bench[key] = $(id).value; drawBench(); });
   }
-  const rows = all.filter((r) => r.condition === bench.condition);
+  const rows = all;
   benchScatter($("bench-scatter"), rows);
   benchStats($("bench-stats"), rows);
   benchList($("bench-list"), rows);
@@ -159,7 +158,7 @@ function benchList(box, rows) {
         await api("/api/bench/ratings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ speaker, rating: same ? null : v }) });
         for (const x of bench.rows) if (x.speaker === speaker) x.rating = same ? null : v;
         for (const c of g.querySelectorAll("[data-rate]")) c.setAttribute("aria-pressed", !same && Number(c.dataset.rate) === v);
-        if (bench.x === "rating") { benchScatter($("bench-scatter"), bench.rows.filter((r) => r.condition === bench.condition)); benchStats($("bench-stats"), bench.rows.filter((r) => r.condition === bench.condition)); }
+        if (bench.x === "rating") { benchScatter($("bench-scatter"), bench.rows); benchStats($("bench-stats"), bench.rows); }
       });
     }
   }
@@ -205,7 +204,7 @@ async function benchOpenInLab(id, row) {
 // With the % American fitted, the left-out correlation (each speaker predicted by a line
 // fitted without them); before, the overall score's.
 function benchHeadline(all) {
-  const rows = all.filter((r) => r.condition === "clean");
+  const rows = all;
   const pair = (fx, fy) => {
     const p = rows.map((r) => [fx(r), fy(r)]).filter(([x, y]) => x != null && y != null);
     return p.length >= 3 ? { r: pearson(p.map((q) => q[0]), p.map((q) => q[1])), n: p.length } : null;

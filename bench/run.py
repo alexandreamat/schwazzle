@@ -1,6 +1,5 @@
-"""Measure every speaker of the bench, as recorded (clean) and as a phone would record them
-(phone.py): the accent classifier's probabilities and the app's own analysis of the
-paragraph (the Accentometer's habit observations).
+"""Measure every speaker of the bench: the accent classifier's probabilities and the app's own
+analysis of the paragraph (the Accentometer's habit observations).
 
 Cached in three layers, so a run can stop and go on, and a change to Schwazzle is
 measured again in minutes, not hours:
@@ -9,7 +8,7 @@ measured again in minutes, not hours:
   or the problem it refused the take with, made once;
 - results/<key>.json: the attempt judged by the current code (Practice.reanalyze), made
   again whenever Schwazzle's code or accent files change.
-A key is <condition>/<speaker> here, trials/<trial> in trials.py.
+A key is clean/<speaker> here (the recording as it is), trials/<trial> in trials.py.
 Delete a layer's folder to make it again.
 """
 
@@ -22,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import schwazzle
-from bench import corpus, phone
+from bench import corpus
 from bench.corpus import CACHE, Speaker
 from schwazzle import score
 from schwazzle.accent import Accent
@@ -30,19 +29,11 @@ from schwazzle.api import Practice
 from schwazzle.problem import Problem
 
 log = logging.getLogger("bench")
-CONDITIONS = ("clean", "phone")
 TOP = 6  # accents kept per recording
 
 
-def recording(s: Speaker, condition: str) -> Path:
-    clean = CACHE / s.wav
-    if condition == "clean":
-        return clean
-    out = CACHE / condition / f"{s.id}.wav"
-    if not out.exists():
-        out.parent.mkdir(parents=True, exist_ok=True)
-        phone.phone(clean, out, seed=sum(map(ord, s.id)))
-    return out
+def recording(s: Speaker) -> Path:
+    return CACHE / s.wav
 
 
 def version() -> str:
@@ -108,18 +99,17 @@ class Bench:
 
 
 def measure_all(accent: Accent, progress: Callable[[str], None] = print) -> list[dict[str, Any]]:
-    """Every speaker in every condition, measured (or read from the cache)."""
+    """Every speaker, measured (or read from the cache)."""
     speakers = corpus.speakers(accent)
     bench, text = Bench(accent), corpus.text(accent)
     out = []
     for i, s in enumerate(speakers):
-        for condition in CONDITIONS:
-            about = {"speaker": s.id, "group": s.group, "language": s.language, "sex": s.sex,
-                     "detail": s.detail, "condition": condition}  # fmt: skip
-            r = bench.measure(f"{condition}/{s.id}", partial(recording, s, condition), text, about)
-            if r.pop("new"):
-                progress(f"{i + 1}/{len(speakers)} {s.id} {condition}: {brief(r)}")
-            out.append(r)
+        about = {"speaker": s.id, "group": s.group, "language": s.language, "sex": s.sex,
+                 "detail": s.detail}  # fmt: skip
+        r = bench.measure(f"clean/{s.id}", partial(recording, s), text, about)
+        if r.pop("new"):
+            progress(f"{i + 1}/{len(speakers)} {s.id}: {brief(r)}")
+        out.append(r)
     return out
 
 

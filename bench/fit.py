@@ -3,7 +3,7 @@ it in the accent's american.yaml. Run after the bench (uv run pytest -m bench):
 
     uv run python -m bench.fit
 
-Every speaker the bench measured, as recorded and through a phone, natives, learners and
+Every speaker the bench measured, natives, learners and
 Kokoro's voices alike; the target is the classifier's percentage (native voice = 100).
 """
 
