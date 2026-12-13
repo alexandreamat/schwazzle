@@ -39,9 +39,9 @@ function benchTarget(r) {
   return 100 * Math.min(1, s);
 }
 
-// Each dimension on one scale, 0 for a native: how far beyond the natives' average a speaker
-// is, in natives' standard deviations (how much natives differ among themselves). 0: no
-// further from the model voice than the average native; 2: two native spreads further.
+// Each dimension on one scale: the measured distance from the model voice in natives'
+// standard deviations (how much natives differ among themselves). 0 only for a perfect match
+// with the model.
 function benchScales() {
   const out = {};
   for (const m of bench.dims) {
@@ -55,7 +55,7 @@ function benchScales() {
 
 function benchDistance(r, id, scales) {
   const raw = r.distances?.[id], k = scales[id];
-  return raw == null || !k ? null : Math.max(0, (raw - k.mean) / k.sd);
+  return raw == null || !k ? null : raw / k.sd;
 }
 
 // The combined distance: the length of the vector of weighted dimensions, √Σ (w·d)².
@@ -92,7 +92,7 @@ function drawBench() {
       </div>
       <div id="bench-hist"></div></div>
     <div class="card"><h3>2. Each dimension alone</h3>
-      <p class="small muted">Each dot is a speaker; tap one to see and hear them. Across: distance on this dimension, 0 = like the average native, each step = one native spread further (how much natives differ among themselves). Up: the classifier. Line: least squares. r: Pearson correlation.</p>
+      <p class="small muted">Each dot is a speaker; tap one to see and hear them. Across: the measured distance from the model voice, counted in native spreads (how much natives differ among themselves), so the dimensions share one unit. 0 only for a perfect match with the model. Up: the classifier. Line: least squares. r: Pearson correlation.</p>
       ${missing ? '<p class="bad-t small">The bench results have no distances yet: run the bench again.</p>' : ""}
       <div id="bench-dims" class="bench-grid"></div></div>
     <div class="card"><h3>3. All dimensions combined</h3>
@@ -176,11 +176,11 @@ function drawBenchCharts() {
   $("bench-hist").innerHTML = benchHistogram(rows.map((r) => [benchTarget(r), r.group]), { title: "Classifier score by group", x: target, from: 0, to: 100, bin: 5 });
   $("bench-dims").innerHTML = bench.dims.map((m) => benchScatterSvg(
     rows.map((r) => ({ x: benchDistance(r, m.id, scales), y: benchTarget(r), group: r.group, speaker: r.speaker })),
-    { title: m.name, x: "distance beyond the natives (native spreads)", y: target, small: true, note: m.unit })).join("");
+    { title: m.name, x: "distance from the model voice (native spreads)", y: target, small: true, note: m.unit })).join("");
   const combined = rows.map((r) => ({ x: benchCombined(r, scales), y: benchTarget(r), group: r.group, speaker: r.speaker }));
-  $("bench-combined").innerHTML = benchScatterSvg(combined, { title: "Combined distance vs the classifier", x: "combined distance beyond the natives (native spreads)", y: target });
+  $("bench-combined").innerHTML = benchScatterSvg(combined, { title: "Combined distance vs the classifier", x: "combined distance from the model voice (native spreads)", y: target });
   const top = Math.max(1, ...combined.map((p) => p.x ?? 0));
-  $("bench-combined-hist").innerHTML = benchHistogram(combined.map((p) => [p.x, p.group]), { title: "Combined distance by group", x: "combined distance beyond the natives (native spreads)", nativeLow: true, from: 0, to: niceTicks(0, top).at(-1), bin: niceTicks(0, top)[1] / 2 });
+  $("bench-combined-hist").innerHTML = benchHistogram(combined.map((p) => [p.x, p.group]), { title: "Combined distance by group", x: "combined distance from the model voice (native spreads)", nativeLow: true, from: 0, to: niceTicks(0, top).at(-1), bin: niceTicks(0, top)[1] / 2 });
   benchList($("bench-list"), rows);
   for (const c of $("bench-body").querySelectorAll("[data-pick]")) {
     c.addEventListener("click", () => { bench.focus = c.dataset.pick; drawBenchCharts(); });
