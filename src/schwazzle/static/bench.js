@@ -163,7 +163,7 @@ function drawBench() {
       <div id="bench-dims" class="bench-grid"></div></div>
     <div class="card"><h3>3. All dimensions combined</h3>
       <p class="small muted"><b>B, listener with a threshold:</b> predicted % native = 100 / (1 + e<sup>Σ w·d − c</sup>). The weighted distances add up; below the threshold c you are heard as native, above it not, with a smooth switch between. Any one dimension can push you over: one big distance is enough. c is set automatically; a perfect prediction lies on the dashed diagonal.
-      <b>A, listener from 0:</b> 100 × e<sup>−λ Σ w·d</sup>: only a perfect match with the model voice is 100%, so a dimension where natives too sit far from it (vowels, rhythm) can't get weight without failing the natives.
+      <b>A, listener from 0:</b> 100 × e<sup>−λ Σ w·d</sup>: only a perfect match with the model voice is 100%, so a dimension where natives too sit far from it (vowel position, rhythm) can't get weight without failing the natives.
       <b>C, power mean:</b> distance = (Σ (w·d)<sup>p</sup>)<sup>1/p</sup>; p = 1 adds up, p = ∞ takes only the worst dimension.
       Slide the weights (w), or let the fit pick them: one weight at a time, kept if the prediction gets closer to the classifier (A: smaller error; C: stronger correlation). Left out: each speaker predicted with weights fitted without them, the honest figure.</p>
       <div id="bench-weights" class="bench-weights"></div>

@@ -7,7 +7,7 @@ from conftest import SAMPLE_TEXTGRID, SAMPLE_WAV
 
 from schwazzle import distance
 from schwazzle.align import read_textgrid
-from schwazzle.compare import compare
+from schwazzle.compare import Pair, compare
 from schwazzle.measure import Analysis, analyze
 
 
@@ -18,28 +18,25 @@ def sample() -> Analysis:
 
 def test_the_model_itself_is_at_zero(sample: Analysis) -> None:
     d = distance.measure(compare(sample, sample))
-    assert (
-        d["formants"] == 0
-        and d["vowels"] is None
-        and d["rhythm"] == 0
-        and d["intonation"] == 0
-        and d["pace"] == 0
-    )
-    assert d["consonants"] is None  # no phone recognizer: can't tell
+    assert d["stress"] == 0 and d["intonation"] == 0 and d["pace"] == 0 and d["pauses"] == 0
+    assert d["consonants"] is None and d["vowels"] is None  # no phone recognizer: can't tell
     assert set(d) == {i for i, _, _ in distance.DIMENSIONS}
 
 
-def test_a_shifted_vowel_and_a_slower_take_move_away(sample: Analysis) -> None:
-    phones = list(sample.phones)
-    i = next(k for k, p in enumerate(phones) if p.word == "always" and p.phone == "AO1")
-    z = phones[i].formants_z
-    assert z is not None
-    phones[i] = replace(phones[i], formants_z=(z[0] + 2.0, *z[1:]))
-    slow = [replace(p, start=p.start * 1.5, end=p.end * 1.5) for p in phones]
+def test_a_slower_take_with_a_pause(sample: Analysis) -> None:
+    """Evenly slower: only the pace moves. A pause where the model has none counts."""
+    slow = [replace(p, start=p.start * 1.5, end=p.end * 1.5) for p in sample.phones]
     d = distance.measure(compare(sample, replace(sample, phones=tuple(slow))))
-    assert d["formants"] is not None and d["formants"] > 0
     assert d["pace"] == pytest.approx(0.585, abs=0.01)  # log2(1.5)
-    assert d["rhythm"] == pytest.approx(0, abs=0.01)  # evenly slower: same rhythm
+    assert d["stress"] == pytest.approx(0, abs=0.01) and d["pauses"] == 0
+    words = sorted({p.word_index for p in sample.phones})
+    late = words[len(words) // 2]  # every word from the middle on starts 0.5 s later
+    paused = [
+        replace(p, start=p.start + 0.5, end=p.end + 0.5) if p.word_index >= late else p
+        for p in sample.phones
+    ]
+    d = distance.measure(compare(sample, replace(sample, phones=tuple(paused))))
+    assert d["pauses"] == pytest.approx(1 / len(words), abs=1e-3)
 
 
 def test_one_sound_always_wrong_counts_fully(sample: Analysis) -> None:
@@ -75,6 +72,23 @@ def test_flat_stress_and_inverted_melody(sample: Analysis) -> None:
         flat.append(replace(p, start=t, end=t + length, f0=f0))
         t += length
     d = distance.measure(compare(sample, replace(sample, phones=tuple(flat))))
-    assert d["contrast"] is not None and d["contrast"] > 0.2
+    assert d["stress"] is not None and d["stress"] > 0.2
     assert d["intonation"] is not None and d["intonation"] > 1
     assert distance.measure(compare(sample, sample))["intonation"] == 0
+
+
+def test_weak_vowels_said_full_are_apart_from_the_vowels(sample: Analysis) -> None:
+    """Every unstressed vowel heard as another vowel: weak vowels at 1, vowels untouched."""
+    c = compare(sample, sample)
+
+    def weak(p: Pair) -> bool:
+        return p.ref is not None and c.accent.is_vowel(p.ref.phone) and p.ref.phone.endswith("0")
+
+    pairs = tuple(
+        replace(p, checked=True, codes=("substituted",) if weak(p) else ())
+        if p.ref and c.accent.is_vowel(p.ref.phone)
+        else p
+        for p in c.pairs
+    )
+    d = distance.measure(replace(c, pairs=pairs))
+    assert d["weak"] == 1.0 and d["vowels"] == 0.0

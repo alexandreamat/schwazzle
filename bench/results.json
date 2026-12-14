@@ -25,14 +25,14 @@
   "auc_points": 0.9818181818181818,
   "schwazzle": {
    "native": {
-    "p10": 95.51398570469777,
+    "p10": 95.32659414888516,
     "median": 98.66666666666667,
     "p90": 100.0
    },
    "learner": {
-    "p10": 85.80673966556319,
-    "median": 93.28969559020493,
-    "p90": 98.74089781186555
+    "p10": 86.98246644995871,
+    "median": 94.22434793033015,
+    "p90": 98.91547049441786
    },
    "synthetic": {
     "p10": 95.3263157894737,
@@ -40,28 +40,28 @@
     "p90": 100.0
    }
   },
-  "auc_schwazzle": 0.8492424242424242,
-  "spearman": 0.5642663164844668,
+  "auc_schwazzle": 0.806060606060606,
+  "spearman": 0.5180037819346427,
   "native_found": {
    "schwa": 2,
-   "weak-vowels-long": 1,
-   "th": 1
+   "weak-vowels-long": 1
   },
-  "native_found_mean": 0.13333333333333333,
-  "learner_found_mean": 1.7954545454545454,
+  "native_found_mean": 0.1,
+  "learner_found_mean": 1.5227272727272727,
   "fit": {
-   "spearman": 0.6451569922902566,
+   "spearman": 0.6044135087662214,
    "weights": {
-    "lot-thought-merger": 0.8709917690724972,
-    "kit-fleece": 0.7564397807305502,
-    "lengthening-before-voiced": 0.7428967531974439,
-    "weak-vowels-long": 0.5461777447372497,
-    "z": 0.29249585400172246,
-    "th": 0.2829408926861667,
-    "flat-diphthongs": 0.12795260631396982,
-    "even-rhythm": 0.1190346759216306
+    "lengthening-before-voiced": 0.962291137655607,
+    "lot-thought-merger": 0.7216038533222383,
+    "kit-fleece": 0.7124756645696716,
+    "weak-vowels-long": 0.6932622537452645,
+    "flat-diphthongs": 0.2413652360479602,
+    "th": 0.18909549123220956,
+    "even-rhythm": 0.1362063855987548,
+    "lot-thought": 0.022110204236255197,
+    "flat-pitch": 0.005212278170898473
    },
-   "baseline": 0.3639646289217762
+   "baseline": 0.3779718455057194
   }
  },
  "speakers": [
@@ -118,10 +118,8 @@
    "group": "synthetic",
    "language": "english",
    "points": 80.2687923853748,
-   "schwazzle": 91.60597572362278,
-   "found": [
-    "z"
-   ]
+   "schwazzle": 94.7170868347339,
+   "found": []
   },
   {
    "speaker": "kokoro-af_nova",
@@ -382,7 +380,7 @@
    "group": "native",
    "language": "english",
    "points": 62.72133751179411,
-   "schwazzle": 95.67660409765672,
+   "schwazzle": 95.46839125786494,
    "found": []
   },
   {
@@ -430,10 +428,8 @@
    "group": "native",
    "language": "english",
    "points": 37.987551328160315,
-   "schwazzle": 97.12250712250712,
-   "found": [
-    "th"
-   ]
+   "schwazzle": 97.77777777777777,
+   "found": []
   },
   {
    "speaker": "saa-english328",
@@ -501,10 +497,8 @@
    "group": "learner",
    "language": "spanish",
    "points": 5.57756166865448,
-   "schwazzle": 91.42372860114796,
+   "schwazzle": 96.24566592308528,
    "found": [
-    "th",
-    "z",
     "lengthening-before-voiced"
    ]
   },
@@ -513,9 +507,8 @@
    "group": "learner",
    "language": "spanish",
    "points": 8.749556020438444,
-   "schwazzle": 90.27417027417027,
+   "schwazzle": 91.73937173937175,
    "found": [
-    "th",
     "lengthening-before-voiced",
     "weak-vowels-long"
    ]
@@ -525,11 +518,10 @@
    "group": "learner",
    "language": "spanish",
    "points": 21.64898589020948,
-   "schwazzle": 86.48708154590507,
+   "schwazzle": 92.84117189999543,
    "found": [
     "schwa",
     "th",
-    "z",
     "lengthening-before-voiced"
    ]
   },
@@ -557,9 +549,8 @@
    "group": "learner",
    "language": "spanish",
    "points": 19.337297456113475,
-   "schwazzle": 92.2684333210649,
+   "schwazzle": 93.13984261352682,
    "found": [
-    "th",
     "lengthening-before-voiced"
    ]
   },
@@ -568,7 +559,7 @@
    "group": "learner",
    "language": "spanish",
    "points": 2.608660813428333,
-   "schwazzle": 83.15219867851447,
+   "schwazzle": 84.60679671205986,
    "found": [
     "schwa",
     "th",
@@ -580,9 +571,8 @@
    "group": "learner",
    "language": "spanish",
    "points": 0.44634000935269513,
-   "schwazzle": 91.90114544953255,
+   "schwazzle": 96.79003433842144,
    "found": [
-    "z",
     "weak-vowels-long"
    ]
   },
@@ -591,7 +581,7 @@
    "group": "learner",
    "language": "spanish",
    "points": 17.026354955812362,
-   "schwazzle": 86.79722891487597,
+   "schwazzle": 87.39796151560857,
    "found": [
     "th",
     "lengthening-before-voiced",
@@ -603,7 +593,7 @@
    "group": "learner",
    "language": "spanish",
    "points": 50.787277809016665,
-   "schwazzle": 98.62626262626263,
+   "schwazzle": 99.95959595959596,
    "found": []
   },
   {
@@ -611,7 +601,7 @@
    "group": "learner",
    "language": "spanish",
    "points": 5.069534699097411,
-   "schwazzle": 89.05623616149931,
+   "schwazzle": 87.03580045685308,
    "found": [
     "schwa",
     "th",
@@ -625,9 +615,8 @@
    "group": "learner",
    "language": "spanish",
    "points": 1.044394148839264,
-   "schwazzle": 93.81425591951907,
+   "schwazzle": 94.43503864556496,
    "found": [
-    "th",
     "weak-vowels-long"
    ]
   },
@@ -646,10 +635,9 @@
    "group": "learner",
    "language": "mandarin",
    "points": 21.211822759979714,
-   "schwazzle": 85.39446806619482,
+   "schwazzle": 90.2833569550837,
    "found": [
     "schwa",
-    "z",
     "lengthening-before-voiced"
    ]
   },
@@ -658,7 +646,7 @@
    "group": "learner",
    "language": "mandarin",
    "points": 0.0005738910011421661,
-   "schwazzle": 82.86447470657997,
+   "schwazzle": 83.81781960729329,
    "found": [
     "flat-diphthongs",
     "th",
@@ -672,10 +660,9 @@
    "group": "learner",
    "language": "mandarin",
    "points": 0.3575583743638331,
-   "schwazzle": 90.6022866022866,
+   "schwazzle": 95.9111999111999,
    "found": [
     "th",
-    "z",
     "lengthening-before-voiced"
    ]
   },
@@ -684,7 +671,7 @@
    "group": "learner",
    "language": "mandarin",
    "points": 1.2231761049550633,
-   "schwazzle": 92.30953257269047,
+   "schwazzle": 93.62532204637468,
    "found": [
     "weak-vowels-long"
    ]
@@ -694,9 +681,8 @@
    "group": "learner",
    "language": "mandarin",
    "points": 0.004459328961558678,
-   "schwazzle": 88.75724991854024,
+   "schwazzle": 91.97947214076247,
    "found": [
-    "z",
     "weak-vowels-long"
    ]
   },
@@ -705,7 +691,7 @@
    "group": "learner",
    "language": "arabic",
    "points": 23.574376514410506,
-   "schwazzle": 98.79002717712395,
+   "schwazzle": 99.15632754342431,
    "found": [
     "weak-vowels-long"
    ]
@@ -745,7 +731,7 @@
    "group": "learner",
    "language": "arabic",
    "points": 6.251674094190542,
-   "schwazzle": 95.61771561771562,
+   "schwazzle": 96.95104895104895,
    "found": [
     "weak-vowels-long"
    ]
@@ -755,7 +741,7 @@
    "group": "learner",
    "language": "french",
    "points": 4.138226889251977,
-   "schwazzle": 92.96660202542554,
+   "schwazzle": 91.50140056022408,
    "found": [
     "schwa",
     "th"
@@ -812,11 +798,10 @@
    "group": "learner",
    "language": "korean",
    "points": 0.19250500874864282,
-   "schwazzle": 85.5151645739881,
+   "schwazzle": 86.95960901843254,
    "found": [
     "schwa",
     "th",
-    "z",
     "lengthening-before-voiced",
     "weak-vowels-long"
    ]
@@ -834,7 +819,7 @@
    "group": "learner",
    "language": "korean",
    "points": 0.013451337007516172,
-   "schwazzle": 94.32041793332115,
+   "schwazzle": 94.68671829962152,
    "found": [
     "lengthening-before-voiced"
    ]
@@ -844,7 +829,7 @@
    "group": "learner",
    "language": "korean",
    "points": 58.22557398753762,
-   "schwazzle": 97.33333333333333,
+   "schwazzle": 98.66666666666667,
    "found": []
   },
   {
@@ -860,7 +845,7 @@
    "group": "learner",
    "language": "russian",
    "points": 7.466378386016685,
-   "schwazzle": 90.4040404040404,
+   "schwazzle": 93.2025752025752,
    "found": [
     "th",
     "weak-vowels-long"
@@ -871,9 +856,8 @@
    "group": "learner",
    "language": "russian",
    "points": 10.642210099576813,
-   "schwazzle": 95.23232323232324,
+   "schwazzle": 98.34343434343434,
    "found": [
-    "z",
     "lengthening-before-voiced"
    ]
   },
@@ -916,7 +900,7 @@
    "group": "learner",
    "language": "hindi",
    "points": 8.11757269871811,
-   "schwazzle": 98.83449883449883,
+   "schwazzle": 98.91547049441786,
    "found": []
   },
   {
@@ -934,7 +918,7 @@
    "group": "learner",
    "language": "hindi",
    "points": 0.07380779600521742,
-   "schwazzle": 93.73573794626427,
+   "schwazzle": 92.8720402404613,
    "found": [
     "th",
     "lengthening-before-voiced"

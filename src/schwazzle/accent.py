@@ -201,6 +201,7 @@ class Accent:
     mergers: tuple[Merger, ...] = ()  # available as settings
     merged: tuple[Merger, ...] = ()  # switched on (see `with_mergers`)
     primary_stress: str = ""  # the stress mark of a word's main stress
+    weak_stress: str = ""  # the stress mark of an unstressed syllable
     # words said weak in a sentence though the dictionary stresses them (prosody.py)
     function_words: frozenset[str] = frozenset()
     words: tuple[str, ...] = ()  # common words, for the habits session
@@ -363,6 +364,7 @@ def load(code: str = DEFAULT) -> Accent:
         },
         stress_marks=str(phones.get("stress_marks", "")),
         primary_stress=str(phones.get("primary_stress", "")),
+        weak_stress=str(phones.get("weak_stress", "")),
         function_words=frozenset(str(meta.get("function_words", "")).lower().split()),
         words=tuple(str(words.get("words", "")).split()),
         parts=parts,

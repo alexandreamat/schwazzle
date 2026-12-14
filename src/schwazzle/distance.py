@@ -5,9 +5,9 @@ Each dimension is a raw distance in its own units, 0 when you match the model; t
 page (benchview.py, bench.js) puts them on one scale by dividing by how much the bench's
 real natives differ among themselves, and combines them.
 
-The dimensions follow how pronunciation research splits an accent: segments (vowels,
-consonants: substituted, dropped, added), prosody (rhythm, intonation, word stress) and
-fluency (pace).
+The dimensions follow how pronunciation research splits an accent (segments, prosody,
+fluency), each one thing to hear and train. The sounds are judged by the phone recognizer:
+what it heard in place of each expected sound (recognize.py, mdd.py).
 """
 
 import math
@@ -18,38 +18,39 @@ import numpy as np
 
 from schwazzle.compare import Comparison, Pair
 
-# id, name, unit: what one point of the raw distance is
+# id, name, unit: what one point of the raw distance is. In the anatomy of an accent
+# (anatomy.yaml): segments, then prosody, then fluency. Each measures one thing you can hear
+# and train, against the model voice reading the same text.
 DIMENSIONS: tuple[tuple[str, str, str], ...] = (
     (
         "vowels",
-        "Vowel quality",
-        "how unlike the model's each vowel sounds to the recognizer's network (0 same)",
-    ),
-    (
-        "formants",
-        "Vowel chart",
-        "how far each vowel sits from the model's on the vowel chart, within each voice's range",
+        "Vowels",
+        "your worst stressed vowel: the share of its tokens heard as another vowel",
     ),
     (
         "consonants",
-        "Consonant quality",
-        "your worst consonant sound: the share of its tokens heard as another sound",
+        "Consonants",
+        "your worst consonant: the share of its tokens heard as another sound",
     ),
+    ("added", "Added sounds", "sounds heard that the text doesn't have, per word"),
     ("dropped", "Dropped consonants", "share of consonants not heard"),
-    ("added", "Added sounds", "added sounds per word"),
-    ("rhythm", "Rhythm", "how much longer or shorter each vowel is than the model's (1 = twice)"),
+    (
+        "stress",
+        "Word stress",
+        "how much less stressed vowels outlast the others than in the model (1 = half as much)",
+    ),
+    (
+        "weak",
+        "Weak vowels",
+        "share of unstressed vowels said full, heard as another vowel instead of reduced",
+    ),
     (
         "intonation",
         "Intonation",
         "how unlike the model's the melody is, word by word (1 − correlation of word pitch)",
     ),
-    ("stress", "Word stress", "share of words stressed on another vowel"),
-    (
-        "contrast",
-        "Stress contrast",
-        "how much less stressed vowels outlast the others than in the model (1 = half as much)",
-    ),
-    ("pace", "Pace", "how much slower or faster than the model (1 = twice)"),
+    ("pace", "Pace", "how much faster or slower than the model (1 = twice or half)"),
+    ("pauses", "Pauses", "pauses between words where the model has none, per word"),
 )
 
 
@@ -61,42 +62,29 @@ def measure(c: Comparison) -> dict[str, float | None]:
     vowels = [p for p in both if is_vowel(p.ref.phone)]  # type: ignore[union-attr]
     consonants = [p for p in both if p.checked and not is_vowel(p.ref.phone)]  # type: ignore[union-attr]
     words = {p.word for p in both if p.heard is not None}
+    weak = [p for p in vowels if p.checked and _mark(p, c) == c.accent.weak_stress]
+    full = [p for p in vowels if p.checked and _mark(p, c) != c.accent.weak_stress]
     out: dict[str, float | None] = {
-        "vowels": _mean([p.unlike for p in vowels if p.unlike is not None]),
-        "formants": _mean([d for p in vowels if (d := _vowel(p, c)) is not None]),
-        "consonants": _worst(consonants, lambda p: "substituted" in p.codes, c),
-        "dropped": _share(consonants, lambda p: "deleted" in p.codes),
+        "vowels": _worst(full, substituted, c),
+        "consonants": _worst(consonants, substituted, c),
         "added": (
             sum(("inserted-before" in p.codes) + ("inserted-after" in p.codes) for p in both)
             / len(words)
             if words
             else None
         ),
-        "rhythm": _rms([math.log2(p.duration_ratio) for p in vowels if p.duration_ratio]),
+        "dropped": _share(consonants, lambda p: "deleted" in p.codes),
+        "stress": _contrast(vowels, c),
+        "weak": _share(weak, substituted) if c.accent.weak_stress else None,
         "intonation": _melody(vowels),
-        "stress": (
-            sum(w.ref_top != w.you_top for w in c.stress) / len(c.stress) if c.stress else None
-        ),
-        "contrast": _contrast(vowels, c),
         "pace": _pace(both),
+        "pauses": _pauses(both),
     }
     return {k: None if v is None else round(v, 4) for k, v in out.items()}
 
 
 def to_dict() -> list[dict[str, Any]]:
     return [{"id": i, "name": n, "unit": u} for i, n, u in DIMENSIONS]
-
-
-def _vowel(p: Pair, c: Comparison) -> float | None:
-    """How far your vowel sits from the native's, in standard deviations of each speaker's
-    own vowels (Lobanov z-scores of F1 and F2): a diphthong at its start and its end."""
-    r, y = p.ref, p.you
-    assert r is not None and y is not None
-    if c.accent.phone(r.phone).diphthong and r.track_z and y.track_z:
-        return (math.dist(r.track_z[0], y.track_z[0]) + math.dist(r.track_z[-1], y.track_z[-1])) / 2
-    if r.formants_z and y.formants_z:
-        return math.dist(r.formants_z[:2], y.formants_z[:2])
-    return None
 
 
 # Words with a pitch in both takes that a melody needs to be compared.
@@ -150,6 +138,30 @@ def _contrast(vowels: Sequence[Pair], c: Comparison) -> float | None:
     return max(0.0, math.log2(theirs / mine))
 
 
+# A silence between words longer than this is a pause (s): the usual threshold in fluency
+# research (250 ms; de Jong & Bosker 2013).
+PAUSE = 0.25
+
+
+def _pauses(both: Sequence[Pair]) -> float | None:
+    """Pauses between words where the model makes none, per word: a gap of PAUSE or more
+    between the end of one word and the start of the next in yours, under PAUSE in the
+    model's (its pauses at commas and full stops are the text's, not yours to avoid)."""
+    spans: dict[int, list[float]] = {}  # word -> ref start, ref end, your start, your end
+    for p in both:
+        assert p.ref is not None and p.you is not None
+        s = spans.setdefault(p.ref.word_index, [math.inf, -math.inf, math.inf, -math.inf])
+        s[0], s[1] = min(s[0], p.ref.start), max(s[1], p.ref.end)
+        s[2], s[3] = min(s[2], p.you.start), max(s[3], p.you.end)
+    if not spans:
+        return None
+    order = [spans[w] for w in sorted(spans)]
+    extra = sum(
+        b[2] - a[3] >= PAUSE and b[0] - a[1] < PAUSE for a, b in zip(order, order[1:], strict=False)
+    )
+    return extra / len(order)
+
+
 def _mark(p: Pair, c: Comparison) -> str:
     assert p.ref is not None
     return p.ref.phone[len(c.accent.base(p.ref.phone)) :]
@@ -161,14 +173,18 @@ def _pace(both: Sequence[Pair]) -> float | None:
     return abs(math.log2(mine / theirs)) if mine > 0 and theirs > 0 else None
 
 
-# Tokens a consonant sound needs in a take for its share to count toward the worst one.
+def substituted(p: Pair) -> bool:
+    return "substituted" in p.codes
+
+
+# Tokens a sound needs in a take for its share to count toward the worst one.
 MIN_TOKENS = 3
 
 
 def _worst(pairs: Sequence[Pair], hit: Callable[[Pair], bool], c: Comparison) -> float | None:
     """The share of `hit` in the sound where it's highest, over sounds with MIN_TOKENS or
     more: one sound always said wrong (every r) gives itself away however many others are
-    right; averaged over all consonants it would hardly show."""
+    right; averaged over all of them it would hardly show."""
     by: dict[str, list[Pair]] = {}
     for p in pairs:
         assert p.ref is not None
@@ -179,11 +195,3 @@ def _worst(pairs: Sequence[Pair], hit: Callable[[Pair], bool], c: Comparison) ->
 
 def _share(pairs: Sequence[Pair], hit: Callable[[Pair], bool]) -> float | None:
     return sum(map(hit, pairs)) / len(pairs) if pairs else None
-
-
-def _mean(xs: Sequence[float]) -> float | None:
-    return float(np.mean(xs)) if xs else None
-
-
-def _rms(xs: Sequence[float]) -> float | None:
-    return float(np.sqrt(np.mean(np.square(xs)))) if xs else None

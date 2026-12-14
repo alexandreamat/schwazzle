@@ -15,11 +15,6 @@ accent (accent.yaml), from Hugging Face; it is downloaded on first use (about 1.
 kept in memory. Some models write a diphthong or an affricate as two symbols ([a][ɪ],
 [t][ʃ]); they are joined back using the accent's own symbols (`split_phones`). Others write
 a vowel and its r as one symbol ([ɑːɹ]); it is split into the accent's symbols.
-
-The same pass keeps what the network makes of each frame halfway through (`frames`): a
-long list of numbers per 20 ms in which sounds the network tells apart lie far apart. Your
-sound is compared with the reference's there (`unlike`), with nothing chosen by hand: how
-unlike the two sound to a network trained to write down sounds in many languages.
 """
 
 import functools
@@ -38,10 +33,6 @@ log = logging.getLogger("schwazzle")
 RATE = 16000  # Hz, what wav2vec 2.0 models take
 FRAME = 0.02  # s, one CTC decision
 IGNORED = "͡ˌˈ"  # tie bar, secondary and primary stress marks
-# The network's layer kept for comparing sounds: of its 24, a middle one, where it has turned
-# sound into phonetic detail and not yet into the symbols it writes (middle layers compare
-# speakers' pronunciation best: Bartelds et al. 2022).
-LAYER = 12
 
 
 @dataclass(frozen=True)
@@ -60,14 +51,7 @@ class Recognition:
     heard: tuple[Heard, ...]
     labels: tuple[str, ...]  # the recognizer's symbol for each column of `posteriors`
     posteriors: np.ndarray  # frames x symbols: the probability of each symbol, per frame
-    frames: np.ndarray | None = None  # frames x numbers: the network's LAYER, unit length
     model: str = ""  # the recognizer that heard it
-
-    def segment(self, start: float, end: float) -> np.ndarray:
-        """The network's frames from `start` to `end` s (at least one)."""
-        assert self.frames is not None
-        a = min(max(0, int(start / FRAME)), len(self.frames) - 1)
-        return self.frames[a : max(a + 1, int(round(end / FRAME)))].astype(np.float32)
 
     def chance(self, ipa: str, start: float, end: float) -> float:
         """The highest probability the recognizer gave sound `ipa` (its first symbol, for
@@ -93,10 +77,7 @@ def recognize(wav: Path, model: str, symbols: frozenset[str]) -> Recognition:
     import torch
 
     with torch.inference_mode():
-        out = net(torch.from_numpy(x)[None], output_hidden_states=True)
-        posteriors = out.logits[0].softmax(-1).numpy()
-        hidden = out.hidden_states[LAYER][0].numpy()
-    frames = hidden / (np.linalg.norm(hidden, axis=1, keepdims=True) + 1e-8)
+        posteriors = net(torch.from_numpy(x)[None]).logits[0].softmax(-1).numpy()
     best = posteriors.argmax(-1).tolist()
     # CTC: a symbol repeated over frames is one symbol; the blank separates real repeats.
     chars: list[tuple[str, int]] = []  # (symbol, first frame)
@@ -113,30 +94,8 @@ def recognize(wav: Path, model: str, symbols: frozenset[str]) -> Recognition:
         split_phones(chars, symbols, len(best)),
         names,
         posteriors.astype(np.float16),
-        frames.astype(np.float16),
         model,
     )
-
-
-def unlike(
-    a: Recognition, a_span: tuple[float, float], b: Recognition, b_span: tuple[float, float]
-) -> float | None:
-    """How unlike sound `a_span` of `a` and `b_span` of `b` (start, end in s) are to the
-    network: the cosine distance of their frames (0: the same, 1: unrelated), averaged
-    along the best way of lining up their frames in time (dynamic time warping), so a longer
-    or shorter sound is not unlike for that. None without frames."""
-    if a.frames is None or b.frames is None:
-        return None
-    x, y = a.segment(*a_span), b.segment(*b_span)
-    cost = 1 - x @ y.T
-    n, m = cost.shape
-    acc = np.full((n + 1, m + 1), np.inf)
-    acc[0, 0] = 0
-    for i in range(1, n + 1):
-        for j in range(1, m + 1):
-            c = cost[i - 1, j - 1]  # a diagonal step counts twice: it moves in both
-            acc[i, j] = min(acc[i - 1, j] + c, acc[i, j - 1] + c, acc[i - 1, j - 1] + 2 * c)
-    return float(acc[n, m] / (n + m))
 
 
 def split_phones(
@@ -191,7 +150,6 @@ def read(path: Path) -> Recognition:
             tuple(Heard(h["ipa"], h["start"], h["end"], h["word"]) for h in heard),
             tuple(str(x) for x in f["labels"]),
             f["posteriors"],
-            f["frames"] if "frames" in f.files else None,
             str(f["model"]) if "model" in f.files else "",
         )
 
@@ -206,8 +164,6 @@ def write(r: Recognition, path: Path) -> None:
             "posteriors": r.posteriors,
             "model": np.array(r.model),
         }
-        if r.frames is not None:
-            arrays["frames"] = r.frames
         np.savez_compressed(f, **arrays)
 
 
