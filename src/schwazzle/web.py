@@ -221,7 +221,8 @@ def create_app(practice: Practice) -> FastAPI:
         """Another native voice judged as your take is: its scores and what was found."""
         n = _guard(lambda: practice.native_check(req.text, req.voice, req.mergers))
         d = n.to_dict()
-        return {"id": n.id, "voice": n.voice, "scores": d["scores"], "habits": d["habits"]}
+        keep = ("scores", "habits", "grade", "evidence")
+        return {"id": n.id, "voice": n.voice} | {k: d.get(k) for k in keep}
 
     @app.post("/api/attempts/{attempt_id}/corrected")
     def corrected(attempt_id: str, req: CorrectedRequest) -> dict[str, Any]:

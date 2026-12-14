@@ -316,8 +316,8 @@ function drawScoreboard() {
       <td class="gscore you-t">${num(y.score, 0)}</td><td class="gscore ref-t">${m ? num(m.score, 0) : ""}</td></tr>`;
   };
   const walk = (id, depth) => groupRow(id, depth)
-    + tree.dimensions.filter((d) => d.group === id).map((d) => dimRow(d, depth + 1)).join("")
-    + tree.groups.filter((x) => x.parent === id).map((x) => walk(x.id, depth + 1)).join("");
+    + tree.groups.filter((x) => x.parent === id).map((x) => walk(x.id, depth + 1)).join("")
+    + tree.dimensions.filter((d) => d.group === id).map((d) => dimRow(d, depth + 1)).join("");
   const rows = tree.groups.filter((x) => !x.parent).map((x) => walk(x.id, 0)).join("");
   const f = g.fitted || {};
   panel.innerHTML = `<h3>Accent score: <span class="you-t">${num(g.score, 0)}%</span> native${n ? ` <span class="small">(${who}: <span class="ref-t">${num(n.score, 0)}%</span>)</span>` : ""} ${status}</h3>
