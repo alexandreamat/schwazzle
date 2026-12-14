@@ -6,7 +6,7 @@
 // check, and the American habits of that part.
 // Shares the page's globals (index.html, live.js): result, accent, buffers, peaks, C, ...
 
-const lab = { part: "intonation", native: null, nativeKey: "" };
+const lab = { part: "intonation", native: null, nativeKey: "", openDim: null };
 
 const TL = { pad: 0.12, axis: 36, name: 18, wave: 48, wide: 130, narrow: 80, words: 22, sounds: 20, ticks: 16, gap: 5, minPxs: 110 };
 
@@ -266,11 +266,13 @@ function vowelChart(panel, title, keep) {
   vowelSpace(panel, vs);
 }
 
-// ---------- scores: yours and another native voice's, judged the same way ----------
+// ---------- the score, end to end ----------
 
-// The Schwazzle score of the take, overall and per part (habits.scores), for you and for
-// another native voice saying the same text (api native_check): bars from 0 to 100, one row
-// per part; a part with no counted habit that had a chance has no bar. Tap a row to open it.
+// The accent score with every step that makes it (distance.py, scoring.py), for this take and
+// for another native voice saying the same text (api native_check), judged the same way:
+// each dimension's measurement, its distance in native spreads, its weight and cost; the
+// costs added up along segments (vowels, consonants), prosody and fluency; the total into
+// the score's formula. Tap a dimension for what was measured, with both recordings.
 function scoreboard(panel) {
   panel.id = "lab-scores";
   const key = `${result.text}\n${result.voice}`;
@@ -284,36 +286,72 @@ function scoreboard(panel) {
   drawScoreboard();
 }
 
+const num = (x, d = 2) => (x == null ? "–" : Number(x).toFixed(d));
+
 function drawScoreboard() {
   const panel = $("lab-scores");
-  if (!panel || !result?.scores) return;
-  const you = result.scores, nat = lab.native?.scores;
-  const rows = [["overall", "Overall", you.overall, nat?.overall], ...accent.parts.map((p) => [p.id, p.name, you.parts[p.id], nat?.parts[p.id]])];
-  // the headline: % American, the classifier's verdict predicted from the parts (american.py)
-  if (you.american != null) rows.unshift(["american", "% American", you.american, nat?.american]);
-  const W = Math.min(width(panel), 620), L = 150, R = W - 34, rowH = 26, X = (v) => L + v / 100 * (R - L);
-  let s = "";
-  rows.forEach(([id, name, y, n], i) => {
-    const y0 = i * rowH + 18, bold = id === "overall" || id === "american" ? "font-weight:700;" : "";
-    s += `<g class="hit" data-score-part="${id}"><rect x="0" y="${y0 - 2}" width="${W}" height="${rowH}" fill="transparent"/>`;
-    s += `<text x="0" y="${y0 + 13}" style="${bold}font-size:13px;fill:${C.fg}">${esc(name)}</text>`;
-    if (y == null && n == null) s += `<text x="${L}" y="${y0 + 13}" class="muted-t" style="font-size:11px">no counted habit had a chance here</text>`;
-    for (const [v, col, dy] of [[n, C.ref, 0], [y, C.you, 10]]) {
-      if (v == null) continue;
-      s += `<rect x="${L}" y="${y0 + dy}" width="${X(v) - L}" height="8" rx="2" fill="${col}"/><text x="${X(v) + 4}" y="${y0 + dy + 8}" style="font-size:10px;fill:${C.fg}">${Math.round(v)}</text>`;
-    }
-    s += "</g>";
-  });
-  for (const v of [0, 50, 100]) s += `<line x1="${X(v)}" x2="${X(v)}" y1="12" y2="${rows.length * rowH + 16}" stroke="${C.grid}"/><text x="${X(v)}" y="9" text-anchor="middle" class="muted-t" style="font-size:10px">${v}</text>`;
-  const who = lab.native?.voice ? ` (${esc(lab.native.voice)})` : "";
-  const status = !lab.native ? '<span class="muted spin">measuring the native voice…</span>' : lab.native.error ? `<span class="bad-t">${esc(lab.native.error)}</span>` : "";
-  panel.innerHTML = `<h3>Schwazzle score</h3><div class="legend small"><span><i style="background:${C.ref}"></i>another native voice${who}</span><span><i style="background:${C.you}"></i>you</span>
-    <span>100: no habit beyond what natives do. The native isn't 100 everywhere: voices differ, and so do measurements.</span>${you.american != null ? "<span>% American: the accent classifier's verdict, predicted from the parts (fitted on the bench).</span>" : ""}${status}</div>
-    <svg viewBox="0 0 ${W} ${rows.length * rowH + 20}" style="max-width:${W}px">${s}</svg>`;
-  for (const g of panel.querySelectorAll("[data-score-part]")) {
-    if (g.dataset.scorePart === "overall" || g.dataset.scorePart === "american") continue;
-    g.addEventListener("click", () => { lab.part = g.dataset.scorePart; renderDrill(); document.querySelector(".lab-body")?.scrollIntoView({ behavior: "smooth" }); });
+  if (!panel || !result) return;
+  const g = result.grade, tree = result.dimensions, ev = result.evidence;
+  if (!g || !tree) {
+    panel.innerHTML = `<h3>Accent score</h3><p class="small muted">Not scored: ${!tree ? "record this take again" : "the score isn't fitted for this accent yet (bench/fit.py)"}.</p>`;
+    return;
   }
+  const n = lab.native?.grade, who = lab.native?.voice ? esc(lab.native.voice) : "another native voice";
+  const status = !lab.native ? '<span class="muted spin">measuring the native voice…</span>' : lab.native.error ? `<span class="bad-t">${esc(lab.native.error)}</span>` : "";
+  const maxCost = Math.max(1, ...Object.values(g.dimensions).map((d) => d.cost), ...(n ? Object.values(n.dimensions).map((d) => d.cost) : []));
+  const bar = (v, typical) => `<span class="gbar"><i style="width:${Math.min(100, v / maxCost * 100)}%"></i>${typical != null ? `<b style="left:${Math.min(100, typical / maxCost * 100)}%" title="typical native"></b>` : ""}</span>`;
+  const dimRow = (d, depth) => {
+    const y = g.dimensions[d.id], m = n?.dimensions[d.id], open = lab.openDim === d.id;
+    return `<tr class="gdim ${open ? "open" : ""}" data-dim="${d.id}" style="--depth:${depth}">
+      <td class="gname">${open ? "▾" : "▸"} ${esc(d.name)}</td>
+      <td>${y.raw == null ? '<span class="muted">not measured</span>' : num(y.raw)}</td><td>${num(y.spread, 3)}</td><td>${num(y.distance)}</td><td>${num(y.weight)}</td>
+      <td class="gcost">${num(y.cost)} ${bar(y.cost, y.typical)}</td><td>${num(y.typical)}</td>
+      <td class="gscore you-t">${num(y.score, 0)}</td><td class="gscore ref-t">${m ? num(m.score, 0) : ""}</td></tr>
+      ${open ? `<tr class="gev"><td colspan="9">${evidence(d, ev[d.id], y)}</td></tr>` : ""}`;
+  };
+  const groupRow = (id, depth) => {
+    const grp = tree.groups.find((x) => x.id === id), y = g.parts[id], m = n?.parts[id];
+    return `<tr class="ggroup" style="--depth:${depth}"><td class="gname">${esc(grp.name)}${grp.about ? ` <span class="muted small">${esc(grp.about)}</span>` : ""}</td>
+      <td colspan="4" class="small muted">Σ cost of its dimensions</td><td class="gcost">${num(y.cost)} ${bar(y.cost, y.typical)}</td><td>${num(y.typical)}</td>
+      <td class="gscore you-t">${num(y.score, 0)}</td><td class="gscore ref-t">${m ? num(m.score, 0) : ""}</td></tr>`;
+  };
+  const walk = (id, depth) => groupRow(id, depth)
+    + tree.dimensions.filter((d) => d.group === id).map((d) => dimRow(d, depth + 1)).join("")
+    + tree.groups.filter((x) => x.parent === id).map((x) => walk(x.id, depth + 1)).join("");
+  const rows = tree.groups.filter((x) => !x.parent).map((x) => walk(x.id, 0)).join("");
+  const f = g.fitted || {};
+  panel.innerHTML = `<h3>Accent score: <span class="you-t">${num(g.score, 0)}%</span> native${n ? ` <span class="small">(${who}: <span class="ref-t">${num(n.score, 0)}%</span>)</span>` : ""} ${status}</h3>
+    <div class="gformula">
+      <div><b>Score</b> = 100 ÷ (1 + e<sup><i>D</i> − <i>c</i></sup>) = 100 ÷ (1 + e<sup>${num(g.total)} − ${num(g.threshold)}</sup>) = <b class="you-t">${num(g.score, 1)}%</b></div>
+      <div><i>D</i> = Σ cost = ${num(g.total)} (a typical native: ${num(g.typical_total)}); <i>c</i> = ${num(g.threshold)}, the total cost at which you're heard 50% native.</div>
+      <div><b>Cost</b> of a dimension = <i>w</i> × <i>d</i>; <i>d</i> = measured ÷ <i>σ</i>, its distance from the model voice in native spreads (<i>σ</i>: how much the bench's natives differ on it). 0: a perfect match with the model. Not measured: a typical native's cost.</div>
+      <div><b>Score alone</b> of a part = the same formula with only that part yours and the rest a typical native's: 100 ÷ (1 + e<sup>${num(g.typical_total)} − typical + yours − ${num(g.threshold)}</sup>).</div>
+      <div class="small muted"><i>w</i>, <i>σ</i>, <i>c</i>: fitted on ${f.speakers ?? "?"} speakers of the voice bench (${f.natives ?? "?"} natives) to the accent classifier's probability of a native accent: r = ${num(f.r)}; each speaker predicted by a fit without them: r = ${num(f.left_out_r)}, typically ${num(f.left_out_error, 0)} points off.</div>
+    </div>
+    <div class="gtable"><table class="grade">
+      <thead><tr><th>part</th><th>measured</th><th>÷ <i>σ</i></th><th>= <i>d</i></th><th>× <i>w</i></th><th>= cost <span class="legend-dot"></span></th><th>typical native</th><th class="you-t">score alone</th><th class="ref-t">${n ? "native" : ""}</th></tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr class="ggroup"><td class="gname">Total <i>D</i></td><td colspan="4"></td><td class="gcost">${num(g.total)}</td><td>${num(g.typical_total)}</td><td class="gscore you-t">${num(g.score, 0)}</td><td class="gscore ref-t">${n ? num(n.score, 0) : ""}</td></tr></tfoot>
+    </table></div>`;
+  for (const tr of panel.querySelectorAll("[data-dim]")) tr.addEventListener("click", () => { lab.openDim = lab.openDim === tr.dataset.dim ? null : tr.dataset.dim; drawScoreboard(); });
+  for (const b of panel.querySelectorAll("[data-ev]")) {
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const span = JSON.parse(b.dataset.ev), rec = b.dataset.who === "ref" ? result.reference : result.you;
+      playSpan(rec.audio_url, span[0] - 0.15, span[1] + 0.15, b, b.dataset.who);
+    });
+  }
+}
+
+// What one dimension measured in this take: its unit and formula, the calculation with this
+// take's numbers, and the sounds, words or pauses counted (red: against you), each to hear.
+function evidence(d, e, y) {
+  if (!e) return "";
+  const plays = (r) => `<span class="plays">${r.ref ? `<button class="r" data-who="ref" data-ev="${esc(JSON.stringify(r.ref))}">▶ model</button>` : ""}${r.you ? `<button class="y" data-who="you" data-ev="${esc(JSON.stringify(r.you))}">▶ you</button>` : ""}</span>`;
+  const table = e.rows.length ? `<table class="gevtable"><thead><tr>${e.columns.map((c) => `<th>${esc(c)}</th>`).join("")}<th></th></tr></thead><tbody>${
+    e.rows.map((r) => `<tr class="${r.hit ? "bad-t" : ""}">${r.cells.map((c) => `<td>${esc(c)}</td>`).join("")}<td>${plays(r)}</td></tr>`).join("")}</tbody></table>` : "";
+  return `<div class="small"><b>Measured:</b> ${esc(d.unit)}.<br><b>Formula:</b> ${esc(d.formula)}.</div>
+    <ol class="gsteps">${e.steps.map((s) => `<li>${esc(s)}</li>`).join("")}${y.raw != null ? `<li>Distance: ${num(y.raw)} ÷ σ ${num(y.spread, 3)} = ${num(y.distance)}; cost: ${num(y.distance)} × w ${num(y.weight)} = ${num(y.cost)}</li>` : `<li>Not measured: counted as a typical native's cost, ${num(y.typical)}</li>`}</ol>${table}`;
 }
 
 // Connected speech, found from the recordings: every sound the native speaker said otherwise

@@ -406,7 +406,8 @@ def create_app(practice: Practice) -> FastAPI:
     @app.get("/api/bench")
     def bench_rows() -> dict[str, Any]:
         rows = benchview.rows(practice.accent, practice.data_dir)
-        return {"rows": rows, "folder": str(benchview.FOLDER), "dimensions": distance.to_dict()}
+        dims = distance.to_dict()["dimensions"]
+        return {"rows": rows, "folder": str(benchview.FOLDER), "dimensions": dims}
 
     @app.post("/api/bench/ratings")
     def bench_rate(req: RatingRequest) -> dict[str, Any]:

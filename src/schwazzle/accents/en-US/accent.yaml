@@ -41,6 +41,10 @@ calibration: heed, hid, hayed, head, had, hod, hawed, hoed, hood, who'd, hud, he
 scorer:
   model: ylacombe/accent-classifier
   target: American
+  # Native accents of English of the West, added up for the score's target (scoring.py):
+  # an American score shouldn't punish sounding Canadian or English. Not Indian, Jamaican or
+  # South African, which the classifier gives learners too.
+  natives: [American, Canadian, English, Irish, Scottish, Welsh, Australian, New zealand]
 
 # Phone recognizer for mispronunciation detection (recognize.py): wav2vec 2.0 XLSR-53
 # fine-tuned on Common Voice in many languages to write the sounds of each (espeak's IPA),

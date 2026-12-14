@@ -186,6 +186,8 @@ class Attempt:
             "scores": habits.scores(self.comparison.accent, self.observations),
             # how far from the native model, one raw distance per dimension (distance.py)
             "distances": distance.measure(self.comparison),
+            # and from them to the % native, every step (distance.py, scoring.py)
+            **distance.report(self.comparison),
         }
 
 

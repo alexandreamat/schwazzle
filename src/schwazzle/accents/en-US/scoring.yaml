@@ -1,0 +1,40 @@
+# The accent score (scoring.py), fitted by bench/fit.py on the voice bench.
+# spread: σ, the natives' standard deviation of each raw distance; weights: w;
+# threshold: c; typical: the natives' median cost w·d.
+spread:
+  vowel_substitutions: 0.15331
+  weak_vowels: 0.05792
+  consonant_substitutions: 0.19269
+  consonant_deletions: 0.0109
+  insertions: 0.02446
+  word_stress: 0.2087
+  intonation: 0.16612
+  pace: 0.11078
+  pauses: 0.01207
+weights:
+  vowel_substitutions: 0.351
+  weak_vowels: 0.113
+  consonant_substitutions: 0.247
+  consonant_deletions: 0.0
+  insertions: 0.0
+  word_stress: 0.217
+  intonation: 0.24
+  pace: 0.28
+  pauses: 0.0
+threshold: 3.992
+typical:
+  vowel_substitutions: 0.1041
+  weak_vowels: 0.039
+  consonant_substitutions: 0.1353
+  consonant_deletions: 0.0
+  insertions: 0.0
+  word_stress: 0.4711
+  intonation: 0.5902
+  pace: 0.3134
+  pauses: 0.0
+fitted:
+  speakers: 74
+  natives: 30
+  r: 0.813
+  left_out_r: 0.734
+  left_out_error: 25.9

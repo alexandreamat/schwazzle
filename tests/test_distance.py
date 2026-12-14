@@ -18,9 +18,11 @@ def sample() -> Analysis:
 
 def test_the_model_itself_is_at_zero(sample: Analysis) -> None:
     d = distance.measure(compare(sample, sample))
-    assert d["stress"] == 0 and d["intonation"] == 0 and d["pace"] == 0 and d["pauses"] == 0
-    assert d["consonants"] is None and d["vowels"] is None  # no phone recognizer: can't tell
-    assert set(d) == {i for i, _, _ in distance.DIMENSIONS}
+    assert d["word_stress"] == 0 and d["intonation"] == 0 and d["pace"] == 0 and d["pauses"] == 0
+    assert (
+        d["consonant_substitutions"] is None and d["vowel_substitutions"] is None
+    )  # no phone recognizer: can't tell
+    assert set(d) == {x.id for x in distance.DIMENSIONS}
 
 
 def test_a_slower_take_with_a_pause(sample: Analysis) -> None:
@@ -28,7 +30,7 @@ def test_a_slower_take_with_a_pause(sample: Analysis) -> None:
     slow = [replace(p, start=p.start * 1.5, end=p.end * 1.5) for p in sample.phones]
     d = distance.measure(compare(sample, replace(sample, phones=tuple(slow))))
     assert d["pace"] == pytest.approx(0.585, abs=0.01)  # log2(1.5)
-    assert d["stress"] == pytest.approx(0, abs=0.01) and d["pauses"] == 0
+    assert d["word_stress"] == pytest.approx(0, abs=0.01) and d["pauses"] == 0
     words = sorted({p.word_index for p in sample.phones})
     late = words[len(words) // 2]  # every word from the middle on starts 0.5 s later
     paused = [
@@ -55,8 +57,10 @@ def test_one_sound_always_wrong_counts_fully(sample: Analysis) -> None:
         for p in c.pairs
     )
     d = distance.measure(replace(c, pairs=pairs))
-    assert d["consonants"] == 1.0  # every token of that sound, though few of all consonants
-    assert d["dropped"] == 0.0
+    assert (
+        d["consonant_substitutions"] == 1.0
+    )  # every token of that sound, though few of all consonants
+    assert d["consonant_deletions"] == 0.0
 
 
 def test_flat_stress_and_inverted_melody(sample: Analysis) -> None:
@@ -72,7 +76,7 @@ def test_flat_stress_and_inverted_melody(sample: Analysis) -> None:
         flat.append(replace(p, start=t, end=t + length, f0=f0))
         t += length
     d = distance.measure(compare(sample, replace(sample, phones=tuple(flat))))
-    assert d["stress"] is not None and d["stress"] > 0.2
+    assert d["word_stress"] is not None and d["word_stress"] > 0.2
     assert d["intonation"] is not None and d["intonation"] > 1
     assert distance.measure(compare(sample, sample))["intonation"] == 0
 
@@ -91,4 +95,22 @@ def test_weak_vowels_said_full_are_apart_from_the_vowels(sample: Analysis) -> No
         for p in c.pairs
     )
     d = distance.measure(replace(c, pairs=pairs))
-    assert d["weak"] == 1.0 and d["vowels"] == 0.0
+    assert d["weak_vowels"] == 1.0 and d["vowel_substitutions"] == 0.0
+
+
+def test_every_dimension_shows_its_calculation(sample: Analysis) -> None:
+    """The page explains each number: steps with the take's numbers, and what was counted."""
+    slow = [replace(p, start=p.start * 1.5, end=p.end * 1.5) for p in sample.phones]
+    report = distance.explain(compare(sample, replace(sample, phones=tuple(slow))))
+    assert report["pace"].steps[-1].endswith(f"= {report['pace'].raw:.2f}")
+    stress = report["word_stress"]
+    assert stress.rows and len(stress.columns) == len(stress.rows[0].cells)
+    assert report["consonant_substitutions"].raw is None  # no recognizer
+    assert report["consonant_substitutions"].steps  # but says why
+
+
+def test_the_tree_adds_up() -> None:
+    tree = distance.tree()
+    assert set(tree["segments"]) == set(tree["vowels"]) | set(tree["consonants"]) | {"insertions"}
+    every = [d for g in ("segments", "prosody", "fluency") for d in tree[g]]
+    assert sorted(every) == sorted(d.id for d in distance.DIMENSIONS)
