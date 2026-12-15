@@ -410,6 +410,7 @@
   <div class="row">
     <button class="secondary" id="drill-hear">▶ Native speaker</button>
     <button class="grow rec" id="drill-rec">Record</button>
+    <button class="secondary" id="drill-cancel" hidden>✕ Cancel</button>
   </div>
   <div id="drill-status" class="status small"></div>
   <div id="drill-score"></div>
@@ -450,6 +451,7 @@
     <h3>Now say it yourself</h3>
     <div class="row">
       <button class="grow rec" id="record">Record</button>
+      <button class="secondary" id="cancel" hidden>✕ Cancel</button>
       <button class="grow secondary" id="pick">Upload a recording</button>
     </div>
     <input type="file" id="file" accept="audio/*" capture hidden>
@@ -976,6 +978,11 @@ for (const b of document.querySelectorAll("[data-last]")) {
 
 // ---------- recording ----------
 
+$("cancel").addEventListener("click", () => {
+  if (!recorder || recorder.state !== "recording") return;
+  recorder.canceled = true;
+  recorder.stop();
+});
 $("record").addEventListener("click", async () => {
   if (recorder && recorder.state === "recording") return recorder.stop();
   try {
@@ -985,8 +992,14 @@ $("record").addEventListener("click", async () => {
     recorder.ondataavailable = (e) => chunks.push(e.data);
     recorder.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
-      $("record").textContent = "Record again";
       $("record").classList.remove("recording");
+      $("cancel").hidden = true;
+      $("pick").hidden = false;
+      if (recorder.canceled) {  // ✕ Cancel: the take is dropped
+        $("record").textContent = "Record";
+        return setStatus($("status"), "Recording canceled: nothing was kept.");
+      }
+      $("record").textContent = "Record again";
       const type = recorder.mimeType || "audio/webm";
       const ext = type.includes("mp4") ? ".m4a" : type.includes("ogg") ? ".ogg" : ".webm";
       keepTake(new Blob(chunks, { type }), "recording" + ext);
@@ -996,6 +1009,8 @@ $("record").addEventListener("click", async () => {
     recorder.start(250);  // small slices: some Safari versions lose an unsliced recording
     $("record").textContent = "Stop recording";
     $("record").classList.add("recording");
+    $("cancel").hidden = false;
+    $("pick").hidden = true;
     setStatus($("status"), "");
   } catch (e) {
     showError($("status"), `${e.message} Or use Upload instead.`);

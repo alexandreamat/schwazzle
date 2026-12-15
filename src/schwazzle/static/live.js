@@ -667,6 +667,7 @@ function openDrill(kind, start = null) {  // start: {item, own, text} to open on
   drill.visit += 1;  // a take still being analyzed from before is dropped
   $("drill-rec").classList.remove("recording");
   busy($("drill-rec"), false, "Record");
+  $("drill-cancel").hidden = true;
   setStatus($("drill-status"), "");
   const changed = drill.kind !== kind || !$("drill-item").dataset.ready || !!start;
   if (changed) {
@@ -766,6 +767,7 @@ $("drill-rec").addEventListener("click", async () => {
   const btn = $("drill-rec");
   if (live) {
     btn.classList.remove("recording");
+    $("drill-cancel").hidden = true;
     busy(btn, true, "Processing…");
     const take = await stopLive();
     if (take) await drillSubmit(take);
@@ -783,7 +785,19 @@ $("drill-rec").addEventListener("click", async () => {
     await startLive({ record: true, onFrames, status: $("drill-status") });
     setStatus($("drill-status"), "");
     btn.textContent = "Stop recording"; btn.classList.add("recording");
+    $("drill-cancel").hidden = false;
   } catch (e) { showError($("drill-status"), e.message, e.code); }
+});
+
+// ✕ Cancel while recording: the microphone stops and the take is dropped.
+$("drill-cancel").addEventListener("click", async () => {
+  if (!live) return;
+  $("drill-cancel").hidden = true;
+  const btn = $("drill-rec");
+  btn.classList.remove("recording");
+  btn.textContent = "Record";
+  await stopLive();
+  setStatus($("drill-status"), "Recording canceled: nothing was kept.");
 });
 
 LAST.drill = async (take) => {
