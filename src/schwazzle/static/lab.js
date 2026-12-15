@@ -322,11 +322,11 @@ function drawScoreboard() {
   const f = g.fitted || {};
   panel.innerHTML = `<h3>Accent score: <span class="you-t">${num(g.score, 0)}%</span> native${n ? ` <span class="small">(${who}: <span class="ref-t">${num(n.score, 0)}%</span>)</span>` : ""} ${status}</h3>
     <div class="gformula">
-      <div><b>Score</b> = 100 ÷ (1 + e<sup><i>D</i> − <i>c</i></sup>) = 100 ÷ (1 + e<sup>${num(g.total)} − ${num(g.threshold)}</sup>) = <b class="you-t">${num(g.score, 1)}%</b></div>
-      <div><i>D</i> = Σ cost = ${num(g.total)} (a typical native: ${num(g.typical_total)}); <i>c</i> = ${num(g.threshold)}, the total cost at which you're heard 50% native.</div>
+      <div><b>Score</b> = 100 ÷ (1 + <i>D</i><sup><i>k</i></sup>) = 100 ÷ (1 + ${num(g.total)}<sup>${num(g.slope)}</sup>) = <b class="you-t">${num(g.score, 1)}%</b></div>
+      <div><i>D</i> = Σ cost = ${num(g.total)} (a typical native: ${num(g.typical_total)}). <i>D</i> = 0: 100%; <i>D</i> = 1: 50%. <i>k</i> = ${num(g.slope)}: how steeply the score falls as <i>D</i> grows (by its logarithm, as perception scales).</div>
       <div><b>Cost</b> of a dimension = <i>w</i> × <i>d</i>; <i>d</i> = measured ÷ <i>σ</i>, its distance from the model voice in native spreads (<i>σ</i>: how much the bench's natives differ on it). 0: a perfect match with the model. Not measured: a typical native's cost.</div>
-      <div><b>Score alone</b> of a part = the same formula with only that part yours and the rest a typical native's: 100 ÷ (1 + e<sup>${num(g.typical_total)} − typical + yours − ${num(g.threshold)}</sup>).</div>
-      <div class="small muted"><i>w</i>, <i>σ</i>, <i>c</i>: fitted on ${f.speakers ?? "?"} speakers of the voice bench (${f.natives ?? "?"} natives) to the accent classifier's probability of a native accent: r = ${num(f.r)}; each speaker predicted by a fit without them: r = ${num(f.left_out_r)}, typically ${num(f.left_out_error, 0)} points off.</div>
+      <div><b>Score alone</b> of a part = the same formula with only that part yours and the rest a typical native's: 100 ÷ (1 + (${num(g.typical_total)} − typical + yours)<sup>${num(g.slope)}</sup>).</div>
+      <div class="small muted"><i>σ</i>: the bench's ${f.natives ?? "?"} American natives. <i>w</i>, <i>k</i>: fitted to how native-like American listeners rated ${f.speakers ?? "?"} speakers (Wieling et al. 2014: learners of many first languages, and the natives at what they gave American natives). Learners, each predicted by a fit that never saw them: r = ${num(f.learners_left_out_r)}; never saw their language family: r = ${num(f.families_learners_left_out_r)}.</div>
     </div>
     <div class="gtable"><table class="grade">
       <thead><tr><th>part</th><th>measured</th><th>÷ <i>σ</i></th><th>= <i>d</i></th><th>× <i>w</i></th><th>= cost <span class="legend-dot"></span></th><th>typical native</th><th class="you-t">score alone</th><th class="ref-t">${n ? "native" : ""}</th></tr></thead>

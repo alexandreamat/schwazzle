@@ -1,6 +1,7 @@
-# The accent score (scoring.py), fitted by bench/fit.py on the voice bench.
-# spread: σ, the natives' standard deviation of each raw distance; weights: w;
-# threshold: c; typical: the natives' median cost w·d.
+# The accent score (scoring.py), fitted by bench/fit.py to American listeners'
+# ratings of learners (Wieling et al. 2014). spread: σ, the bench natives' standard
+# deviation of each raw distance; weights: w; slope: k; typical: the natives'
+# median cost w·d.
 spread:
   vowel_substitutions: 0.15331
   weak_vowels: 0.05792
@@ -12,29 +13,34 @@ spread:
   pace: 0.11078
   pauses: 0.01207
 weights:
-  vowel_substitutions: 0.353
-  weak_vowels: 0.093
-  consonant_substitutions: 0.251
-  consonant_deletions: 0.0
-  insertions: 0.0
-  word_stress: 0.214
-  intonation: 0.086
-  pace: 0.218
-  pauses: 0.0
-threshold: 3.737
+  vowel_substitutions: 0.094
+  weak_vowels: 0.125
+  consonant_substitutions: 0.137
+  consonant_deletions: 0.001
+  insertions: 0.019
+  word_stress: 0.05
+  intonation: 0.0
+  pace: 0.018
+  pauses: 0.021
+slope: 1.789
 typical:
-  vowel_substitutions: 0.1046
-  weak_vowels: 0.0321
-  consonant_substitutions: 0.1375
-  consonant_deletions: 0.0
-  insertions: 0.0
-  word_stress: 0.4646
-  intonation: 0.552
-  pace: 0.244
-  pauses: 0.0
+  vowel_substitutions: 0.0279
+  weak_vowels: 0.0432
+  consonant_substitutions: 0.075
+  consonant_deletions: 0.0007
+  insertions: 0.0113
+  word_stress: 0.1086
+  intonation: 0.0
+  pace: 0.0201
+  pauses: 0.0252
 fitted:
-  speakers: 74
+  speakers: 295
   natives: 30
-  r: 0.809
-  left_out_r: 0.727
-  left_out_error: 26.1
+  folds: 10
+  r: 0.866
+  left_out_r: 0.852
+  learners_left_out_r: 0.803
+  learners_left_out_rho: 0.821
+  left_out_error: 14.4
+  families: 14
+  families_learners_left_out_r: 0.8
