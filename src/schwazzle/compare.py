@@ -30,6 +30,7 @@ import numpy as np
 
 from schwazzle import mdd
 from schwazzle.accent import Accent, load
+from schwazzle.align import variants
 from schwazzle.measure import Analysis, Phone
 from schwazzle.prosody import Prosody, prosody
 from schwazzle.recognize import Heard, Recognition
@@ -174,6 +175,7 @@ def compare(
     `natives`: other native voices saying the same text, for the melody."""
     accent = accent or load()
     verdicts = _verdicts(ref, you, accent, heard)
+    other_ways = _other_ways(you, accent) if heard else {}
     yours = heard[1] if heard else None
     is_vowel = accent.is_vowel
     ref_tempo, you_tempo = _speaking_time(ref), _speaking_time(you)
@@ -225,7 +227,7 @@ def compare(
         recognized: dict[str, Any] = {}
         if verdicts:
             assert yours is not None
-            fields, found = _recognition(r, y, verdicts, yours, accent)
+            fields, found = _recognition(r, y, verdicts, yours, accent, other_ways.get(id(y)))
             recognized |= fields
             notes[:0] = [note for note, _, _ in found]
             codes[:0] = [code for _, code, _ in found]
@@ -274,10 +276,38 @@ def _verdicts(
     return out
 
 
+def _other_ways(analysis: Analysis, accent: Accent) -> dict[int, frozenset[str]]:
+    """For each phone (by id()), the other sounds the dictionary allows in its place: from the
+    word's other pronunciations of the same length (also: /ɑlsow/ or /ɔlsow/, both native).
+    The recognizer's symbols."""
+    every = variants(accent.aligner.dictionary)
+    words: dict[int, list[Phone]] = {}
+    for p in analysis.phones:
+        if p.word_index >= 0:
+            words.setdefault(p.word_index, []).append(p)
+    out: dict[int, frozenset[str]] = {}
+    for phones in words.values():
+        said = [accent.base(p.phone) for p in phones]
+        for v in every.get(phones[0].word.lower(), ()):
+            if len(v) != len(said):
+                continue
+            for p, mine, theirs in zip(phones, said, v, strict=True):
+                if accent.base(theirs) != mine:
+                    alt = accent.phone(theirs).recognized
+                    out[id(p)] = out.get(id(p), frozenset()) | {alt}
+    return out
+
+
 def _recognition(
-    r: Phone, y: Phone, verdicts: dict[int, mdd.Verdict], yours: Recognition, accent: Accent
+    r: Phone,
+    y: Phone,
+    verdicts: dict[int, mdd.Verdict],
+    yours: Recognition,
+    accent: Accent,
+    other_ways: frozenset[str] | None = None,
 ) -> tuple[dict[str, Any], list[tuple[str, str, float]]]:
-    """Pair fields, and notes (with code and severity) from phone recognition of one pair."""
+    """Pair fields, and notes (with code and severity) from phone recognition of one pair.
+    `other_ways`: sounds the dictionary also allows here; heard, they are no substitution."""
     assert accent.recognizer is not None
     rec = accent.recognizer
     same = rec.same
@@ -302,7 +332,13 @@ def _recognition(
     weight = PHONE_SEVERITY * (1 - chance)
     if checked and not heard and chance < MAX_CHANCE_DELETED:
         found.append((f"/{shown}/ not recognized", "deleted", weight))
-    elif checked and heard and not same(heard, expected) and chance < MAX_CHANCE_SUBSTITUTED:
+    elif (
+        checked
+        and heard
+        and not same(heard, expected)
+        and not any(same(heard, alt) for alt in other_ways or ())
+        and chance < MAX_CHANCE_SUBSTITUTED
+    ):
         said = _shown(heard, y.phone, accent)
         found.append((f"recognized as [{said}] instead of /{shown}/", "substituted", weight))
     # An insertion counts only if the reference has none there.

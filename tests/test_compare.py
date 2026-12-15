@@ -102,3 +102,38 @@ def test_what_the_recognizer_heard_is_shown_in_the_accents_symbols() -> None:
     assert _shown("oʊ", "OW1", accent) == "ow"
     assert _shown("oʊ", "", accent) == "ow"  # heard where nothing was expected
     assert _shown("s", "S", accent) == "s" and _shown("", "S", accent) == ""
+
+
+def test_a_sound_the_dictionary_also_allows_is_no_substitution(sample: Analysis) -> None:
+    """always: /ɔlwijz/ or /ɑlwijz/, both native. Heard with [ɑː], no substitution; with
+    [æ], one."""
+    import numpy as np
+
+    from schwazzle.recognize import Heard, Recognition
+
+    accent = load()
+    i = next(k for k, p in enumerate(sample.phones) if p.word == "always" and p.phone == "AO1")
+
+    def heard(instead: str | None) -> Recognition:
+        hs = tuple(
+            Heard(
+                instead if k == i and instead else accent.phone(p.phone).recognized,
+                p.start,
+                p.end,
+                p.word_index,
+            )
+            for k, p in enumerate(sample.phones)
+        )
+        labels = tuple(sorted({h.ipa for h in hs} | {"æ", "ɑː"}))
+        frames = int(sample.phones[-1].end / 0.02) + 2
+        return Recognition(hs, labels, np.zeros((frames, len(labels))))
+
+    you = replace(sample, phones=tuple(replace(p) for p in sample.phones))  # its own phones
+
+    def substituted(instead: str) -> bool:
+        c = compare(sample, you, accent, (heard(None), heard(instead)))
+        (pair,) = [p for p in c.pairs if p.you is you.phones[i]]
+        return "substituted" in pair.codes
+
+    assert not substituted("ɑː")
+    assert substituted("æ")
