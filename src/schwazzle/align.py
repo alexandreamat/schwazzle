@@ -167,18 +167,21 @@ class _Worker:
 
     def __init__(self, python: list[str], models: list[str]) -> None:
         script = Path(__file__).parent / "mfa" / "worker.py"
+        self.errors = tempfile.TemporaryFile("w+", encoding="utf-8")  # its messages, for the log
         self.process = subprocess.Popen(
             [*python, str(script), *models],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=self.errors,
             text=True,
         )
         self.lines: queue.Queue[str] = queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
         if not self._answer(WORKER_START).get("ready"):
             self.close()
-            raise AlignmentError("the aligner worker didn't start")
+            self.errors.seek(0)
+            last = self.errors.read()[-1500:].strip()
+            raise AlignmentError(f"the aligner worker didn't start: {last or 'no message'}")
 
     def _read(self) -> None:
         assert self.process.stdout is not None
@@ -224,6 +227,7 @@ class _Worker:
 
 _workers: dict[tuple[str, ...], _Worker | None] = {}
 _failed: dict[tuple[str, ...], float] = {}  # when a worker last failed to start
+WARM_TRIES, WARM_PAUSE = 5, 5.0  # starting the worker at warm-up: tries, s between them
 WORKER_RETRY = 60.0  # s before trying to start a worker again (a start can fail on a busy machine)
 
 
@@ -244,8 +248,8 @@ def _worker(
     if python is not None:
         try:
             worker = _Worker(python, models)
-        except (OSError, AlignmentError):
-            log.warning("couldn't start the aligner worker; using the mfa command instead")
+        except (OSError, AlignmentError) as e:
+            log.warning("couldn't start the aligner worker; using the mfa command instead: %s", e)
             _failed[key] = time.monotonic()
     _workers[key] = worker
     return worker
@@ -305,8 +309,14 @@ def warm_up(acoustic_model: str, dictionary: str, g2p_model: str | None) -> None
     """Start the aligner worker now (it takes a while to load), not on the first take."""
     command = shlex.split(os.environ.get(MFA_ENV, "mfa"))
     if command and shutil.which(command[0]) is not None:
-        with _MFA_LOCK:
-            _worker(command, acoustic_model, dictionary, g2p_model)
+        # right after a restart, the last server's worker may still be letting go of MFA's
+        # files: a few tries, a few seconds apart
+        for _ in range(WARM_TRIES):
+            with _MFA_LOCK:
+                _failed.clear()
+                if _worker(command, acoustic_model, dictionary, g2p_model) is not None:
+                    return
+            time.sleep(WARM_PAUSE)
 
 
 def _run(args: list[str], output: Path) -> None:
