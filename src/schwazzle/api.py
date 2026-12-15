@@ -717,7 +717,7 @@ class Practice:
 
     def _melody_voices(self, voice: str) -> list[str]:
         """The voices whose melody yours is compared with besides `voice`'s."""
-        return [v for v in self.accent.melody_voices if v != voice]
+        return [v for v in self.accent.melody_voices if v != voice and v in self.accent.panel]
 
     def profiles(self) -> dict[str, live.Profile]:
         """Every panel voice's vowel space, to place a voice with the one nearest it."""
