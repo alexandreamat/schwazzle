@@ -6,9 +6,9 @@
 // check, and the American habits of that part.
 // Shares the page's globals (index.html, live.js): result, accent, buffers, peaks, C, ...
 
-const lab = { part: "segments", native: null, nativeKey: "", spec: "wide" };
+const lab = { part: "segments", native: null, nativeKey: "" };
 
-const TL = { pad: 0.12, axis: 40, name: 18, wave: 48, spec: 210, row: 20, ticks: 12, gap: 5, minPxs: 200 };
+const TL = { pad: 0.12, axis: 96, name: 18, wave: 48, spec: 180, harm: 150, row: 20, gap: 5, minPxs: 200 };
 
 // Seconds of a speaker's recording from its first word to its last.
 function spokenSpan(analysis) {
@@ -36,18 +36,7 @@ function timeline(panel) {
     <span><i style="background:${TL_FORMANT}"></i>formants measured (F1, F2)</span>
     <span>lines: where words start and end; ticks at the foot: between syllables</span>
     <span>tap a word to hear it</span></div>
-    <div class="chips" role="group" aria-label="Spectrogram"><span class="muted small">Spectrogram:</span>
-      <button class="chip" data-spec="wide" aria-pressed="${lab.spec === "wide"}">Formants: dots on the dark bands</button>
-      <button class="chip" data-spec="narrow" aria-pressed="${lab.spec === "narrow"}">Harmonics: pitch on the lowest line</button></div>
     <div class="tl"></div>`);
-  for (const b of panel.querySelectorAll("[data-spec]")) {
-    b.addEventListener("click", () => {
-      lab.spec = b.dataset.spec;
-      for (const o of panel.querySelectorAll("[data-spec]")) o.setAttribute("aria-pressed", o === b);
-      for (const f of spectrogramFills) f();
-    });
-  }
-  spectrogramFills = [];
   const box = panel.querySelector(".tl"), W = width(panel);
   const who = [["ref", result.reference, "native speaker"], ["you", result.you, "you"]];
   const spans = who.map(([, rec]) => spokenSpan(rec.analysis));
@@ -89,72 +78,82 @@ function voicedRuns(pitch) {
   return runs;
 }
 
+// One speaker: a label column (kept in view when the timeline scrolls sideways) and the
+// graphs, one under the other on the same time scale: the waveform, the formants (wideband
+// spectrogram: the formants as dark bands, the measured ones as dots), the harmonics
+// (narrowband spectrogram: the harmonics as lines, the measured pitch on the lowest), the words.
 function speakerTimeline(who, rec, name, w, t0, pxs) {
   const a = rec.analysis, X = (t) => TL.axis + (t - t0) * pxs, right = w - 4;
   const inner = right - TL.axis;
-  let y = 0, s = "";
-  s += `<text x="0" y="13" style="font-weight:700;fill:${C[who]}">${name}</text>`;
+  let y = 0, s = "", ax = "";
+  ax += `<text x="2" y="13" style="font-weight:700;fill:${C[who]}">${name}</text>`;
   y += TL.name;
   const words = wordsOfAnalysis(a), runs = voicedRuns(a.pitch);
   const step = a.pitch.length > 1 ? a.pitch[1][0] - a.pitch[0][0] : 0.01;
   const top0 = y;
+  const title = (y0, h, text) => { ax += `<text x="4" y="${y0 + h / 2 + 4}" class="muted-t" style="font-size:11px">${text}</text>`; };
   // the waveform, shaded: voiceless where a word is said without pitch, voiced where the
   // pitch was measured, nothing in silence
-  const wave = (y0, h) => {
-    let g = `<svg x="${TL.axis}" y="${y0}" width="${inner}" height="${h}" overflow="hidden">`;
-    for (const wd of words) g += `<rect x="${X(wd.start) - TL.axis}" y="0" width="${(wd.end - wd.start) * pxs}" height="${h}" fill="${TL_VOICELESS}"/>`;
-    for (const r of runs) {
-      const x0 = X(r[0][0] - step / 2) - TL.axis, x1 = X(r.at(-1)[0] + step / 2) - TL.axis;
-      g += `<rect x="${x0}" y="0" width="${x1 - x0}" height="${h}" fill="${C.bg}"/><rect x="${x0}" y="0" width="${x1 - x0}" height="${h}" fill="${TL_VOICED}"/>`;
+  let g = `<svg x="${TL.axis}" y="${y}" width="${inner}" height="${TL.wave}" overflow="hidden">`;
+  for (const wd of words) g += `<rect x="${X(wd.start) - TL.axis}" y="0" width="${(wd.end - wd.start) * pxs}" height="${TL.wave}" fill="${TL_VOICELESS}"/>`;
+  for (const r of runs) {
+    const x0 = X(r[0][0] - step / 2) - TL.axis, x1 = X(r.at(-1)[0] + step / 2) - TL.axis;
+    g += `<rect x="${x0}" y="0" width="${x1 - x0}" height="${TL.wave}" fill="${C.bg}"/><rect x="${x0}" y="0" width="${x1 - x0}" height="${TL.wave}" fill="${TL_VOICED}"/>`;
+  }
+  const buf = buffers[rec.audio_url], h = TL.wave;
+  if (buf) {
+    const d = buf.getChannelData(0), sr = buf.sampleRate, peak = peaks[rec.audio_url] || 1;
+    let top = "", bottom = "";
+    for (let x = 0; x < inner; x++) {
+      const i0 = Math.max(0, Math.floor((t0 + x / pxs) * sr)), i1 = Math.min(d.length, Math.floor((t0 + (x + 1) / pxs) * sr));
+      let lo = 0, hi = 0;
+      for (let i = i0; i < i1; i++) { if (d[i] < lo) lo = d[i]; if (d[i] > hi) hi = d[i]; }
+      top += `${x ? "L" : "M"}${x},${(h / 2 - hi / peak * h / 2).toFixed(1)}`;
+      bottom = `L${x},${(h / 2 - lo / peak * h / 2).toFixed(1)}` + bottom;
     }
-    const buf = buffers[rec.audio_url];
-    if (buf) {
-      const d = buf.getChannelData(0), sr = buf.sampleRate, peak = peaks[rec.audio_url] || 1;
-      let top = "", bottom = "";
-      for (let x = 0; x < inner; x++) {
-        const i0 = Math.max(0, Math.floor((t0 + x / pxs) * sr)), i1 = Math.min(d.length, Math.floor((t0 + (x + 1) / pxs) * sr));
-        let lo = 0, hi = 0;
-        for (let i = i0; i < i1; i++) { if (d[i] < lo) lo = d[i]; if (d[i] > hi) hi = d[i]; }
-        top += `${x ? "L" : "M"}${x},${(h / 2 - hi / peak * h / 2).toFixed(1)}`;
-        bottom = `L${x},${(h / 2 - lo / peak * h / 2).toFixed(1)}` + bottom;
-      }
-      g += `<path d="${top}${bottom}Z" fill="${C.fg}" opacity=".75"/>`;
-    }
-    return g + "</svg>";
-  };
-  s += `<text x="${TL.axis - 4}" y="${y + TL.wave / 2 + 4}" text-anchor="end" class="muted-t" style="font-size:10px">wave</text>`;
-  s += wave(y, TL.wave);
+    g += `<path d="${top}${bottom}Z" fill="${C.fg}" opacity=".75"/>`;
+  }
+  s += g + "</svg>";
+  title(y, TL.wave, "wave");
   y += TL.wave + TL.gap;
-  // one spectrogram on a log frequency scale (image later: addSpectrograms): the harmonics,
-  // with the pitch measured on the lowest, and the formants measured among them
-  const lo = SPEC_BOTTOM, hi = a.settings.formant_ceiling, H = TL.spec, specY = y;
-  const FY = (hz) => H - Math.log(hz / lo) / Math.log(hi / lo) * H;
+  // the two spectrograms, both on a log frequency scale (images later: addSpectrograms)
+  const lo = SPEC_BOTTOM, hi = a.settings.formant_ceiling;
+  const panel = (cls, H, label, marks) => {
+    const y0 = y, FY = (hz) => H - Math.log(hz / lo) / Math.log(hi / lo) * H;
+    s += `<svg class="${cls}" x="${TL.axis}" y="${y0}" width="${inner}" height="${H}" overflow="hidden"><rect width="100%" height="100%" fill="#fff"/><g class="img"></g>${marks(FY)}</svg>`;
+    s += `<rect x="${TL.axis}" y="${y0}" width="${inner}" height="${H}" fill="none" stroke="${C.axis}"/>`;
+    ax += `<text x="4" y="${y0 + 12}" class="muted-t" style="font-size:11px">${label}</text><text x="4" y="${y0 + 25}" class="muted-t" style="font-size:9px">Hz</text>`;
+    for (const hz of [100, 200, 500, 1000, 2000, 5000]) {
+      if (hz >= hi) continue;
+      const ty = y0 + FY(hz);
+      ax += `<line x1="${TL.axis - 3}" x2="${TL.axis}" y1="${ty}" y2="${ty}" stroke="${C.axis}"/><text x="${TL.axis - 5}" y="${ty + 4}" text-anchor="end" class="muted-t" style="font-size:10px">${hz >= 1000 ? hz / 1000 + "k" : hz}</text>`;
+    }
+    y += H + TL.gap;
+    return y0;
+  };
   // the formants where they mean something: in the vowels, the first two (what tells vowels apart)
   const vowels = a.phones.filter((p) => p.word_index >= 0 && phoneInfo(p.phone)?.vowel);
-  let f = "";
-  a.pitch.forEach(([t], i) => {
-    const v = a.vowel?.[i];
-    if (!v || !vowels.some((p) => t >= p.start && t <= p.end)) return;
-    for (const hz of v.slice(0, 2)) if (hz && hz > lo && hz < hi) f += `<circle cx="${(X(t) - TL.axis).toFixed(1)}" cy="${FY(hz).toFixed(1)}" r="1.8" fill="${TL_FORMANT}"/>`;
+  panel("spec-wide", TL.spec, "formants", (FY) => {
+    let f = "";
+    a.pitch.forEach(([t], i) => {
+      const v = a.vowel?.[i];
+      if (!v || !vowels.some((p) => t >= p.start && t <= p.end)) return;
+      for (const hz of v.slice(0, 2)) if (hz && hz > lo && hz < hi) f += `<circle cx="${(X(t) - TL.axis).toFixed(1)}" cy="${FY(hz).toFixed(1)}" r="1.8" fill="${TL_FORMANT}"/>`;
+    });
+    return f;
   });
-  const pitchPath = runs.map((r) => "M" + r.map(([t, hz]) => `${(X(t) - TL.axis).toFixed(1)},${FY(Math.max(lo, hz)).toFixed(1)}`).join("L")).join("");
-  s += `<svg class="spec" x="${TL.axis}" y="${specY}" width="${inner}" height="${H}" overflow="hidden"><rect width="100%" height="100%" fill="#fff"/><g class="img"></g>
-    <path d="${pitchPath}" fill="none" stroke="${TL_PITCH}" stroke-width="2" stroke-linejoin="round"/>${f}</svg>`;
-  s += `<rect x="${TL.axis}" y="${specY}" width="${inner}" height="${H}" fill="none" stroke="${C.axis}"/>`;
-  for (const hz of [100, 200, 500, 1000, 2000, 5000]) {
-    if (hz >= hi) continue;
-    const ty = specY + FY(hz);
-    s += `<line x1="${TL.axis - 3}" x2="${TL.axis}" y1="${ty}" y2="${ty}" stroke="${C.axis}"/><text x="${TL.axis - 5}" y="${ty + 4}" text-anchor="end" class="muted-t" style="font-size:10px">${hz >= 1000 ? hz / 1000 + "k" : hz}</text>`;
-  }
-  s += `<text x="2" y="${specY + H + 2}" class="muted-t" style="font-size:9px">Hz</text>`;
-  y += H + TL.gap;
+  const harmY = panel("spec-narrow", TL.harm, "harmonics", (FY) => {
+    const d = runs.map((r) => "M" + r.map(([t, hz]) => `${(X(t) - TL.axis).toFixed(1)},${FY(Math.max(lo, hz)).toFixed(1)}`).join("L")).join("");
+    return `<path d="${d}" fill="none" stroke="${TL_PITCH}" stroke-width="2" stroke-linejoin="round"/>`;
+  });
   // the words, each tappable to hear it
   for (const wd of words) {
     const x0 = X(wd.start), x1 = X(wd.end);
     s += `<g class="hit" data-tl="1" data-t0="${wd.start}" data-t1="${wd.end}"><rect x="${x0 + 1}" y="${y}" width="${Math.max(1, x1 - x0 - 2)}" height="${TL.row - 3}" rx="4" fill="${C.chip}"/>${label(x0, x1, y + 13, wd.word, "", 12)}</g>`;
   }
-  // a thin line through the whole picture where each word starts and ends; short ticks at the
-  // foot of the spectrogram between syllables
+  ax += `<text x="4" y="${y + 13}" class="muted-t" style="font-size:11px">words</text>`;
+  // a thin line through every graph where each word starts and ends; short ticks at the foot
+  // of the harmonics between syllables
   const edges = new Set();
   for (const wd of words) { edges.add(wd.start.toFixed(3)); edges.add(wd.end.toFixed(3)); }
   for (const t of edges) s += `<line x1="${X(+t)}" x2="${X(+t)}" y1="${top0}" y2="${y + TL.row - 3}" stroke="#7a7a7a" stroke-width="1" opacity=".55" pointer-events="none"/>`;
@@ -163,29 +162,29 @@ function speakerTimeline(who, rec, name, w, t0, pxs) {
     const prev = sylls[i - 1];
     if (!prev || prev.word_index !== sy.word_index) return;
     const t = (prev.end + sy.start) / 2;
-    s += `<line x1="${X(t)}" x2="${X(t)}" y1="${specY + H - 10}" y2="${specY + H}" stroke="#333" stroke-width="1.5" pointer-events="none"/>`;
+    s += `<line x1="${X(t)}" x2="${X(t)}" y1="${harmY + TL.harm - 10}" y2="${harmY + TL.harm}" stroke="#333" stroke-width="1.5" pointer-events="none"/>`;
   });
   y += TL.row + 4;
-  return `<svg viewBox="0 0 ${w} ${y}" width="100%" style="max-width:${w}px;min-width:${w}px;display:block">${s}</svg>`;
+  return `<div class="tlrow"><svg class="tlaxis" viewBox="0 0 ${TL.axis} ${y}" width="${TL.axis}" height="${y}">${ax}</svg>`
+    + `<svg viewBox="${TL.axis} 0 ${w - TL.axis} ${y}" width="${w - TL.axis}" height="${y}" style="display:block;flex:none">${s}</svg></div>`;
 }
 
-const SPEC_BOTTOM = 60;  // Hz, the spectrogram's lowest row (spectrum.LOG_BOTTOM)
+const SPEC_BOTTOM = 60;  // Hz, the spectrograms' lowest row (spectrum.LOG_BOTTOM)
 const spectrogramCache = new Map();  // "attempt/who" -> Promise of {wide, narrow}
-let spectrogramFills = [];  // redraw each speaker's image (the switch: formants or harmonics)
 
 function addSpectrograms(div, who, t0, pxs, rec) {
   const key = `${result.id}/${who}`;
   const url = `${result.spectrograms_url || `/api/attempts/${result.id}/spectrograms`}/${who}`;
   if (!spectrogramCache.has(key)) spectrogramCache.set(key, api(url).catch((e) => { spectrogramCache.delete(key); throw e; }));
-  const fill = () => spectrogramCache.get(key).then((s) => {
-    const svg = div.querySelector(".spec"), sp = s[lab.spec];
-    if (!svg || !sp) return;
-    const h = Number(svg.getAttribute("height"));
-    const x = (sp.start - sp.step / 2 - t0) * pxs;
-    svg.querySelector(".img").innerHTML = `<image href="${spectrogramImage(sp)}" x="${x.toFixed(1)}" y="0" width="${(sp.columns * sp.step * pxs).toFixed(1)}" height="${h}" preserveAspectRatio="none"/>`;
-  }).catch((e) => problem($("drill-status"), "SPECTROGRAM", "The spectrogram couldn't be made: " + e.message));
-  spectrogramFills.push(fill);
-  fill();
+  spectrogramCache.get(key).then((s) => {
+    for (const [cls, sp] of [["spec-wide", s.wide], ["spec-narrow", s.narrow]]) {
+      const svg = div.querySelector("." + cls);
+      if (!svg || !sp) continue;
+      const h = Number(svg.getAttribute("height"));
+      const x = (sp.start - sp.step / 2 - t0) * pxs;
+      svg.querySelector(".img").innerHTML = `<image href="${spectrogramImage(sp)}" x="${x.toFixed(1)}" y="0" width="${(sp.columns * sp.step * pxs).toFixed(1)}" height="${h}" preserveAspectRatio="none"/>`;
+    }
+  }).catch((e) => problem($("drill-status"), "SPECTROGRAM", "The spectrograms couldn't be made: " + e.message));
 }
 
 // A spectrogram as an image: darker where louder (as in Praat), the lowest frequency at the bottom.

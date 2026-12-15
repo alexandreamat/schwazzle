@@ -212,6 +212,8 @@
   body:has(#drill:not([hidden])) { max-width: 1400px; }
   .tl.side { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .tl.scroll { overflow-x: auto; }
+  .tlrow { display: flex; }
+  .tlaxis { position: sticky; left: 0; z-index: 1; flex: none; background: var(--bg); }
   .vlist { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
   .vlist .vrow { display: flex; align-items: center; gap: 6px; }
   .tree-nav { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
