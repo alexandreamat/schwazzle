@@ -6,9 +6,9 @@
 // check, and the American habits of that part.
 // Shares the page's globals (index.html, live.js): result, accent, buffers, peaks, C, ...
 
-const lab = { part: "segments", native: null, nativeKey: "", focus: null, spec: "wide" };
+const lab = { part: "segments", native: null, nativeKey: "", spec: "wide" };
 
-const TL = { pad: 0.12, axis: 40, name: 18, wave: 48, spec: 210, row: 20, ticks: 12, gap: 5, minPxs: 320 };
+const TL = { pad: 0.12, axis: 40, name: 18, wave: 48, spec: 210, row: 20, ticks: 12, gap: 5, minPxs: 200 };
 
 // Seconds of a speaker's recording from its first word to its last.
 function spokenSpan(analysis) {
@@ -34,8 +34,8 @@ function timeline(panel) {
     <span><i style="background:${TL_VOICELESS}"></i>voiceless</span>
     <span><i style="background:${TL_PITCH}"></i>pitch measured (F0)</span>
     <span><i style="background:${TL_FORMANT}"></i>formants measured (F1, F2)</span>
-    <span>ticks: long at words, short at syllables</span>
-    <span>tap a word or a sound to hear it</span></div>
+    <span>lines: where words start and end; ticks at the foot: between syllables</span>
+    <span>tap a word to hear it</span></div>
     <div class="chips" role="group" aria-label="Spectrogram"><span class="muted small">Spectrogram:</span>
       <button class="chip" data-spec="wide" aria-pressed="${lab.spec === "wide"}">Formants: dots on the dark bands</button>
       <button class="chip" data-spec="narrow" aria-pressed="${lab.spec === "narrow"}">Harmonics: pitch on the lowest line</button></div>
@@ -89,41 +89,6 @@ function voicedRuns(pitch) {
   return runs;
 }
 
-const measureCtx = document.createElement("canvas").getContext("2d");
-function textWidth(text, px, serif = false) {
-  measureCtx.font = `${px}px ${serif ? "'Charis SIL', 'Doulos SIL', serif" : getComputedStyle(document.body).fontFamily}`;
-  return measureCtx.measureText(text).width;
-}
-
-// Labels for spans of time (words, sounds), each tappable to hear it: inside its span where it
-// fits; otherwise on a row below, as near as it can, with a slanted line up to its span.
-function spanLabels(items, y, px, cls, serif, box) {
-  const right = [-Infinity, -Infinity, -Infinity, -Infinity, -Infinity];
-  let s = "", rows = 1;
-  for (const it of items) {
-    const w = textWidth(it.text, px, serif) + 6, mid = (it.x0 + it.x1) / 2, inside = w <= it.x1 - it.x0;
-    let g = `<g class="hit" data-tl="1" data-t0="${it.t0}" data-t1="${it.t1}">`;
-    g += box ? `<rect x="${it.x0 + 1}" y="${y + 1}" width="${Math.max(1, it.x1 - it.x0 - 2)}" height="${TL.row - 3}" rx="4" fill="${C.chip}"/>`
-      : `<rect x="${it.x0}" y="${y}" width="${Math.max(1, it.x1 - it.x0)}" height="${TL.row}" fill="transparent"/><line x1="${it.x0}" x2="${it.x0}" y1="${y}" y2="${y + TL.row - 4}" stroke="${C.axis}"/>`;
-    if (inside) {
-      g += `<text x="${mid}" y="${y + TL.row - 6}" text-anchor="middle" class="${cls}" style="font-size:${px}px" pointer-events="none">${esc(it.text)}</text>`;
-    } else {
-      let r = 1, x = 0;
-      for (; r < right.length; r++) {
-        x = Math.max(mid - w / 2, right[r] + 2);
-        if (x - (mid - w / 2) < 24 || r === right.length - 1) break;
-      }
-      right[r] = x + w;
-      rows = Math.max(rows, r + 1);
-      const cx = x + w / 2, ty = y + r * TL.row;
-      g += `<line x1="${mid}" y1="${y + TL.row - 3}" x2="${cx}" y2="${ty + 4}" stroke="${C.axis}" stroke-width="1"/>
-        <text x="${cx}" y="${ty + TL.row - 6}" text-anchor="middle" class="${cls}" style="font-size:${px}px">${esc(it.text)}</text>`;
-    }
-    s += g + "</g>";
-  }
-  return { svg: s, height: rows * TL.row };
-}
-
 function speakerTimeline(who, rec, name, w, t0, pxs) {
   const a = rec.analysis, X = (t) => TL.axis + (t - t0) * pxs, right = w - 4;
   const inner = right - TL.axis;
@@ -164,11 +129,13 @@ function speakerTimeline(who, rec, name, w, t0, pxs) {
   // with the pitch measured on the lowest, and the formants measured among them
   const lo = SPEC_BOTTOM, hi = a.settings.formant_ceiling, H = TL.spec, specY = y;
   const FY = (hz) => H - Math.log(hz / lo) / Math.log(hi / lo) * H;
+  // the formants where they mean something: in the vowels, the first two (what tells vowels apart)
+  const vowels = a.phones.filter((p) => p.word_index >= 0 && phoneInfo(p.phone)?.vowel);
   let f = "";
   a.pitch.forEach(([t], i) => {
     const v = a.vowel?.[i];
-    if (!v) return;
-    for (const hz of v) if (hz && hz > lo && hz < hi) f += `<circle cx="${(X(t) - TL.axis).toFixed(1)}" cy="${FY(hz).toFixed(1)}" r="1.6" fill="${TL_FORMANT}"/>`;
+    if (!v || !vowels.some((p) => t >= p.start && t <= p.end)) return;
+    for (const hz of v.slice(0, 2)) if (hz && hz > lo && hz < hi) f += `<circle cx="${(X(t) - TL.axis).toFixed(1)}" cy="${FY(hz).toFixed(1)}" r="1.8" fill="${TL_FORMANT}"/>`;
   });
   const pitchPath = runs.map((r) => "M" + r.map(([t, hz]) => `${(X(t) - TL.axis).toFixed(1)},${FY(Math.max(lo, hz)).toFixed(1)}`).join("L")).join("");
   s += `<svg class="spec" x="${TL.axis}" y="${specY}" width="${inner}" height="${H}" overflow="hidden"><rect width="100%" height="100%" fill="#fff"/><g class="img"></g>
@@ -181,30 +148,24 @@ function speakerTimeline(who, rec, name, w, t0, pxs) {
   }
   s += `<text x="2" y="${specY + H + 2}" class="muted-t" style="font-size:9px">Hz</text>`;
   y += H + TL.gap;
-  // words, then their sounds
-  const ws = spanLabels(words.map((wd) => ({ x0: X(wd.start), x1: X(wd.end), t0: wd.start, t1: wd.end, text: wd.word })), y, 12, "", false, true);
-  s += ws.svg;
-  y += ws.height;
-  const ps = a.phones.filter((p) => p.word_index >= 0).map((p) => ({ x0: X(p.start), x1: X(p.end), t0: p.start, t1: p.end, text: phoneInfo(p.phone)?.ipa || p.phone }));
-  const pl = spanLabels(ps, y, 13, "ipa", true, false);
-  s += pl.svg;
-  y += pl.height + 2;
-  // the time axis: long ticks where words start and end, short ones between syllables
-  s += `<line x1="${TL.axis}" x2="${right}" y1="${y}" y2="${y}" stroke="${C.axis}"/>`;
-  const major = new Set();
-  for (const wd of words) { major.add(wd.start.toFixed(3)); major.add(wd.end.toFixed(3)); }
-  for (const t of major) {
-    s += `<line x1="${X(+t)}" x2="${X(+t)}" y1="${y}" y2="${y + 9}" stroke="${C.fg}"/>`;
-    s += `<line x1="${X(+t)}" x2="${X(+t)}" y1="${top0}" y2="${specY + H}" stroke="${C.fg}" stroke-width="1" opacity=".12" pointer-events="none"/>`;
+  // the words, each tappable to hear it
+  for (const wd of words) {
+    const x0 = X(wd.start), x1 = X(wd.end);
+    s += `<g class="hit" data-tl="1" data-t0="${wd.start}" data-t1="${wd.end}"><rect x="${x0 + 1}" y="${y}" width="${Math.max(1, x1 - x0 - 2)}" height="${TL.row - 3}" rx="4" fill="${C.chip}"/>${label(x0, x1, y + 13, wd.word, "", 12)}</g>`;
   }
+  // a thin line through the whole picture where each word starts and ends; short ticks at the
+  // foot of the spectrogram between syllables
+  const edges = new Set();
+  for (const wd of words) { edges.add(wd.start.toFixed(3)); edges.add(wd.end.toFixed(3)); }
+  for (const t of edges) s += `<line x1="${X(+t)}" x2="${X(+t)}" y1="${top0}" y2="${y + TL.row - 3}" stroke="#7a7a7a" stroke-width="1" opacity=".55" pointer-events="none"/>`;
   const sylls = result.comparison.prosody?.[who === "ref" ? "reference" : "you"]?.syllables || [];
   sylls.forEach((sy, i) => {
     const prev = sylls[i - 1];
     if (!prev || prev.word_index !== sy.word_index) return;
     const t = (prev.end + sy.start) / 2;
-    s += `<line x1="${X(t)}" x2="${X(t)}" y1="${y}" y2="${y + 5}" stroke="${C.axis}"/>`;
+    s += `<line x1="${X(t)}" x2="${X(t)}" y1="${specY + H - 10}" y2="${specY + H}" stroke="#333" stroke-width="1.5" pointer-events="none"/>`;
   });
-  y += TL.ticks;
+  y += TL.row + 4;
   return `<svg viewBox="0 0 ${w} ${y}" width="100%" style="max-width:${w}px;min-width:${w}px;display:block">${s}</svg>`;
 }
 
@@ -466,91 +427,49 @@ function drawScoreboard() {
   }
   const n = lab.native?.grade, who = lab.native?.voice ? esc(lab.native.voice) : "another native voice";
   const status = !lab.native ? '<span class="muted spin small">measuring a native voice…</span>' : lab.native.error ? `<span class="bad-t small">${esc(lab.native.error)}</span>` : "";
-  const maxCost = Math.max(1, ...Object.values(g.dimensions).map((d) => d.cost), ...(n ? Object.values(n.dimensions).map((d) => d.cost) : []));
-  const bar = (v, typical) => `<span class="gbar"><i style="width:${Math.min(100, v / maxCost * 100)}%"></i>${typical != null ? `<b style="left:${Math.min(100, typical / maxCost * 100)}%" title="typical native"></b>` : ""}</span>`;
-  const rows = scoreRows(tree).map((r) => {
+  const rows = scoreRows(tree), f = g.fitted || {};
+  const color = (id) => SB_COLORS[rootOf(tree, id)] || C.axis;
+  // D as one bar: each measure's cost a block, in its group's color
+  const W = 640, scale = Math.max(1.3, g.total, g.typical_total) * 1.05, X = (v) => 4 + v / scale * (W - 8);
+  let bar = "", x = 0;
+  for (const r of rows.filter((r) => r.dim)) {
+    const c = g.dimensions[r.id].cost;
+    if (c <= 0) continue;
+    bar += `<rect data-dim="${r.id}" x="${X(x)}" y="16" width="${Math.max(1, X(x + c) - X(x) - 1)}" height="22" fill="${color(r.id)}" style="cursor:pointer"><title>${esc(r.dim.name)}: cost ${num(c)}</title></rect>`;
+    x += c;
+  }
+  const mark = (v, text, y, col) => `<line x1="${X(v)}" x2="${X(v)}" y1="10" y2="44" stroke="${col}" stroke-width="2"/><text x="${X(v)}" y="${y}" text-anchor="middle" class="small" style="fill:${col}">${text}</text>`;
+  bar += mark(g.typical_total, `typical native ${num(g.typical_total)}`, 58, C.ref) + mark(1, "D = 1: 50%", 8, C.axis);
+  const legend = tree.groups.filter((x) => !x.parent).map((x) => `<span><i style="background:${color(x.id)}"></i>${esc(x.name)}</span>`).join("");
+  const rowHtml = rows.map((r) => {
     const y = r.dim ? g.dimensions[r.id] : g.parts[r.id], m = r.dim ? n?.dimensions[r.id] : n?.parts[r.id];
     const cells = r.dim
-      ? `<td>${y.raw == null ? '<span class="muted">not measured</span>' : num(y.raw)}</td><td>${num(y.spread, 3)}</td><td>${num(y.distance)}</td><td>${num(y.weight)}</td>`
-      : `<td colspan="4" class="small muted">Σ cost of its parts</td>`;
-    return `<tr class="${r.dim ? "gdim" : "ggroup"}" data-dim="${r.id}" style="--depth:${r.depth}"><td class="gname">${esc(r.dim ? r.dim.name : r.group.name)} →</td>${cells}
-      <td class="gcost">${num(y.cost)} ${bar(y.cost, y.typical)}</td><td>${num(y.typical)}</td><td class="gscore you-t">${num(y.score, 0)}</td><td class="gscore ref-t">${m ? num(m.score, 0) : ""}</td></tr>`;
+      ? `<td title="${esc(r.dim.unit)}">${y.raw == null ? '<span class="muted">not measured</span>' : num(y.raw)}</td><td>÷ ${num(y.spread, 3)} = ${num(y.distance)}</td><td>× ${num(y.weight)}</td>`
+      : `<td colspan="3" class="small muted">its parts added up</td>`;
+    return `<tr class="${r.dim ? "gdim" : "ggroup"}" data-dim="${r.id}" style="--depth:${r.depth}"><td class="gname"><i class="dot" style="background:${color(r.id)}"></i>${esc(r.dim ? r.dim.name : r.group.name)}</td>${cells}
+      <td class="gcost">= ${num(y.cost)}</td><td>${num(y.typical)}</td><td class="gscore you-t">${num(y.score, 0)}%</td><td class="gscore ref-t">${m ? num(m.score, 0) + "%" : ""}</td></tr>`;
   }).join("");
-  const f = g.fitted || {};
   panel.innerHTML = `<h3>Accent score: <span class="you-t">${num(g.score, 0)}%</span> native ${n ? `<span class="small">(${who}, a native voice judged the same way: <span class="ref-t">${num(n.score, 0)}%</span>)</span>` : status}</h3>
-    <p class="small muted" style="margin-top:-6px">As American listeners would rate it: fitted to 1,143 listeners' ratings of learners of 95 languages; on learners it never saw it agrees with them at r = ${num(f.learners_left_out_r)}.</p>
-    <h4 style="margin:10px 0 4px">What makes up your accent</h4>
-    <div class="sunburst-wrap">${sunburst(g, tree)}</div>
-    <details class="gcalc"><summary>How the score is calculated</summary>
-    <div class="gformula">
-      <div><b>Score</b> = 100 ÷ (1 + <i>D</i><sup><i>k</i></sup>) = 100 ÷ (1 + ${num(g.total)}<sup>${num(g.slope)}</sup>) = <b class="you-t">${num(g.score, 1)}%</b></div>
-      <div><i>D</i> = Σ cost = ${num(g.total)} (a typical native: ${num(g.typical_total)}). <i>D</i> = 0: 100%; <i>D</i> = 1: 50%. <i>k</i> = ${num(g.slope)}: how steeply the score falls as <i>D</i> grows.</div>
-      <div><b>Cost</b> of a part = <i>w</i> × <i>d</i>; <i>d</i> = measured ÷ <i>σ</i>: how far you are from the model voice, in natives' spreads (<i>σ</i>: how much the bench's American natives differ on it). 0: a perfect match.</div>
-      <div><b>Score alone</b> of a part = the same formula with only that part yours and the rest a typical native's.</div>
-      <div class="small muted"><i>σ</i>: the bench's ${f.natives ?? "?"} American natives. <i>w</i>, <i>k</i>: fitted to how native-like American listeners rated ${f.speakers ?? "?"} speakers (Wieling et al. 2014). Learners, each predicted by a fit that never saw them: r = ${num(f.learners_left_out_r)}; never saw their language family: r = ${num(f.families_learners_left_out_r)}.</div>
-    </div>
+    <p class="small muted" style="margin-top:-6px">As American listeners would rate it: fitted to 1,143 listeners' ratings of learners of 95 languages; on learners it never saw, it agrees with them at r = ${num(f.learners_left_out_r)}.</p>
+    <h4 style="margin:12px 0 2px">1. Your total distance <i>D</i> = ${num(g.total)}, made of these parts</h4>
+    <div class="legend small">${legend}<span>tap a part to open it</span></div>
+    <svg class="dbar" viewBox="0 0 ${W} 62" style="max-width:${W}px;width:100%">${bar}</svg>
+    <h4 style="margin:12px 0 2px">2. Into the score</h4>
+    <div class="gformula"><div><b>Score</b> = 100 ÷ (1 + <i>D</i><sup><i>k</i></sup>) = 100 ÷ (1 + ${num(g.total)}<sup>${num(g.slope)}</sup>) = <b class="you-t">${num(g.score, 1)}%</b>. <span class="muted small"><i>D</i> = 0: 100%; <i>D</i> = 1: 50%; <i>k</i> = ${num(g.slope)}: how fast it falls.</span></div></div>
+    <h4 style="margin:12px 0 2px">3. Each part's cost</h4>
+    <p class="small muted" style="margin:0 0 6px">Measured (0: exactly like the model voice) ÷ how much American natives differ on it (σ) = how far you are, in natives' spreads; × how much listeners care about it (weight) = its cost. <b>Alone</b>: your score if only that part were yours and the rest a typical native's. Tap a part to open it.</p>
     <div class="gtable"><table class="grade">
-      <thead><tr><th>part</th><th>measured</th><th>÷ <i>σ</i></th><th>= <i>d</i></th><th>× <i>w</i></th><th>= cost <span class="legend-dot"></span></th><th>typical native</th><th class="you-t">score alone</th><th class="ref-t">${n ? "native" : ""}</th></tr></thead>
-      <tbody>${rows}</tbody>
-      <tfoot><tr class="ggroup"><td class="gname">Total <i>D</i></td><td colspan="4"></td><td class="gcost">${num(g.total)}</td><td>${num(g.typical_total)}</td><td class="gscore you-t">${num(g.score, 0)}</td><td class="gscore ref-t">${n ? num(n.score, 0) : ""}</td></tr></tfoot>
-    </table></div></details>`;
-  if (lab.calcOpen) panel.querySelector("details").open = true;
-  panel.querySelector("details").addEventListener("toggle", (e) => { lab.calcOpen = e.target.open; });
-  for (const tr of panel.querySelectorAll("[data-dim]")) tr.addEventListener("click", () => openPart(tr.dataset.dim, true));
-  for (const el of panel.querySelectorAll("[data-node]")) {
-    el.addEventListener("click", () => {
-      const id = el.dataset.node;
-      if (id === "@up") lab.focus = parentOf(tree, lab.focus);
-      else if (kidsOf(tree, id).length) lab.focus = id;
-      drawScoreboard();
-      if (id !== "@up") openPart(id, !kidsOf(tree, id).length);
-    });
-  }
+      <thead><tr><th>part</th><th>measured</th><th>÷ σ = distance</th><th>× weight</th><th>= cost</th><th>typical native</th><th class="you-t">alone</th><th class="ref-t">${n ? "native voice" : ""}</th></tr></thead>
+      <tbody>${rowHtml}</tbody>
+      <tfoot><tr class="ggroup"><td class="gname">Total <i>D</i></td><td colspan="3"></td><td class="gcost">= ${num(g.total)}</td><td>${num(g.typical_total)}</td><td class="gscore you-t">${num(g.score, 0)}%</td><td class="gscore ref-t">${n ? num(n.score, 0) + "%" : ""}</td></tr></tfoot>
+    </table></div>
+    <p class="small muted">σ: the bench's ${f.natives ?? "?"} American natives. Weights and <i>k</i>: fitted to how native-like American listeners rated ${f.speakers ?? "?"} speakers (Wieling et al. 2014). Learners, each predicted by a fit that never saw them: r = ${num(f.learners_left_out_r)}; never saw their language family: r = ${num(f.families_learners_left_out_r)}.</p>`;
+  for (const el of panel.querySelectorAll("[data-dim]")) el.addEventListener("click", () => openPart(el.dataset.dim, true));
 }
-
-// ---------- the makeup of the accent: a sunburst of the costs ----------
 
 const SB_COLORS = { segments: "#4e79a7", prosody: "#b07aa1", fluency: "#59a14f" };
-const kidsOf = (tree, id) => (id == null ? tree.groups.filter((x) => !x.parent).map((x) => x.id)
-  : [...tree.groups.filter((x) => x.parent === id).map((x) => x.id), ...tree.dimensions.filter((d) => d.group === id).map((d) => d.id)]);
 const parentOf = (tree, id) => tree.groups.find((x) => x.id === id)?.parent ?? tree.dimensions.find((d) => d.id === id)?.group ?? null;
-const nameOf = (tree, id) => (tree.groups.find((x) => x.id === id) || tree.dimensions.find((d) => d.id === id)).name;
 function rootOf(tree, id) { let r = id; while (parentOf(tree, r)) r = parentOf(tree, r); return r; }
-
-// Each part's share of your total cost (D): the inner ring the parts of what's in focus, the
-// outer one their parts. Tap a part to open it (and its tab); tap the middle to go back out.
-function sunburst(g, tree) {
-  const focus = lab.focus, R = 132, r0 = 50, r1 = 92, S = 2 * R + 8, c = S / 2;
-  const cost = (id) => Math.max(0, (g.parts[id] ?? g.dimensions[id]).cost);
-  const score = (id) => (g.parts[id] ?? g.dimensions[id]).score;
-  const pt = (a, r) => `${(c + r * Math.sin(a)).toFixed(2)},${(c - r * Math.cos(a)).toFixed(2)}`;
-  const arc = (a0, a1, ri, ro) => {
-    if (a1 - a0 >= 2 * Math.PI - 1e-6) a1 = a0 + 2 * Math.PI - 1e-4;
-    const big = a1 - a0 > Math.PI ? 1 : 0;
-    return `M${pt(a0, ro)}A${ro},${ro} 0 ${big} 1 ${pt(a1, ro)}L${pt(a1, ri)}A${ri},${ri} 0 ${big} 0 ${pt(a0, ri)}Z`;
-  };
-  const shade = (id, k) => `color-mix(in srgb, ${SB_COLORS[rootOf(tree, id)] || C.axis} ${100 - k * 16}%, #fff)`;
-  const ring = kidsOf(tree, focus), total = ring.reduce((a, id) => a + cost(id), 0);
-  let s = "", a = 0, legend = "";
-  ring.forEach((id, i) => {
-    const share = total ? cost(id) / total : 1 / ring.length, a1 = a + share * 2 * Math.PI, col = shade(id, focus ? i : 0);
-    s += `<path data-node="${id}" d="${arc(a, a1, r0, r1)}" fill="${col}"><title>${esc(nameOf(tree, id))}: ${Math.round(share * 100)}% of your accent, ${num(score(id), 0)}% alone</title></path>`;
-    const kids = kidsOf(tree, id), kt = kids.reduce((x, k) => x + cost(k), 0);
-    let b = a;
-    kids.forEach((k, j) => {
-      const b1 = b + (kt ? cost(k) / kt : 1 / kids.length) * (a1 - a);
-      s += `<path data-node="${k}" d="${arc(b, b1, r1 + 2, R)}" fill="${shade(k, j + 1)}"><title>${esc(nameOf(tree, k))}: ${num(score(k), 0)}% alone</title></path>`;
-      b = b1;
-    });
-    legend += `<li data-node="${id}"><i style="background:${col}"></i><span>${esc(nameOf(tree, id))}</span><b>${Math.round(share * 100)}%</b><span class="muted small">${num(score(id), 0)}% alone</span></li>`;
-    a = a1;
-  });
-  const center = focus
-    ? `<g data-node="@up" style="cursor:pointer"><circle cx="${c}" cy="${c}" r="${r0 - 3}" fill="${C.chip}"/><text x="${c}" y="${c - 4}" text-anchor="middle" style="font-weight:700">${esc(nameOf(tree, focus))}</text><text x="${c}" y="${c + 14}" text-anchor="middle" class="muted-t small">↑ back</text></g>`
-    : `<text x="${c}" y="${c + 2}" text-anchor="middle" style="font-size:24px;font-weight:700;fill:${C.you}">${num(g.score, 0)}%</text><text x="${c}" y="${c + 20}" text-anchor="middle" class="muted-t" style="font-size:11px">native</text>`;
-  return `<svg class="sunburst" viewBox="0 0 ${S} ${S}" width="${S}" height="${S}">${s}${center}</svg>
-    <div><p class="small muted" style="margin:0 0 6px">${focus ? `Inside ${esc(nameOf(tree, focus))}` : "Your accent"}: each part's share of what keeps you from sounding native. Tap one to open it.</p><ul class="makeup">${legend}</ul></div>`;
-}
 
 // What one dimension measured in this take: its unit and formula, the calculation with this
 // take's numbers, and the sounds, words or pauses counted (red: against you), each to hear.
