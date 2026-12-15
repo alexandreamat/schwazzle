@@ -620,13 +620,15 @@ function fillDrillItems() {
   $("drill-own").addEventListener("change", () => drillText($("drill-own").value.trim()));
 }
 
-// What can be chosen at a level: word lists for Word, texts with sentences for Phrase.
+// What can be chosen at a level: what has words to say one by one (a word list) for Word,
+// what has sentences for Phrase; an item with both is in both.
 const hasSentence = (it) => sentencesOf(it.text).some(isSentence);
+const hasWordList = (it) => sentencesOf(it.text).some((x) => !isSentence(x));
 function listDrillItems(kind) {
   const sel = $("drill-item");
   sel.innerHTML = "";
   for (const g of accent.groups) {
-    const its = g.items.filter((it) => hasSentence(it) === (kind === "phrases"));
+    const its = g.items.filter(kind === "phrases" ? hasSentence : hasWordList);
     if (!its.length) continue;
     const og = document.createElement("optgroup");
     og.label = g.name;
@@ -671,7 +673,7 @@ function openDrill(kind, start = null) {  // start: {item, own, text} to open on
     // each level keeps its own choice
     drill.state[drill.kind] = { item: $("drill-item").value, own: $("drill-own").value, text: drill.text };
     listDrillItems(kind);
-    const first = kind === "phrases" ? accent.groups.flatMap((g) => g.items).find(hasSentence) : null;
+    const first = kind === "phrases" ? accent.groups.flatMap((g) => g.items).find((it) => hasSentence(it) && !hasWordList(it)) : null;
     const st = start || drill.state[kind] || { item: (first || accent.groups[0].items[0]).id, own: "", text: first ? sentencesOf(first.text).find(isSentence) : null };
     $("drill-item").value = st.item;
     $("drill-own").value = st.own;
