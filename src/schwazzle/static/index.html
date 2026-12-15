@@ -1070,7 +1070,6 @@ let take = null;
 function keepTake(blob, name) {
   if (blob.size < 2000) return showError($("status"), "The recording is empty. Try again, a little longer.");
   take = { blob, name, text: currentText() };
-  saveTake("check", take);
   if ($("take-audio").src) URL.revokeObjectURL($("take-audio").src);
   $("take-audio").src = URL.createObjectURL(blob);
   $("take").hidden = false;
@@ -1100,6 +1099,7 @@ async function submit(blob, name) {
   form.append("mergers", mergersSetting().join(","));
   try {
     const r = await api("/api/attempt", { method: "POST", body: form });
+    saveTake("check", { blob, name, text: currentText() });  // only takes that worked
     await showResults(r);
     setStatus($("status"), "");
     go(3);

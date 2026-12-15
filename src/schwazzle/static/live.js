@@ -519,9 +519,7 @@ function endTake(take, end) {
 
 const WORD_TIMEOUT = 4000;  // ms for the server to measure a word
 function measureTry(t0, t1) {
-  const audio = heard(live, t0, t1), t = targetsOfKind()[gym.target];
-  saveTake("gym", { blob: audio, kind: gym.kind, ipa: t.ipa });
-  return measureAudio(audio);
+  return measureAudio(heard(live, t0, t1));
 }
 
 LAST.gym = async (take, status) => {
@@ -546,7 +544,10 @@ async function measureAudio(audio) {
     if (n !== gym.try) return;
     gym.vowel = r.points.length ? r.points : null;
     showTry(audio, t);
-    if (r.points.length) setStatus(status, "");
+    if (r.points.length) {
+      setStatus(status, "");
+      saveTake("gym", { blob: audio, kind: gym.kind, ipa: t.ipa });  // only takes that worked
+    }
     else problem(status, "NO-VOWEL", `I couldn't measure the vowel of “${t.example}” in that. Say it again, a little louder.`);
   } catch (e) {
     if (n === gym.try) problem(status, e.code, e.message);
@@ -807,7 +808,6 @@ LAST.drill = async (take) => {
 };
 
 async function drillSubmit(take, from = "") {  // from: what the take is, said before an error
-  saveTake("drill", { blob: take.blob, name: take.name, text: drill.text });
   const form = new FormData();
   form.append("audio", take.blob, take.name);
   form.append("text", drill.text);
@@ -817,6 +817,7 @@ async function drillSubmit(take, from = "") {  // from: what the take is, said b
   setStatus($("drill-status"), "");  // the button says Processing
   try {
     const r = await api("/api/attempt", { method: "POST", body: form });
+    saveTake("drill", { blob: take.blob, name: take.name, text });  // only takes that worked
     await Promise.all([decode(r.reference.audio_url), decode(r.you.audio_url)]);
     if (visit !== drill.visit || text !== drill.text) return;  // left, or chose another text
     drill.prev = drill.result;
