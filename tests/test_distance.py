@@ -119,3 +119,37 @@ def test_the_tree_adds_up() -> None:
     assert set(tree["segments"]) == set(tree["vowels"]) | set(tree["consonants"]) | {"insertions"}
     every = [d for g in ("segments", "prosody", "fluency") for d in tree[g]]
     assert sorted(every) == sorted(d.id for d in distance.DIMENSIONS)
+
+
+def test_the_makeup_shares_the_gap_and_groups_what_was_heard(sample: Analysis) -> None:
+    """Every sound of the most frequent consonant heard as [x]: the gap is all consonants', and
+    its finding is that sound said as [x] in all its tokens."""
+    c = compare(sample, sample)
+    base = c.accent.base
+    consonants = [p for p in c.pairs if p.ref and not c.accent.is_vowel(p.ref.phone)]
+    counts: dict[str, int] = {}
+    for p in consonants:
+        counts[base(p.ref.phone)] = counts.get(base(p.ref.phone), 0) + 1  # type: ignore[union-attr]
+    sound = max(counts, key=lambda k: counts[k])
+    pairs = tuple(
+        replace(
+            p,
+            checked=True,
+            heard="x" if base(p.ref.phone) == sound else p.heard,
+            codes=("substituted",) if base(p.ref.phone) == sound else (),
+        )
+        if p.ref and not c.accent.is_vowel(p.ref.phone)
+        else p
+        for p in c.pairs
+    )
+    c = replace(c, pairs=pairs)
+    measures = distance.explain(c)
+    assert c.accent.scoring is not None
+    grade = c.accent.scoring.grade({k: m.raw for k, m in measures.items()}, distance.tree())
+    m = distance.makeup(grade, measures, c)
+    assert m["dimensions"]["consonant_substitutions"]["share"] > 0.5
+    assert m["groups"]["consonants"]["share"] == pytest.approx(
+        sum(m["dimensions"][d]["share"] for d in distance.tree()["consonants"]), abs=1e-3
+    )
+    (f,) = m["dimensions"]["consonant_substitutions"]["findings"]
+    assert f["heard"] == "[x]" and f["count"] == f["of"] == counts[sound]

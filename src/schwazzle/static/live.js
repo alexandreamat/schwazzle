@@ -4,7 +4,7 @@
 // playSpan, renderers. All measuring is done by the server; this only streams the microphone
 // and draws what comes back.
 
-const SCREENS = ["home", "gym", "drill", "check", "habits", "bench"];
+const SCREENS = ["home", "accent", "gym", "drill", "check", "habits", "bench"];
 let checkCarry = null;  // a take to open the full check on (from a drill, or back to it)
 
 function showScreen(id) {
@@ -21,6 +21,7 @@ function route() {
   else if (h === "words" || h === "phrases") openDrill(h);
   else if (h === "lab") openDrill(drill.kind);
   else if (h === "habits") openHabits();  // habits.js
+  else if (h === "accent") openAccent();  // accent.js
   else if (h === "bench") openBench();  // bench.js
   else if (h === "check") {  // each page starts afresh, unless a take is brought to it
     showScreen("check");

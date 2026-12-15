@@ -15,6 +15,7 @@ terms of mispronunciation detection.
 """
 
 import math
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -190,11 +191,64 @@ def report(c: Comparison) -> dict[str, Any]:
     measures = explain(c)
     raw = {k: m.raw for k, m in measures.items()}
     model = c.accent.scoring
+    grade = model.grade(raw, tree()) if model else None
     return {
         "dimensions": to_dict(),
         "evidence": {k: m.to_dict() for k, m in measures.items()},
-        "grade": model.grade(raw, tree()) if model else None,
+        "grade": grade,
+        "makeup": makeup(grade, measures, c) if grade else None,
     }
+
+
+def makeup(grade: dict[str, Any], measures: dict[str, Measure], c: Comparison) -> dict[str, Any]:
+    """What the take's gap to the natives is made of. Each dimension's gap: its cost above a
+    typical native's (none below); a group's: the sum of its dimensions'; each with its share
+    of the whole gap. And each dimension's findings: the sounds or words it counted against
+    you, grouped by what was heard (a sound said as another, in how many of its tokens), the
+    most frequent first."""
+    gaps = {k: max(0.0, v["cost"] - v["typical"]) for k, v in grade["dimensions"].items()}
+    whole = sum(gaps.values())
+
+    def share(g: float) -> float:
+        return round(g / whole, 4) if whole > 0 else 0.0
+
+    groups = {g: sum(gaps[d] for d in ds if d in gaps) for g, ds in tree().items()}
+    tokens = Counter(
+        _sound(p, c) for p in c.pairs if p.ref is not None and p.you is not None and p.checked
+    )
+    return {
+        "gap": round(whole, 4),
+        "groups": {g: {"gap": round(x, 4), "share": share(x)} for g, x in groups.items()},
+        "dimensions": {
+            k: {"gap": round(x, 4), "share": share(x), "findings": _findings(measures[k], tokens)}
+            for k, x in gaps.items()
+        },
+    }
+
+
+def _findings(m: Measure, tokens: Counter[str]) -> list[dict[str, Any]]:
+    """The rows counted against you, grouped: by expected and heard sound for single sounds
+    (with how many tokens that sound had), by what was heard for insertions, else as one
+    group of words."""
+    hits = [r for r in m.rows if r.hit]
+    if not hits:
+        return []
+    by_sound = m.columns == TOKEN_COLUMNS or m.columns[:1] == ("word",) and len(m.columns) == 2
+    groups: dict[tuple[str, ...], list[Row]] = {}
+    for r in hits:
+        groups.setdefault(tuple(r.cells[1:]) if by_sound else (), []).append(r)
+    out = []
+    for key, rows in groups.items():
+        out.append(
+            {
+                "expected": key[0] if len(key) == 2 else None,
+                "heard": key[-1] if key else None,
+                "count": len(rows),
+                "of": tokens.get(key[0]) if len(key) == 2 else None,
+                "rows": [r.to_dict() for r in rows],
+            }
+        )
+    return sorted(out, key=lambda f: -int(f["count"]))
 
 
 def to_dict() -> dict[str, Any]:

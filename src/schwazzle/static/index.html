@@ -76,6 +76,26 @@
   .say:empty { display: none; }
   .say:has(b) { font-weight: 400; }
   .say b, #drill-ipa b { font-weight: 800; color: var(--ref); }
+  /* Your accent (accent.js) */
+  .acc-text { font-size: 1.2rem; line-height: 1.55; padding: 14px 16px; margin: 12px 0; border-radius: 14px; background: var(--soft); border: 2px solid var(--line); }
+  .acc-big { font-size: 3rem; font-weight: 750; line-height: 1; margin: 6px 0 4px; }
+  .acc-big span { font-size: 1.3rem; font-weight: 600; }
+  .acc-i { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--muted); background: none; color: var(--muted); font-size: .72rem; font-weight: 600; vertical-align: 2px; margin-left: 4px; }
+  .acc-donut { margin: 6px 0; }
+  .acc-keys { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; }
+  .acc-key { background: var(--chip); color: var(--fg); font-weight: 500; padding: 6px 10px; font-size: .9rem; }
+  .acc-key[aria-pressed="true"] { outline: 2px solid var(--fg); }
+  .acc-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+  .acc-panel { border: 2px solid; }
+  .acc-crumbs .link { padding: 0; font-size: inherit; }
+  .acc-bar { display: block; width: 100%; text-align: left; background: none; color: var(--fg); font-weight: 400; padding: 8px 0; }
+  .acc-track { display: block; height: 9px; border-radius: 5px; background: var(--meter); overflow: hidden; margin-top: 4px; }
+  .acc-track i { display: block; height: 100%; border-radius: 5px; }
+  .acc-find { padding: 10px 0; border-top: 1px solid var(--line); }
+  .acc-words { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; }
+  .acc-word button { padding: 3px 8px; font-size: .8rem; margin-left: 4px; }
+  .acc-word button.r { background: var(--ref); }
+  .acc-word button.y { background: var(--you); }
   .nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
 
   /* Errors: a calm box with what happened and what to do. */
@@ -333,12 +353,29 @@
 <!-- Home -->
 <section id="home" hidden>
   <div class="levels">
+    <a class="level" href="#/accent"><span class="icon">🍩</span><h3>Your accent</h3><p>Read one paragraph: what your accent is made of</p></a>
     <a class="level" href="#/vowels"><span class="icon">🎯</span><h3>Vowels</h3><p>Live vowel chart</p></a>
     <a class="level" href="#/diphthongs"><span class="icon">🌊</span><h3>Diphthongs</h3><p>Live vowel movement</p></a>
     <a class="level" href="#/lab"><span class="icon">🔬</span><h3>Lab</h3><p>Say a word or a phrase: every part of your accent</p></a>
     <a class="level" href="#/habits"><span class="icon">🧭</span><h3>Accentometer</h3><p>Read until it knows your habits</p></a>
     <a class="level" href="#/bench"><span class="icon">⚖️</span><h3>Bench</h3><p>Natives and learners: do the distances predict the classifier?</p></a>
   </div>
+</section>
+<!-- Your accent: one paragraph, the score and its makeup (accent.js) -->
+<section id="accent" hidden>
+  <div id="acc-read">
+    <h2>How native do you sound?</h2>
+    <p class="small muted" style="margin:0">Read this out loud, at your usual pace.</p>
+    <p class="acc-text" id="acc-text"></p>
+    <div class="row">
+      <button class="grow rec" id="acc-rec">Record</button>
+      <button class="secondary" id="acc-cancel" hidden>✕ Cancel</button>
+    </div>
+    <div id="acc-status" class="status"></div>
+    <p class="small muted">🔒 Your recordings stay yours. Nothing is shared.</p>
+  </div>
+  <div id="acc-result" hidden></div>
+  <button class="last" data-last="accent" data-status="acc-status">↺ last take</button>
 </section>
 <!-- The bench page: the voice bench's speakers (bench.js) -->
 <section id="bench" hidden>
@@ -2102,5 +2139,6 @@ addEventListener("DOMContentLoaded", () => init().catch((e) => showError($("stat
 <script src="/static/bench.js?v=__V__"></script>
 <script src="/static/score.js?v=__V__"></script>
 <script src="/static/habits.js?v=__V__"></script>
+<script src="/static/accent.js?v=__V__"></script>
 </body>
 </html>
