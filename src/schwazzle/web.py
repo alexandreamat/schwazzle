@@ -82,6 +82,11 @@ class RatingRequest(BaseModel):
     rating: float | None  # 0 to 100: how American the speaker sounds; None forgets it
 
 
+class TodayRequest(BaseModel):
+    sound: str | None = None  # the IPA symbol to practice; None: phrases only
+    seed: str = ""  # varies the choice (the day)
+
+
 class NativeRequest(BaseModel):
     text: str
     voice: str | None = None
@@ -215,6 +220,10 @@ def create_app(practice: Practice) -> FastAPI:
             lambda r: {"attempt": r.id},
         )
         return with_urls(result.to_dict(), "reference", "you")
+
+    @app.post("/api/today")
+    def today(req: TodayRequest) -> dict[str, Any]:
+        return _guard(lambda: practice.today(req.sound, req.seed)).to_dict()
 
     @app.post("/api/native")
     def native(req: NativeRequest) -> dict[str, Any]:

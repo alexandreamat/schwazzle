@@ -63,6 +63,7 @@ async function accentSubmit(take, from = "") {
     saveTake("accent", { blob: take.blob, name: take.name, text: take.text });  // only takes that worked
     await Promise.all([decode(r.reference.audio_url), decode(r.you.audio_url)]);
     acc.result = r;
+    tdTestDone(r);  // today.js: kept, and the week's focus
     acc.path = [];
     acc.info = null;
     drawAccent();
@@ -105,7 +106,7 @@ function drawAccent() {
     <div class="row"><button class="grow" id="acc-start">Start practicing</button></div>`;
   for (const s of box.querySelectorAll("[data-slice]")) s.addEventListener("click", () => { acc.path = [s.dataset.slice]; drawAccent(); });
   $("acc-more").addEventListener("click", () => { checkCarry = r; location.hash = "#/check"; });
-  $("acc-start").addEventListener("click", () => { location.hash = "#/habits"; });
+  $("acc-start").addEventListener("click", () => { location.hash = "#/"; });
   bindInfo(box);
   drawDetail();
   shown();

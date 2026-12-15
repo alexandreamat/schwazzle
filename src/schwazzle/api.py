@@ -47,6 +47,7 @@ from schwazzle import (
     stress,
     tts,
 )
+from schwazzle import today as today_
 from schwazzle.accent import Accent, Habit
 from schwazzle.align import (
     AlignerMissing,
@@ -544,6 +545,12 @@ class Practice:
                 "and in order, somewhere quiet, then try again.",
             ) from e
         return self._judge(folder, text, voice, sorted(set(mergers)), ref, alignment)
+
+    def today(self, sound: str | None, seed: str) -> today_.Material:
+        """Words and phrases to practice `sound` (an IPA symbol; None: phrases only) today."""
+        if self._pronunciations is None:
+            self._pronunciations = dictionary_pronunciations(self.accent.aligner.dictionary)
+        return today_.material(self.accent, self._pronunciations, sound, seed)
 
     def native_check(
         self, text: str, voice: str | None = None, mergers: Iterable[str] = ()

@@ -216,14 +216,38 @@ def makeup(grade: dict[str, Any], measures: dict[str, Measure], c: Comparison) -
     tokens = Counter(
         _sound(p, c) for p in c.pairs if p.ref is not None and p.you is not None and p.checked
     )
+    dims = {
+        k: {"gap": round(x, 4), "share": share(x), "findings": _findings(measures[k], tokens)}
+        for k, x in gaps.items()
+    }
     return {
         "gap": round(whole, 4),
         "groups": {g: {"gap": round(x, 4), "share": share(x)} for g, x in groups.items()},
-        "dimensions": {
-            k: {"gap": round(x, 4), "share": share(x), "findings": _findings(measures[k], tokens)}
-            for k, x in gaps.items()
-        },
+        "dimensions": dims,
+        "habits": _habits(dims),
     }
+
+
+def _habits(dims: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """The single things to practice, the costliest first: each finding of a dimension, with
+    the dimension's share of the gap split among its findings by how often each showed (a
+    dimension with a gap and no finding counts as one habit)."""
+    out = []
+    for k, d in dims.items():
+        if d["share"] <= 0:
+            continue
+        fs = d["findings"] or [{"expected": None, "heard": None, "count": 1}]
+        total = sum(int(f["count"]) for f in fs)
+        for f in fs:
+            out.append(
+                {
+                    "dimension": k,
+                    "expected": f["expected"],
+                    "heard": f["heard"],
+                    "share": round(d["share"] * int(f["count"]) / total, 4),
+                }
+            )
+    return sorted(out, key=lambda h: -float(h["share"]))
 
 
 def _findings(m: Measure, tokens: Counter[str]) -> list[dict[str, Any]]:

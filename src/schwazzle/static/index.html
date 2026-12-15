@@ -76,6 +76,23 @@
   .say:empty { display: none; }
   .say:has(b) { font-weight: 400; }
   .say b, #drill-ipa b { font-weight: 800; color: var(--ref); }
+  /* Today (today.js) */
+  .dev-link { margin-left: auto; margin-right: 10px; text-decoration: none; opacity: .5; font-size: 1.1rem; }
+  .td-start { text-align: center; padding: 28px 18px; }
+  .td-start button { margin-top: 8px; font-size: 1.1rem; padding: 14px 28px; }
+  .td-focus { border: 2px solid var(--accent); }
+  .td-focus-name { font-size: 1.4rem; font-weight: 700; margin: 4px 0 2px; }
+  .td-ex { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; color: var(--fg); font-weight: 400; border: 1px solid var(--line); }
+  .td-test { border-style: dashed; background: none; }
+  .td-dots { display: flex; gap: 4px; }
+  .td-dots i { width: 18px; height: 5px; border-radius: 3px; background: var(--meter); }
+  .td-dots i.on { background: var(--accent); }
+  .say.td-phrase { font-size: 1.4rem; font-weight: 500; }
+  .td-chance { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+  .td-chance:first-of-type { margin-top: 8px; }
+  .td-chance .plays button { padding: 3px 8px; font-size: .8rem; }
+  .td-chance .plays button.r { background: var(--ref); }
+  .td-chance .plays button.y { background: var(--you); }
   /* Your accent (accent.js) */
   .acc-text { font-size: 1.2rem; line-height: 1.55; padding: 14px 16px; margin: 12px 0; border-radius: 14px; background: var(--soft); border: 2px solid var(--line); }
   .acc-big { font-size: 3rem; font-weight: 750; line-height: 1; margin: 6px 0 4px; }
@@ -336,6 +353,7 @@
 <div id="crash" class="alert" hidden style="position:sticky;top:0;z-index:9;margin:0"></div>
 <header class="top">
   <a href="#/" class="brand"><h1>🗣️ <span class="wordmark" aria-label="Schwazzle">Schw<span class="flip">a</span>zzle</span></h1></a>
+  <a href="#/dev" class="dev-link" aria-label="Developer tools" title="Developer tools">🛠</a>
   <details class="settings">
     <summary aria-label="Settings">⚙︎ Settings</summary>
     <div class="settings-box">
@@ -350,8 +368,26 @@
   </details>
 </header>
 
-<!-- Home -->
+<!-- Today: the home page (today.js) -->
+<section id="today" hidden><div id="today-main"></div></section>
+<!-- One exercise item at a time (today.js) -->
+<section id="practice" hidden>
+  <div class="row" style="justify-content:space-between"><button class="link" onclick="location.hash='#/'">← Today</button><span class="small muted" id="pr-where"></span></div>
+  <p class="say" id="pr-say"></p>
+  <div class="row">
+    <button class="grow secondary" id="pr-hear">▶ Native</button>
+    <button class="grow rec" id="pr-rec">Record</button>
+    <button class="secondary" id="pr-cancel" hidden>✕ Cancel</button>
+  </div>
+  <div id="pr-status" class="status"></div>
+  <div id="pr-result" style="margin-top:12px"></div>
+  <div class="row"><button class="grow" id="pr-next" hidden>Next →</button></div>
+  <button class="last" data-last="practice" data-status="pr-status">↺ last take</button>
+</section>
+<section id="done" hidden><div id="done-main"></div></section>
+<!-- Developer tools: what isn't part of the app yet -->
 <section id="home" hidden>
+  <h2>Developer tools</h2>
   <div class="levels">
     <a class="level" href="#/accent"><span class="icon">🍩</span><h3>Your accent</h3><p>Read one paragraph: what your accent is made of</p></a>
     <a class="level" href="#/vowels"><span class="icon">🎯</span><h3>Vowels</h3><p>Live vowel chart</p></a>
@@ -2140,5 +2176,6 @@ addEventListener("DOMContentLoaded", () => init().catch((e) => showError($("stat
 <script src="/static/score.js?v=__V__"></script>
 <script src="/static/habits.js?v=__V__"></script>
 <script src="/static/accent.js?v=__V__"></script>
+<script src="/static/today.js?v=__V__"></script>
 </body>
 </html>
