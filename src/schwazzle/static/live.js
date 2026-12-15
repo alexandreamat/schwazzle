@@ -20,7 +20,6 @@ function route() {
   if (h === "vowels" || h === "diphthongs") openGym(h);
   else if (h === "words" || h === "phrases") openDrill(h);
   else if (h === "lab") openDrill(drill.kind);
-  else if (h === "stella" && items[PASSAGE]) openDrill("phrases", { item: PASSAGE, own: "", text: items[PASSAGE].text });
   else if (h === "habits") openHabits();  // habits.js
   else if (h === "bench") openBench();  // bench.js
   else if (h === "check") {  // each page starts afresh, unless a take is brought to it
@@ -613,8 +612,6 @@ for (const b of $("gym-mode").querySelectorAll("[data-mode]")) {
 
 // ---------- words and phrases: one text, record, the graphs ----------
 
-// The Speech Accent Archive's paragraph: the score is fitted to listeners' ratings of it.
-const PASSAGE = "passage-stella";
 const drill = { kind: "words", text: "", ref: null, result: null, prev: null, fromCheck: false, pendingText: null, state: {}, visit: 0 };
 
 function fillDrillItems() {
@@ -806,8 +803,10 @@ async function drillSubmit(take) {
 }
 
 // The graphs that matter at this level, drawn by the same code as the full check's tabs.
+// Draws the take. Redrawn (a resize, a new theme) where you were: the page keeps its scroll.
 function renderDrill() {
   if (!drill.result) return;
+  const scrollY = window.scrollY;
   palette();
   result = drill.result;
   ghost = drill.prev && drill.prev.text === drill.result.text ? drill.prev : null;
@@ -829,14 +828,16 @@ function renderDrill() {
   body.className = "lab-body";
   panel.append(body);
   const nav = document.createElement("div"), main = document.createElement("div");
+  nav.id = "lab-nav";
+  main.id = "lab-main";
   body.append(nav, main);
-  partTabs(nav);
-  partView(main);
   ghost = null;
   bindPlays(panel);
+  drawParts();  // lab.js: binds its own plays
   $("drill-more").hidden = false;
   drawZoom();
   drawDrillScore();
+  window.scrollTo(0, scrollY);
 }
 
 // ---------- phrases: intonation, rhythm and stress ----------
@@ -934,20 +935,16 @@ function beats(panel) {
 }
 
 // Above the graphs: the take with timing, pitch and vowels set to the native speaker's, to
-// hear next to yours; for a phrase, how native it sounds (the quick accent score: one run of
-// the classifier, no breakdown). Not for a word: on one word the classifier doesn't even hear
-// the native voice as American (2-3% for "house" and "about"), so its score is noise.
+// hear next to yours. (The score is the Lab's, lab.js.)
 async function drawDrillScore() {
-  const box = $("drill-score"), r = drill.result, scored = drill.kind === "phrases";
-  if (r.bench) {  // a bench speaker's take (bench.js): the classifier's verdict from the bench
-    const c = r.bench.classifier;
-    box.innerHTML = `<div class="card score"><h3>How native</h3><p>The classifier: <b>${c == null ? "–" : Math.round(c) + "%"}</b> <span class="muted small">(native voice = 100), measured by the bench. Corrected playback isn't made for bench takes.</span></p>
+  const box = $("drill-score"), r = drill.result;
+  if (r.bench) {  // a bench speaker's take (bench.js)
+    box.innerHTML = `<div class="card score"><p class="small muted">A bench speaker's take: corrected playback isn't made for it.</p>
       <span class="plays"><button class="y" id="drill-p-you">▶ ${esc(r.bench.speaker)}</button></span></div>`;
     $("drill-p-you").addEventListener("click", () => playSpoken(r.you, $("drill-p-you"), "you"));
     return;
   }
-  box.innerHTML = `<div class="card score">${scored ? `<h3>How native <span class="muted small spin">measuring…</span></h3><div id="drill-native"></div>` : ""}
-    <h4 style="margin:${scored ? "14px" : "0"} 0 6px">Corrected</h4>
+  box.innerHTML = `<div class="card score"><h4 style="margin:0 0 6px">Corrected</h4>
     <p class="small muted" style="margin:0 0 6px">Your take with its timing, pitch and vowels set to the native speaker's.</p>
     <span class="plays"><button class="y" id="drill-p-you">▶ You</button><button class="secondary" id="drill-p-fixed">▶ You, corrected</button></span>
     <div id="drill-fix-status" class="status small"></div></div>`;
@@ -965,18 +962,6 @@ async function drawDrillScore() {
       if (drill.result === r) await playAll(audio_url, b, "fixed");
     } catch (e) { busy(b, false); showError($("drill-fix-status"), e.message, e.code); }
   });
-  if (!scored) return;
-  try {
-    const s = await api(`/api/attempts/${encodeURIComponent(r.id)}/score?quick=true`, { method: "POST" });
-    if (drill.result !== r) return;
-    palette();
-    box.querySelector("h3").innerHTML = `How native: <span style="color:${C.you}">${s.score}</span><span class="muted small"> / 100</span>`;
-    $("drill-native").innerHTML = gauge(s, null) + accentsChart(s.accents, s.target);  // score.js
-  } catch (e) {
-    if (drill.result !== r) return;
-    box.querySelector("h3").textContent = "How native";
-    showError($("drill-native"), e.message, e.code);
-  }
 }
 
 async function playAll(url, button, who) {

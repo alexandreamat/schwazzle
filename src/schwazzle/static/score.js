@@ -1,35 +1,18 @@
-// The accent score: how much the classifier hears the target accent, against the native
-// voice, and which words pull it down. Measured by the server (score.py); this only draws it.
+// The accent score card (the score itself: scoring.py, in each attempt's grade).
 
-const scores = {};  // attempt id -> promise of its score
-function getScore(id) {
-  scores[id] ||= api(`/api/attempts/${encodeURIComponent(id)}/score`, { method: "POST" })
-    .catch((e) => { delete scores[id]; throw e; });
-  return scores[id];
-}
-
-// A card for one attempt: the score with the native voice at 100 (and your previous take,
-// if given), the accents heard, and the words that sound least native.
+// A card for one attempt: the accent score (scoring.py, fitted to American listeners), with
+// your previous take's, if given.
 async function scoreCard(box, r, previous = null) {
   palette();
-  box.innerHTML = `<div class="card"><h3>Accent score <span class="muted small spin">measuring…</span></h3></div>`;
-  let s, before = null;
-  try {
-    s = await getScore(r.id);
-    if (previous) before = await getScore(previous.id).catch(() => null);
-  } catch (e) {
-    box.innerHTML = "";
-    return;  // no classifier on this server, or it failed: the rest of the page is unaffected
-  }
-  if (!box.isConnected) return;
-  const change = before ? s.score - before.score : null;
+  const g = r.grade;
+  if (!g) { box.innerHTML = ""; return; }
+  const before = previous?.grade ? { score: Math.round(previous.grade.score) } : null;
+  const s = { score: Math.round(g.score) }, change = before ? s.score - before.score : null;
   box.innerHTML = `<div class="card score">
-    <h3>Accent score: <span style="color:${C.you}">${s.score}</span><span class="muted small"> / 100 native</span>${change ? ` <span class="small ${change > 0 ? "ontarget" : "muted"}">${change > 0 ? "▲ +" : "▼ "}${Math.abs(change)}</span>` : ""}</h3>
+    <h3>Accent score: <span style="color:${C.you}">${s.score}%</span><span class="muted small"> native</span>${change ? ` <span class="small ${change > 0 ? "ontarget" : "muted"}">${change > 0 ? "▲ +" : "▼ "}${Math.abs(change)}</span>` : ""}</h3>
     ${gauge(s, before)}
-    ${accentsChart(s.accents, s.target)}
-    ${wordsChart(s)}
+    <p class="small muted">As American listeners would rate it. Its makeup, part by part: the Lab.</p>
   </div>`;
-  bindPlays(box);
 }
 
 function gauge(s, before) {
@@ -40,29 +23,4 @@ function gauge(s, before) {
   g += mark(100, C.ref, "native", 12, "end");
   g += mark(s.score, C.you, "you", 50, s.score > 92 ? "end" : "middle");
   return `<svg viewBox="0 0 ${W} ${H}" height="${H}" style="max-width:${W}px">${g}</svg>`;
-}
-
-// The accents the classifier hears, most likely first; the target in the native color.
-function accentsChart(accents, target) {
-  if (!accents || !accents.length) return "";
-  const W = 600, rowH = 26, labelW = 160, max = accents[0][1];
-  let g = "";
-  accents.forEach(([a, p], i) => {
-    const y = i * rowH, w = Math.max(2, p / max * (W - labelW - 10)), col = a === target ? C.ref : C.axis;
-    g += `<text x="0" y="${y + 17}"${a === target ? ` style="fill:${C.ref};font-weight:600"` : ""}>${esc(a)}</text><rect x="${labelW}" y="${y + 5}" width="${w}" height="${rowH - 10}" rx="3" fill="${col}"/>`;
-  });
-  return `<h4 style="margin:14px 0 4px">Heard as</h4><svg viewBox="0 0 ${W} ${accents.length * rowH}" height="${accents.length * rowH}" style="max-width:${W}px">${g}</svg>`;
-}
-
-// Words: shaded by how much more foreign each sounds than your other words (the score rises
-// more without it).
-function wordsChart(s) {
-  if (s.words.length < 2) return "";
-  const max = Math.max(5, ...s.words.map((w) => Math.abs(w.points)));
-  return `<h4 style="margin:14px 0 4px">Words</h4>
-    <div class="legend"><span><i style="background:${C.bad}"></i>less native than your others</span><span><i style="background:#1a7f37"></i>more native</span></div>
-    <div class="chips">${s.words.map((w) => {
-      const v = w.points / max, col = v > 0 ? C.bad : "#1a7f37", strength = Math.round(Math.min(1, Math.abs(v)) * 70);
-      return `<button class="chip" data-word="${w.index}" data-who="you" style="background:color-mix(in srgb, ${col} ${strength}%, ${C.field});${strength > 40 ? `color:${C.on_accent};` : ""}">${esc(w.word)}</button>`;
-    }).join("")}</div>`;
 }

@@ -239,7 +239,7 @@ def test_spectrum_endpoint(client: TestClient) -> None:
 
 
 def test_spectrograms_endpoint(client: TestClient) -> None:
-    """The narrowband spectrogram's darkest low row in a vowel is near the measured pitch:
+    """The spectrogram's darkest low row in a vowel is near the measured pitch:
     the pitch track lies on the lowest harmonic."""
     with SAMPLE_WAV.open("rb") as f:
         attempt = client.post(
@@ -248,14 +248,14 @@ def test_spectrograms_endpoint(client: TestClient) -> None:
     url = f"/api/attempts/{attempt['id']}/spectrograms/you"
     r = client.get(url)
     assert r.status_code == 200, r.text
-    narrow = r.json()["narrow"]
-    levels = np.frombuffer(base64.b64decode(narrow["levels"]), np.uint8)
-    image = levels.reshape(narrow["rows"], narrow["columns"])
+    sp = r.json()["log"]
+    levels = np.frombuffer(base64.b64decode(sp["levels"]), np.uint8)
+    image = levels.reshape(sp["rows"], sp["columns"])
     vowel = next(p for p in attempt["you"]["analysis"]["phones"] if p["f1_hz"] and p["f0_hz"])
-    column = round(((vowel["start"] + vowel["end"]) / 2 - narrow["start"]) / narrow["step"])
-    hz_per_row = narrow["top"] / narrow["rows"]
-    low = image[: round(1.5 * vowel["f0_hz"] / hz_per_row), column]  # below the 2nd harmonic
-    assert abs((int(np.argmax(low)) + 0.5) * hz_per_row - vowel["f0_hz"]) < 3 * hz_per_row
+    column = round(((vowel["start"] + vowel["end"]) / 2 - sp["start"]) / sp["step"])
+    hz = np.geomspace(sp["bottom"], sp["top"], sp["rows"])
+    low = image[hz < 1.5 * vowel["f0_hz"], column]  # below the 2nd harmonic
+    assert abs(hz[int(np.argmax(low))] / vowel["f0_hz"] - 1) < 0.08
     assert client.get(f"/api/attempts/{attempt['id']}/spectrograms/x").status_code == 400
 
 

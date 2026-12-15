@@ -264,7 +264,7 @@ function renderDiagnosis() {
   palette();
   const costs = d.effects.some((e) => e.points >= 1) ? `<p class="small muted">Each habit below shows the points it costs you.</p>` : "";
   box.innerHTML = `<div class="card score"><h3>Accent score: <span style="color:${C.you}">${d.score}</span><span class="muted small"> / 100 native</span></h3>
-    ${gauge(d, null)}${accentsChart(d.accents, d.target)}${costs}</div>`;  // score.js
+    ${gauge(d, null)}${costs}</div>`;  // score.js
 }
 
 // ---------- your vowels: every one read so far, on the vowel chart ----------
