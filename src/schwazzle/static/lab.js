@@ -214,7 +214,6 @@ const TREE_VIEWS = {
   segments: { views: [connectedSpeech], parts: ["connected-speech"] },
   vowels: { views: [(p) => vowelChart(p, "Vowel chart", (x) => x.vowel && !x.diphthong), (p) => vowelChart(p, "Vowel chart: where each glide starts and ends", (x) => x.diphthong)] },
   vowel_substitutions: { views: [(p) => partNotes(p, "vowels", "Vowels that differ"), (p) => partNotes(p, "diphthongs", "Glides that differ")], parts: ["vowels", "diphthongs"] },
-  weak_vowels: { views: [duration] },
   consonants: { views: [(p) => { if (result.comparison.pairs.some((x) => x.heard !== null)) phones(p); }] },
   consonant_substitutions: { views: [(p) => partNotes(p, "consonants", "Consonants that differ"), voicing], parts: ["consonants", "voicing"] },
   prosody: { views: [beats], parts: ["rhythm"] },
@@ -279,7 +278,7 @@ function partView(panel, row) {
   const g = result.grade, n = lab.native?.grade;
   const v = row.dim ? g.dimensions[row.id] : g.parts[row.id], m = row.dim ? n?.dimensions[row.id] : n?.parts[row.id];
   const name = row.dim ? row.dim.name : row.group.name;
-  const native = m ? `; ${esc(lab.native.voice)}, another native voice: <b class="ref-t">${num(m.score, 0)}%</b>` : "";
+  const native = m ? `; another native voice: <b class="ref-t">${num(m.score, 0)}%</b>` : "";
   let h = `<h2 style="margin-top:4px">${esc(name)}: <span class="you-t">${num(v.score, 0)}%</span></h2>
     <p class="small">This part alone, the rest as a typical native's${native}. Cost ${num(v.cost)} (a typical native: ${num(v.typical)}).</p>`;
   if (row.group) {
@@ -425,7 +424,7 @@ function drawScoreboard() {
     panel.innerHTML = `<h3>Accent score</h3><p class="small muted">Not scored: ${!tree ? "record this take again" : "the score isn't fitted for this accent yet (bench/fit.py)"}.</p>`;
     return;
   }
-  const n = lab.native?.grade, who = lab.native?.voice ? esc(lab.native.voice) : "another native voice";
+  const n = lab.native?.grade;
   const status = !lab.native ? '<span class="muted spin small">measuring a native voice…</span>' : lab.native.error ? `<span class="bad-t small">${esc(lab.native.error)}</span>` : "";
   const rows = scoreRows(tree), f = g.fitted || {};
   const color = (id) => SB_COLORS[rootOf(tree, id)] || C.axis;
@@ -449,7 +448,7 @@ function drawScoreboard() {
     return `<tr class="${r.dim ? "gdim" : "ggroup"}" data-dim="${r.id}" style="--depth:${r.depth}"><td class="gname"><i class="dot" style="background:${color(r.id)}"></i>${esc(r.dim ? r.dim.name : r.group.name)}</td>${cells}
       <td class="gcost">= ${num(y.cost)}</td><td>${num(y.typical)}</td><td class="gscore you-t">${num(y.score, 0)}%</td><td class="gscore ref-t">${m ? num(m.score, 0) + "%" : ""}</td></tr>`;
   }).join("");
-  panel.innerHTML = `<h3>Accent score: <span class="you-t">${num(g.score, 0)}%</span> native ${n ? `<span class="small">(${who}, a native voice judged the same way: <span class="ref-t">${num(n.score, 0)}%</span>)</span>` : status}</h3>
+  panel.innerHTML = `<h3>Accent score: <span class="you-t">${num(g.score, 0)}%</span> native ${n ? `<span class="small">(another native voice: <span class="ref-t">${num(n.score, 0)}%</span>)</span>` : status}</h3>
     <p class="small muted" style="margin-top:-6px">As American listeners would rate it: fitted to 1,143 listeners' ratings of learners of 95 languages; on learners it never saw, it agrees with them at r = ${num(f.learners_left_out_r)}.</p>
     <h4 style="margin:12px 0 2px">1. Your total distance <i>D</i> = ${num(g.total)}, made of these parts</h4>
     <div class="legend small">${legend}<span>tap a part to open it</span></div>
