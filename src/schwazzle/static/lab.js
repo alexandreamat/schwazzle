@@ -8,7 +8,7 @@
 
 const lab = { part: "segments", native: null, nativeKey: "", focus: null, spec: "wide" };
 
-const TL = { pad: 0.12, axis: 40, name: 18, wave: 48, spec: 210, row: 20, ticks: 12, gap: 5, minPxs: 200 };
+const TL = { pad: 0.12, axis: 40, name: 18, wave: 48, spec: 210, row: 20, ticks: 12, gap: 5, minPxs: 320 };
 
 // Seconds of a speaker's recording from its first word to its last.
 function spokenSpan(analysis) {
