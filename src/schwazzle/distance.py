@@ -22,7 +22,7 @@ from typing import Any
 import numpy as np
 
 from schwazzle.compare import Comparison, Pair
-from schwazzle.measure import Phone
+from schwazzle.measure import Analysis, Phone
 
 
 @dataclass(frozen=True)
@@ -91,8 +91,10 @@ DIMENSIONS: tuple[Dimension, ...] = (
         "intonation",
         "Intonation",
         "prosody",
-        "how unlike the model's your melody is, word by word",
-        "1 − r, r = correlation of the words' pitches (semitones from each voice's median)",
+        "how far your pitch moves from native melodies, word by word (standard deviations "
+        "of each voice's pitch)",
+        "mean over words of: root mean square gap between your word's pitch curve and the "
+        "nearest native voice's, 25 points per word (Cheng 2011)",
     ),
     Dimension(
         "pace",
@@ -166,7 +168,7 @@ def explain(c: Comparison) -> dict[str, Measure]:
         "consonant_deletions": _share(consonants, c, deleted, "consonants", "not heard"),
         "insertions": _insertions(both, c),
         "word_stress": _stress(vowels, c),
-        "intonation": _melody(vowels),
+        "intonation": _melody(c),
         "pace": _pace(both),
         "pauses": _pauses(both),
     }
@@ -348,49 +350,71 @@ def _stress(vowels: Sequence[Pair], c: Comparison) -> Measure:
     return Measure(raw, steps, ("word", "vowel", "stress", "model ms", "you ms"), rows)
 
 
-# Words with a pitch in both takes that a melody needs to be compared.
-MIN_WORDS = 4
+# The melody (Cheng 2011, Pearson's read-aloud scoring): each word's pitch curve, sampled at
+# POINTS even steps across the word, each voice in its own standard deviations around its own
+# mean (semitones), so a deep voice compares with a high one and a lively with a flat one.
+POINTS = 25
+# Your words need this many voiced frames to have a curve.
+MIN_VOICED = 3
 
 
-def _melody(vowels: Sequence[Pair]) -> Measure:
-    """1 − the correlation of the two melodies, word by word: each word's pitch (its vowels'
-    median, in semitones from the speaker's own median). 0: the same rises and falls; 1:
-    unrelated. Each voice against its own median, so a deep voice compares with a high one."""
-    voiced = [p for p in vowels if _ref(p).f0 and _you(p).f0]
-    if not voiced:
-        return Measure(None, ("No voiced vowels.",))
-    mine = float(np.median([_you(p).f0 for p in voiced]))
-    theirs = float(np.median([_ref(p).f0 for p in voiced]))
-    words: dict[int, list[Pair]] = {}
-    for p in voiced:
-        words.setdefault(_ref(p).word_index, []).append(p)
-    if len(words) < MIN_WORDS:
-        return Measure(None, (f"Fewer than {MIN_WORDS} words with a pitch.",))
+def _curves(a: Analysis) -> dict[int, tuple[str, Span, np.ndarray]]:
+    """Each word's pitch curve: word index -> word, span, POINTS values. The pitch between
+    voiced frames (in s, t, k...) is drawn straight from one to the next, so only the pitch
+    counts, not where the voice stops."""
+    if len(a.pitch) < 2:
+        return {}
+    t = np.array([p[0] for p in a.pitch])
+    st = 12 * np.log2(np.array([p[1] for p in a.pitch]))
+    if st.std() == 0:
+        return {}
+    z = (st - st.mean()) / st.std()
+    words: dict[int, list[Any]] = {}
+    for ph in a.phones:
+        if ph.word_index >= 0:
+            w = words.setdefault(ph.word_index, [ph.word, ph.start, ph.end])
+            w[1], w[2] = min(w[1], ph.start), max(w[2], ph.end)
+    out = {}
+    for i, (word, s, e) in words.items():
+        if np.sum((t >= s) & (t <= e)) >= MIN_VOICED:
+            out[i] = (word, (s, e), np.interp(np.linspace(s, e, POINTS), t, z))
+    return out
 
-    def st(ps: list[Pair], side: Callable[[Pair], Phone], median: float) -> float:
-        return float(np.median([12 * math.log2((side(p).f0 or median) / median) for p in ps]))
 
-    a = [st(ps, _you, mine) for ps in words.values()]
-    b = [st(ps, _ref, theirs) for ps in words.values()]
-    if np.std(a) == 0 or np.std(b) == 0:
-        return Measure(None, ("A flat melody: no correlation.",))
-    r = float(np.corrcoef(a, b)[0, 1])
-    rows = tuple(
-        Row(
-            (ps[0].word, f"{rb:+.1f}", f"{ya:+.1f}"),
-            False,
-            (_you(ps[0]).start, _you(ps[-1]).end),
-            (_ref(ps[0]).start, _ref(ps[-1]).end),
-        )
-        for ps, ya, rb in zip(words.values(), a, b, strict=True)
-    )
+def _rms(x: np.ndarray) -> float:
+    return float(np.sqrt(np.mean(x**2)))
+
+
+def _melody(c: Comparison) -> Measure:
+    """The mean, over words, of how far your word's pitch curve is from the nearest native
+    voice's (root mean square of the POINTS gaps, in standard deviations of each voice's
+    pitch). Several native voices, the nearest per word: natives say a sentence with several
+    valid melodies."""
+    if c.yours is None or not c.natives:
+        return Measure(None, ("Record the phrase again to measure this.",))
+    mine = _curves(c.yours)
+    theirs = [_curves(a) for a in c.natives]
+    rows, gaps = [], []
+    for i, (word, span, y) in mine.items():
+        near = [
+            (float(np.sqrt(np.mean((y - n[i][2]) ** 2))), k) for k, n in enumerate(theirs) if i in n
+        ]
+        if not near:
+            continue
+        gap, k = min(near)
+        gaps.append(gap)
+        ref = theirs[0][i][1] if i in theirs[0] else None
+        rows.append(Row((word, f"voice {k + 1}", f"{gap:.2f}"), False, span, ref))
+    if not gaps:
+        return Measure(None, ("No word with a pitch in both.",))
+    raw = float(np.mean(gaps))
     steps = (
-        f"Your median pitch {mine:.0f} Hz, the model's {theirs:.0f} Hz: each word's pitch in "
-        "semitones from its own voice's median",
-        f"Correlation of the {len(words)} words' pitches: r = {r:.2f}",
-        f"1 − {r:.2f} = {1 - r:.2f}",
+        f"Each word's pitch at {POINTS} even steps, in standard deviations around each "
+        f"voice's own mean; compared with {len(c.natives)} native voices (voice 1: the model)",
+        "Per word: the root mean square gap to the nearest voice's curve",
+        f"Mean over {len(gaps)} words = {raw:.2f}",
     )
-    return Measure(1 - r, steps, ("word", "model st", "you st"), rows)
+    return Measure(raw, steps, ("word", "nearest", "gap (SD)"), tuple(rows))
 
 
 def _pace(both: Sequence[Pair]) -> Measure:

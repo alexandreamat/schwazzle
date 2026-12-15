@@ -141,6 +141,10 @@ class Comparison:
     accent: Accent
     stress: tuple[WordStress, ...] = ()  # words of two or more vowels
     prosody: tuple[Prosody, Prosody] | None = None  # the reference's, yours
+    # the analyses whole, for measures over a word's pitch (distance.py, intonation): yours,
+    # and the native voices': the reference's first
+    yours: Analysis | None = None
+    natives: tuple[Analysis, ...] = ()
 
     def top(self, n: int = 5) -> list[Pair]:
         """The phones that differ most, worst first."""
@@ -163,9 +167,11 @@ def compare(
     you: Analysis,
     accent: Accent | None = None,
     heard: tuple[Recognition, Recognition] | None = None,
+    natives: Sequence[Analysis] = (),
 ) -> Comparison:
     """Pair the phones of `ref` and `you` and note what differs. `heard`: what a phone
-    recognizer heard in the reference and in yours, to check for substitutions too."""
+    recognizer heard in the reference and in yours, to check for substitutions too.
+    `natives`: other native voices saying the same text, for the melody."""
     accent = accent or load()
     verdicts = _verdicts(ref, you, accent, heard)
     yours = heard[1] if heard else None
@@ -245,6 +251,8 @@ def compare(
         accent,
         word_stress(ref, you, accent),
         (prosody(ref, accent), prosody(you, accent)),
+        you,
+        (ref, *natives),
     )
 
 

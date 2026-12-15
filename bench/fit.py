@@ -43,8 +43,10 @@ def main(code: str = DEFAULT) -> scoring.Model:
         "# spread: σ, the natives' standard deviation of each raw distance; weights: w;\n"
         "# threshold: c; typical: the natives' median cost w·d.\n"
     )
-    path.write_text(head + yaml.safe_dump(model.to_dict(), sort_keys=False), encoding="utf-8")
-    print(path, model.fitted)
+    kept = model.to_dict()
+    kept["fitted"] = {k: v for k, v in model.fitted.items() if k != "left_out"}
+    path.write_text(head + yaml.safe_dump(kept, sort_keys=False), encoding="utf-8")
+    print(path, kept["fitted"])
     return model
 
 

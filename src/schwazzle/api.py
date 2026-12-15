@@ -543,7 +543,8 @@ class Practice:
         text, voice = self._check(text, voice)
         mergers = sorted(set(mergers))
         ref = self.reference(text, voice)
-        others = {v: p for v, p in self.profiles().items() if v != voice}
+        taken = {voice, *self._melody_voices(voice)}  # it would be judged against itself
+        others = {v: p for v, p in self.profiles().items() if v not in taken}
         f0 = ref.analysis.median_f0
         other = live.nearest_voice(others, f0) if f0 else next(iter(others))
         key = self._key(text, voice)
@@ -602,7 +603,8 @@ class Practice:
             yours = self.nearest_profile(you.analysis.median_f0)
             ref = replace(ref, analysis=live.place(ref.analysis, setup.reference))
             you = replace(you, analysis=live.place(you.analysis, yours))
-        comparison = compare(ref.analysis, you.analysis, accent, heard)
+        natives = [self.reference(text, v).analysis for v in self._melody_voices(voice)]
+        comparison = compare(ref.analysis, you.analysis, accent, heard, natives)
         # a few words are read as a list of words; more, as a sentence
         line = habits.Line("sentence" if len(text.split()) >= SENTENCE_WORDS else "words", text)
         found = habits.observe(accent.habits, line, comparison, ref.analysis, you.analysis, accent)
@@ -712,6 +714,10 @@ class Practice:
             places = [self.vowel_places(v)[1] for v in self.accent.panel]
             self._targets = live.consensus(places, apart)
         return self._targets
+
+    def _melody_voices(self, voice: str) -> list[str]:
+        """The voices whose melody yours is compared with besides `voice`'s."""
+        return [v for v in self.accent.melody_voices if v != voice]
 
     def profiles(self) -> dict[str, live.Profile]:
         """Every panel voice's vowel space, to place a voice with the one nearest it."""

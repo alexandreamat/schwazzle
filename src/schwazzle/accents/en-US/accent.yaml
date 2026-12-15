@@ -20,6 +20,11 @@ tts:
   panel: [af_alloy, af_aoede, af_bella, af_heart, af_jessica, af_kore, af_nicole, af_nova,
     af_river, af_sarah, af_sky, am_adam, am_echo, am_eric, am_fenrir, am_liam, am_michael,
     am_onyx, am_puck, am_santa]
+  # Your melody is compared with the reference voice's and these, the nearest of the three
+  # word by word (distance.py, intonation): natives say a sentence with several valid
+  # melodies, so one voice would count a native's other choice against them (Cheng 2011
+  # compared with three typical native contours). Not the reference voices themselves.
+  melody: [af_heart, am_adam]
 
 # Function words (prosody.py): the dictionary stresses them, but in a sentence they are
 # weak, so they are not the strong syllables of its rhythm and intonation.

@@ -184,5 +184,7 @@ def fit(
             "r": round(float(np.corrcoef(predict(th, everyone), y)[0, 1]), 3),
             "left_out_r": round(float(np.corrcoef(left_out, y)[0, 1]), 3),
             "left_out_error": round(float(np.sqrt(np.mean((left_out - y) ** 2))), 1),
+            # each speaker's prediction by the fit without them (for charts; not kept)
+            "left_out": {s[0]: round(float(p), 1) for s, p in zip(samples, left_out, strict=True)},
         },
     )

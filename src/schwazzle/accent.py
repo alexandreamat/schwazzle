@@ -212,6 +212,9 @@ class Accent:
     session: Session | None = None
     # voices whose vowels set the live targets (live.py, consensus); `voices` if empty
     panel_voices: tuple[str, ...] = ()
+    # more native voices whose melody yours is compared with, besides the reference's
+    # (distance.py, intonation): natives use several valid melodies
+    melody_voices: tuple[str, ...] = ()
     scoring: Model | None = None  # from the dimensions to the % native (scoring.yaml)
 
     def with_mergers(self, ids: Iterable[str]) -> "Accent":
@@ -382,6 +385,7 @@ def load(code: str = DEFAULT) -> Accent:
         else None,
         calibration=str(meta.get("calibration", "")),
         panel_voices=tuple(map(str, meta["tts"].get("panel", ()))),
+        melody_voices=tuple(map(str, meta["tts"].get("melody", ()))),
         scorer=Scorer(
             str(meta["scorer"]["model"]),
             str(meta["scorer"]["target"]),

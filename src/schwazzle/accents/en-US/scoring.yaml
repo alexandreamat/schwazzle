@@ -8,33 +8,33 @@ spread:
   consonant_deletions: 0.0109
   insertions: 0.02446
   word_stress: 0.2087
-  intonation: 0.16612
+  intonation: 0.10477
   pace: 0.11078
   pauses: 0.01207
 weights:
-  vowel_substitutions: 0.351
-  weak_vowels: 0.113
-  consonant_substitutions: 0.247
+  vowel_substitutions: 0.353
+  weak_vowels: 0.093
+  consonant_substitutions: 0.251
   consonant_deletions: 0.0
   insertions: 0.0
-  word_stress: 0.217
-  intonation: 0.24
-  pace: 0.28
+  word_stress: 0.214
+  intonation: 0.086
+  pace: 0.218
   pauses: 0.0
-threshold: 3.992
+threshold: 3.737
 typical:
-  vowel_substitutions: 0.1041
-  weak_vowels: 0.039
-  consonant_substitutions: 0.1353
+  vowel_substitutions: 0.1046
+  weak_vowels: 0.0321
+  consonant_substitutions: 0.1375
   consonant_deletions: 0.0
   insertions: 0.0
-  word_stress: 0.4711
-  intonation: 0.5902
-  pace: 0.3134
+  word_stress: 0.4646
+  intonation: 0.552
+  pace: 0.244
   pauses: 0.0
 fitted:
   speakers: 74
   natives: 30
-  r: 0.813
-  left_out_r: 0.734
-  left_out_error: 25.9
+  r: 0.809
+  left_out_r: 0.727
+  left_out_error: 26.1

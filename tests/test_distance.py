@@ -63,22 +63,27 @@ def test_one_sound_always_wrong_counts_fully(sample: Analysis) -> None:
     assert d["consonant_deletions"] == 0.0
 
 
-def test_flat_stress_and_inverted_melody(sample: Analysis) -> None:
-    """Every vowel the same length: the stress contrast is lost; pitch turned upside down:
-    the melody runs against the model's."""
+def test_flat_stress(sample: Analysis) -> None:
+    """Every vowel the same length: the stress contrast is lost."""
     phones = list(sample.phones)
     is_vowel = compare(sample, sample).accent.is_vowel
-    vowel = {i for i, p in enumerate(phones) if is_vowel(p.phone)}
     t, flat = 0.0, []
-    for i, p in enumerate(phones):
-        length = 0.1 if i in vowel else p.duration
-        f0 = 40000 / p.f0 if p.f0 else None  # mirrored around 200 Hz
-        flat.append(replace(p, start=t, end=t + length, f0=f0))
+    for p in phones:
+        length = 0.1 if is_vowel(p.phone) else p.duration
+        flat.append(replace(p, start=t, end=t + length))
         t += length
     d = distance.measure(compare(sample, replace(sample, phones=tuple(flat))))
     assert d["word_stress"] is not None and d["word_stress"] > 0.2
-    assert d["intonation"] is not None and d["intonation"] > 1
+
+
+def test_melody_against_the_nearest_native(sample: Analysis) -> None:
+    """Pitch turned upside down runs against the model's melody; but if another native voice
+    says it that way, it's a native melody too: nothing to count."""
+    mirrored = replace(sample, pitch=tuple((t, 40000 / f) for t, f in sample.pitch))
     assert distance.measure(compare(sample, sample))["intonation"] == 0
+    against = distance.measure(compare(sample, mirrored))["intonation"]
+    assert against is not None and against > 1
+    assert distance.measure(compare(sample, mirrored, natives=[mirrored]))["intonation"] == 0
 
 
 def test_weak_vowels_said_full_are_apart_from_the_vowels(sample: Analysis) -> None:
