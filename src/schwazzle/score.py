@@ -173,7 +173,10 @@ def _load(model: str) -> tuple[Any, Any, tuple[str, ...]]:
 @functools.cache
 def _load_once(model: str) -> tuple[Any, Any, tuple[str, ...]]:
     """The network, its feature extractor, and its accent labels in output order."""
-    from transformers import AutoFeatureExtractor, AutoModelForAudioClassification
+    from schwazzle.recognize import IMPORT_LOCK
+
+    with IMPORT_LOCK:
+        from transformers import AutoFeatureExtractor, AutoModelForAudioClassification
 
     log.info("loading accent classifier %s", model)
     net = AutoModelForAudioClassification.from_pretrained(model).eval()

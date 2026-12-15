@@ -12,6 +12,7 @@ recording in a fraction of a second. If it can't be started, the command is used
 import functools
 import json
 import logging
+import math
 import os
 import queue
 import shlex
@@ -19,6 +20,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -221,19 +223,21 @@ class _Worker:
 
 
 _workers: dict[tuple[str, ...], _Worker | None] = {}
+_failed: dict[tuple[str, ...], float] = {}  # when a worker last failed to start
+WORKER_RETRY = 60.0  # s before trying to start a worker again (a start can fail on a busy machine)
 
 
 def _worker(
     command: list[str], acoustic_model: str, dictionary: str, g2p_model: str | None
 ) -> _Worker | None:
     """The running worker for these models, started if need be; None if it can't be (it is
-    then not tried again by this process)."""
+    then tried again after WORKER_RETRY)."""
     models = [acoustic_model, dictionary, *([g2p_model] if g2p_model else [])]
     key = (*command, *models)
     found = _workers.get(key)
     if found is not None and found.alive:
         return found
-    if key in _workers and found is None:
+    if time.monotonic() - _failed.get(key, -math.inf) < WORKER_RETRY:
         return None
     python = _mfa_python(command)
     worker = None
@@ -242,6 +246,7 @@ def _worker(
             worker = _Worker(python, models)
         except (OSError, AlignmentError):
             log.warning("couldn't start the aligner worker; using the mfa command instead")
+            _failed[key] = time.monotonic()
     _workers[key] = worker
     return worker
 

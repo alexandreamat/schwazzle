@@ -168,6 +168,9 @@ def write(r: Recognition, path: Path) -> None:
 
 
 _LOAD_LOCK = threading.Lock()
+# transformers loads its parts lazily, and two threads importing at once (the recognizer and the
+# accent classifier warming up together) can make one fail: one import at a time.
+IMPORT_LOCK = threading.Lock()
 
 
 def _load(model: str) -> tuple[Any, dict[int, str], int]:
@@ -177,8 +180,9 @@ def _load(model: str) -> tuple[Any, dict[int, str], int]:
 
 @functools.cache
 def _load_once(model: str) -> tuple[Any, dict[int, str], int]:
-    from huggingface_hub import hf_hub_download
-    from transformers import AutoModelForCTC
+    with IMPORT_LOCK:
+        from huggingface_hub import hf_hub_download
+        from transformers import AutoModelForCTC
 
     log.info("loading phone recognizer %s", model)
     net = AutoModelForCTC.from_pretrained(model).eval()
