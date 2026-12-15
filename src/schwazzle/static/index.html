@@ -961,11 +961,15 @@ for (const b of document.querySelectorAll("[data-last]")) {
     if (b.disabled) return;
     const status = $(b.dataset.status);
     busy(b, true, "Analyzing…");  // one at a time: the button waits until it's done
+    let take = null;
     try {
-      const take = await lastTake(b.dataset.last);
+      take = await lastTake(b.dataset.last);
       if (!take) return setStatus(status, "No take saved here in this browser yet.");
       await LAST[b.dataset.last](take, status);
-    } catch (e) { showError(status, e.message, e.code); }
+    } catch (e) {
+      // about the saved take, not the microphone: say which take it was
+      showError(status, `Your last take here${take?.text ? ` (“${take.text}”)` : ""}: ${e.message}`, e.code);
+    }
     finally { busy(b, false, "↺ last take"); }
   });
 }

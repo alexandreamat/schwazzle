@@ -788,11 +788,11 @@ $("drill-rec").addEventListener("click", async () => {
 
 LAST.drill = async (take) => {
   await drillText(take.text);
-  waiting($("drill-status"), "Analyzing the last take…");
-  await drillSubmit(take);
+  waiting($("drill-status"), `Analyzing your last take here (“${take.text}”)…`);
+  await drillSubmit(take, `Your last take here (“${take.text}”): `);
 };
 
-async function drillSubmit(take) {
+async function drillSubmit(take, from = "") {  // from: what the take is, said before an error
   saveTake("drill", { blob: take.blob, name: take.name, text: drill.text });
   const form = new FormData();
   form.append("audio", take.blob, take.name);
@@ -810,7 +810,7 @@ async function drillSubmit(take) {
     setStatus($("drill-status"), "");
     renderDrill();
   } catch (e) {
-    if (visit === drill.visit && text === drill.text) showError($("drill-status"), e.message, e.code);
+    if (visit === drill.visit && text === drill.text) showError($("drill-status"), from + e.message, e.code);
   }
 }
 
