@@ -100,8 +100,8 @@ async function startExercise(kind) {
 }
 
 function openPractice() {
+  if (!td.kind) { location.hash = "#/"; return; }  // opened directly: nothing chosen yet
   showScreen("practice");
-  if (!td.material) location.hash = "#/";
 }
 
 const items_ = () => (td.kind === "words" ? td.material.words : td.material.phrases);

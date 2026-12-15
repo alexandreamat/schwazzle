@@ -21,7 +21,7 @@ PHRASES = 6
 LONGEST = 14  # words in a phrase: short enough to say in one go
 POSITIONS = ("initial", "middle", "final")
 
-Pronunciations = Mapping[str, Sequence[str]]
+Variants = Mapping[str, Sequence[Sequence[str]]]  # word -> its pronunciations (phone labels)
 
 
 @dataclass(frozen=True)
@@ -40,29 +40,32 @@ class Material:
         }
 
 
-def tokens(text: str, sound: str, accent: Accent, pronunciations: Pronunciations) -> int | None:
-    """How many times `sound` (an IPA symbol) is in `text`; None if a word isn't known."""
+def tokens(text: str, sound: str, accent: Accent, variants: Variants) -> int | None:
+    """How many times `sound` (an IPA symbol) is in `text`; None if a word isn't known or its
+    pronunciations disagree on it."""
     n = 0
     for w in re.findall(r"[a-z']+", text.lower()):
-        labels = pronunciations.get(w)
-        if labels is None:
+        counts = {sum(accent.phone(x).ipa == sound for x in p) for p in variants.get(w, ())}
+        if len(counts) != 1:
             return None
-        n += sum(accent.phone(x).ipa == sound for x in labels)
+        n += counts.pop()
     return n
 
 
-def _position(labels: Sequence[str], sound: str, accent: Accent) -> str | None:
-    at = [i for i, x in enumerate(labels) if accent.phone(x).ipa == sound]
-    if not at:
-        return None
-    if at[0] == 0:
-        return "initial"
-    return "final" if at[-1] == len(labels) - 1 else "middle"
+def _position(ps: Sequence[Sequence[str]], sound: str, accent: Accent) -> str | None:
+    """Where `sound` is in the word, the same in every pronunciation; None if not."""
+    places = set()
+    for labels in ps:
+        at = [i for i, x in enumerate(labels) if accent.phone(x).ipa == sound]
+        if not at:
+            return None
+        places.add("initial" if at[0] == 0 else "final" if at[-1] == len(labels) - 1 else "middle")
+    return places.pop() if len(places) == 1 else None
 
 
 def material(
     accent: Accent,
-    pronunciations: Pronunciations,
+    variants: Variants,
     sound: str | None,
     seed: str,
     sentences: Sequence[str] = (),
@@ -81,8 +84,8 @@ def material(
         return Material(None, (), tuple(picked))
     by_place: dict[str, list[str]] = {p: [] for p in POSITIONS}
     for w in accent.words:
-        labels = pronunciations.get(w)
-        place = _position(labels, sound, accent) if labels else None
+        ps = variants.get(w)
+        place = _position(ps, sound, accent) if ps else None
         if place and len(by_place[place]) < 4 * WORDS:
             by_place[place].append(w)
     for ws in by_place.values():
@@ -94,7 +97,7 @@ def material(
                 words.append(by_place[p].pop(0))
     scored = []
     for s in pool:
-        n = tokens(s, sound, accent, pronunciations)
+        n = tokens(s, sound, accent, variants)
         if n:
             scored.append((n / len(s.split()), rng.random(), s, n))
     scored.sort(reverse=True)

@@ -6,13 +6,13 @@ from schwazzle.accent import load
 
 def test_words_and_phrases_are_dense_in_the_sound() -> None:
     accent = load()
-    prons = {
-        "red": ("R", "EH1", "D"),
-        "very": ("V", "EH1", "R", "IY0"),
-        "car": ("K", "AA1", "R"),
-        "the": ("DH", "AH0"),
-        "cat": ("K", "AE1", "T"),
-        "is": ("IH1", "Z"),
+    prons: dict[str, list[tuple[str, ...]]] = {
+        "red": [("R", "EH1", "D")],
+        "very": [("V", "EH1", "R", "IY0")],
+        "car": [("K", "AA1", "R")],
+        "the": [("DH", "AH0")],
+        "cat": [("K", "AE1", "T")],
+        "is": [("IH1", "Z")],
     }
     accent = replace(accent, words=tuple(prons))
     r = accent.phone("R").ipa
@@ -22,3 +22,16 @@ def test_words_and_phrases_are_dense_in_the_sound() -> None:
     assert m.phrases == ("the red car is very red", "the cat is red")  # densest first, none without
     assert m.counts["the red car is very red"] == 4
     assert today.material(accent, prons, None, "day", ["the cat"]).phrases == ("the cat",)
+
+
+def test_a_word_said_two_native_ways_is_never_practice_for_the_sound() -> None:
+    accent = load()
+    prons: dict[str, list[tuple[str, ...]]] = {
+        "caught": [("K", "AA1", "T"), ("K", "AO1", "T")],
+        "hot": [("HH", "AA1", "T")],
+        "the": [("DH", "AH0")],
+    }
+    accent = replace(accent, words=tuple(prons))
+    a = accent.phone("AA").ipa
+    m = today.material(accent, prons, a, "day", ["the caught", "the hot"])
+    assert m.words == ("hot",) and m.phrases == ("the hot",)

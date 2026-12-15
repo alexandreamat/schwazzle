@@ -275,20 +275,30 @@ def _mfa_python(command: list[str]) -> list[str] | None:
 def pronunciations(dictionary: str) -> dict[str, tuple[str, ...]]:
     """Each word of an MFA dictionary (a downloaded one's name, or a file) with its first
     pronunciation, as phone labels; {} if the file can't be found."""
+    return {w: ps[0] for w, ps in variants(dictionary).items()}
+
+
+@functools.cache
+def variants(dictionary: str) -> dict[str, tuple[tuple[str, ...], ...]]:
+    """Each word of an MFA dictionary with all its pronunciations, the first first; {} if the
+    file can't be found."""
     path = Path(dictionary)
     if not path.is_file():
         root = Path(os.environ.get("MFA_ROOT_DIR") or Path.home() / "Documents" / "MFA")
         path = root / "pretrained_models" / "dictionary" / f"{dictionary}.dict"
-    out: dict[str, tuple[str, ...]] = {}
+    out: dict[str, list[tuple[str, ...]]] = {}
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
-        return out
+        return {}
     for line in text.splitlines():
         fields = line.split("\t") if "\t" in line else line.split(maxsplit=1)
         if len(fields) >= 2:
-            out.setdefault(fields[0].lower(), tuple(fields[-1].split()))
-    return out
+            ps = out.setdefault(fields[0].lower(), [])
+            p = tuple(fields[-1].split())
+            if p not in ps:
+                ps.append(p)
+    return {w: tuple(ps) for w, ps in out.items()}
 
 
 def warm_up(acoustic_model: str, dictionary: str, g2p_model: str | None) -> None:

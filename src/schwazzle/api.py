@@ -58,6 +58,7 @@ from schwazzle.align import (
     read_textgrid,
 )
 from schwazzle.align import pronunciations as dictionary_pronunciations
+from schwazzle.align import variants as dictionary_variants
 from schwazzle.compare import Comparison, compare
 from schwazzle.measure import Analysis, Phone, analyze, quality, speech_time
 from schwazzle.problem import Problem
@@ -548,9 +549,9 @@ class Practice:
 
     def today(self, sound: str | None, seed: str) -> today_.Material:
         """Words and phrases to practice `sound` (an IPA symbol; None: phrases only) today."""
-        if self._pronunciations is None:
-            self._pronunciations = dictionary_pronunciations(self.accent.aligner.dictionary)
-        return today_.material(self.accent, self._pronunciations, sound, seed)
+        return today_.material(
+            self.accent, dictionary_variants(self.accent.aligner.dictionary), sound, seed
+        )
 
     def native_check(
         self, text: str, voice: str | None = None, mergers: Iterable[str] = ()
