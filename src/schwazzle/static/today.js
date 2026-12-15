@@ -251,7 +251,7 @@ function openDone() {
   const now = pct(d), before = pct(prev), n = streak(s);
   $("done-main").innerHTML = `<h2>Done for today</h2>${n ? `<p class="small muted">🔥 ${n} day${n === 1 ? "" : "s"} in a row</p>` : ""}
     <div class="card">${tdTrend(s) || `<p class="small muted">Nothing checked today yet.</p>`}</div>
-    ${now !== null ? `<div class="card row" style="justify-content:space-between"><span>${esc(focusName(s.focus))} said like a native</span><b>${now}%</b></div>` : ""}
+    ${now !== null ? `<div class="card row" style="justify-content:space-between"><span>${focusSound(s.focus) ? `Your ${esc(s.focus.expected)}` : esc(focusName(s.focus))}, like a native</span><b>${now}%</b></div>` : ""}
     ${now !== null && before !== null ? `<div class="card row" style="justify-content:space-between"><span>Last time</span><b>${before}%</b></div>` : ""}
     <div class="row"><button class="secondary grow" id="done-more">One more round</button><button class="grow" id="done-close">Close</button></div>`;
   $("done-more").addEventListener("click", () => startExercise(td.kind || "phrases"));
