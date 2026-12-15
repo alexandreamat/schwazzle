@@ -147,7 +147,7 @@ function accDonut(m) {
   const S = 220, c = S / 2, chosen = acc.path[0] || null;
   const parts = tops.map((t) => ({ ...t, share: m.groups[t.id]?.share || 0 })).filter((t) => t.share > 0);
   if (!parts.length) {
-    return `<svg viewBox="0 0 ${S} ${S}" width="${S}"><circle cx="${c}" cy="${c}" r="${S * 0.36}" fill="none" stroke="${C.ref}" stroke-width="${S * 0.17}"/>
+    return `<svg viewBox="0 0 ${S} ${S}" style="display:block;margin:0 auto;width:${S}px;max-width:100%;height:auto"><circle cx="${c}" cy="${c}" r="${S * 0.36}" fill="none" stroke="${C.ref}" stroke-width="${S * 0.17}"/>
       <text x="${c}" y="${c + 6}" text-anchor="middle" style="fill:${C.fg};font-size:16px;font-weight:600">Like a native</text></svg>`;
   }
   const pt = (r, a) => [c + r * Math.sin(a), c - r * Math.cos(a)];
@@ -168,7 +168,7 @@ function accDonut(m) {
        <text x="${c}" y="${c + 22}" text-anchor="middle" style="fill:${C.muted};font-size:12px">${esc(mid.name)}</text>`
     : `<text x="${c}" y="${c + 6}" text-anchor="middle" style="fill:${C.muted};font-size:13px">tap a part</text>`;
   const legend = parts.map((p) => `<button class="acc-key" data-slice="${p.id}" aria-pressed="${chosen === p.id}"><i style="background:${SB_COLORS[p.id] || C.axis}"></i>${ACC_EMOJI[p.id] || ""} ${esc(p.name)} <b>${Math.round(p.share * 100)}%</b></button>`).join("");
-  return `<svg viewBox="0 0 ${S} ${S}" width="${S}" style="display:block;margin:0 auto">${out}</svg><div class="acc-keys">${legend}</div>`;
+  return `<svg viewBox="0 0 ${S} ${S}" style="display:block;margin:0 auto;width:${S}px;max-width:100%;height:auto">${out}</svg><div class="acc-keys">${legend}</div>`;
 }
 
 // Below the donut: the chosen part, its parts as bars (share of the gap), down to a
