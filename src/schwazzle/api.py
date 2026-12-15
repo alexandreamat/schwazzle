@@ -26,7 +26,9 @@ import shutil
 import tempfile
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable, Iterable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -63,6 +65,7 @@ from schwazzle.spectrum import Spectrogram
 
 log = logging.getLogger("schwazzle")
 
+KEPT_REFERENCES = 64  # native references kept measured in memory (the latest used)
 MAX_TEXT = 600  # characters; about a minute of speech
 # Least speech per word before aligning is worth trying. Natives average 0.25-0.3 s a word;
 # well below this, words are missing and the aligner would fail or force a nonsense fit.
@@ -480,6 +483,8 @@ class Practice:
         self._places: dict[str, tuple[live.Profile, dict[str, live.Points]]] = {}
         self._targets: dict[str, live.Points] | None = None
         self._locks_lock = threading.Lock()
+        # native references measured once: every take of a text compares with the same ones
+        self._references: OrderedDict[str, Recording] = OrderedDict()
 
     def reference(self, text: str, voice: str | None = None) -> Recording:
         """The native reference for `text`: synthesized, aligned and measured once, then
@@ -489,6 +494,9 @@ class Practice:
         folder = self.data_dir / "refs" / key
         wav, textgrid = folder / "ref.wav", folder / "ref.TextGrid"
         with self._lock(key):
+            if key in self._references:
+                self._references.move_to_end(key)
+                return self._references[key]
             if not textgrid.exists():
                 folder.mkdir(parents=True, exist_ok=True)
                 with tempfile.TemporaryDirectory() as tmp:
@@ -496,7 +504,11 @@ class Practice:
                     self._synthesize(text, raw, voice, self.accent.tts_lang)
                     audio.to_wav(raw, wav)
                 self._align(wav, text, textgrid, self.accent)
-        return self._recording(wav, read_textgrid(textgrid))
+            recording = self._recording(wav, read_textgrid(textgrid))
+            self._references[key] = recording
+            if len(self._references) > KEPT_REFERENCES:
+                self._references.popitem(last=False)
+            return recording
 
     def attempt(
         self, text: str, upload: Path, voice: str | None = None, mergers: Iterable[str] = ()
@@ -585,11 +597,18 @@ class Practice:
         and count the habits in it; saved as result.json."""
         accent = self.accent.with_mergers(mergers)
         wav = folder / "you.wav"
-        you = self._recording(wav, alignment)
         ref_heard = self._heard(
             self.file(ref.audio), self.file(ref.audio).with_suffix(".heard.npz")
         )
-        you_heard = self._heard(wav, folder / "you.heard.npz") if ref_heard is not None else None
+        # the recognizer listens while your recording is measured: neither needs the other
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            listening = (
+                pool.submit(self._heard, wav, folder / "you.heard.npz")
+                if ref_heard is not None
+                else None
+            )
+            you = self._recording(wav, alignment)
+            you_heard = listening.result() if listening else None
         heard = (ref_heard, you_heard) if ref_heard is not None and you_heard is not None else None
         if heard and len(heard[1].heard) > (
             MAX_SOUNDS_RATIO * len(heard[0].heard) + MAX_SOUNDS_MARGIN

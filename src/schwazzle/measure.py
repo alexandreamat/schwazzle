@@ -360,8 +360,14 @@ def formants(
     order = 2 * n_formants + 2
     autocorr = np.fft.irfft(envelope, nfft)[:, : order + 1]
     values = np.full((times.size, n_formants), np.nan)
-    for j, r in enumerate(autocorr):
-        roots = np.roots(_levinson(r, order))
+    # every frame's LPC polynomial at once, its roots as the eigenvalues of its companion matrix
+    # (what np.roots does, one frame at a time)
+    coeffs = _levinson(autocorr, order)
+    companion = np.zeros((times.size, order, order))
+    companion[:, 0, :] = -coeffs[:, 1:]
+    companion[:, np.arange(1, order), np.arange(order - 1)] = 1.0
+    all_roots = np.linalg.eigvals(companion)
+    for j, roots in enumerate(all_roots):
         roots = roots[roots.imag > 0]
         freq = np.angle(roots) * rate / (2 * np.pi)
         bandwidth = -np.log(np.abs(roots)) * rate / np.pi
@@ -378,12 +384,13 @@ def formants(
 
 
 def _levinson(r: np.ndarray, order: int) -> np.ndarray:
-    """LPC coefficients from autocorrelation `r` (Levinson-Durbin recursion)."""
-    a = np.zeros(order + 1)
-    a[0], err = 1.0, r[0]
+    """LPC coefficients from autocorrelations `r` (Levinson-Durbin recursion), one row per
+    frame."""
+    a = np.zeros((r.shape[0], order + 1))
+    a[:, 0], err = 1.0, r[:, 0].copy()
     for i in range(1, order + 1):
-        k = -(r[i] + a[1:i] @ r[i - 1 : 0 : -1]) / err
-        a[1 : i + 1] = a[1 : i + 1] + k * np.r_[a[i - 1 : 0 : -1], 1.0]
+        k = -(r[:, i] + np.einsum("fj,fj->f", a[:, 1:i], r[:, i - 1 : 0 : -1])) / err
+        a[:, 1 : i + 1] += k[:, None] * np.c_[a[:, i - 1 : 0 : -1], np.ones(len(k))]
         err *= 1 - k * k
     return a
 
