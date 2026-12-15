@@ -997,7 +997,8 @@ $("record").addEventListener("click", async () => {
       $("pick").hidden = false;
       if (recorder.canceled) {  // ✕ Cancel: the take is dropped
         $("record").textContent = "Record";
-        return setStatus($("status"), "Recording canceled: nothing was kept.");
+        setStatus($("status"), "");
+        return shown();  // the answer: Record is back
       }
       $("record").textContent = "Record again";
       const type = recorder.mimeType || "audio/webm";

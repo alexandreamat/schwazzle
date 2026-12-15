@@ -797,7 +797,8 @@ $("drill-cancel").addEventListener("click", async () => {
   const btn = $("drill-rec");
   btn.classList.remove("recording");
   btn.textContent = "Record";
-  setStatus($("drill-status"), "Recording canceled: nothing was kept.");
+  setStatus($("drill-status"), "");
+  shown();  // the answer: Record is back
   await stopLive();
 });
 
