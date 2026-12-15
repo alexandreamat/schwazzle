@@ -6,7 +6,7 @@
 // check, and the American habits of that part.
 // Shares the page's globals (index.html, live.js): result, accent, buffers, peaks, C, ...
 
-const lab = { part: "segments", native: null, nativeKey: "", focus: null };
+const lab = { part: "segments", native: null, nativeKey: "", focus: null, spec: "wide" };
 
 const TL = { pad: 0.12, axis: 40, name: 18, wave: 48, spec: 210, row: 20, ticks: 12, gap: 5, minPxs: 200 };
 
@@ -35,7 +35,19 @@ function timeline(panel) {
     <span><i style="background:${TL_PITCH}"></i>pitch measured (F0)</span>
     <span><i style="background:${TL_FORMANT}"></i>formants measured (F1, F2)</span>
     <span>ticks: long at words, short at syllables</span>
-    <span>tap a word or a sound to hear it</span></div><div class="tl"></div>`);
+    <span>tap a word or a sound to hear it</span></div>
+    <div class="chips" role="group" aria-label="Spectrogram"><span class="muted small">Spectrogram:</span>
+      <button class="chip" data-spec="wide" aria-pressed="${lab.spec === "wide"}">Formants: dots on the dark bands</button>
+      <button class="chip" data-spec="narrow" aria-pressed="${lab.spec === "narrow"}">Harmonics: pitch on the lowest line</button></div>
+    <div class="tl"></div>`);
+  for (const b of panel.querySelectorAll("[data-spec]")) {
+    b.addEventListener("click", () => {
+      lab.spec = b.dataset.spec;
+      for (const o of panel.querySelectorAll("[data-spec]")) o.setAttribute("aria-pressed", o === b);
+      for (const f of spectrogramFills) f();
+    });
+  }
+  spectrogramFills = [];
   const box = panel.querySelector(".tl"), W = width(panel);
   const who = [["ref", result.reference, "native speaker"], ["you", result.you, "you"]];
   const spans = who.map(([, rec]) => spokenSpan(rec.analysis));
@@ -197,19 +209,22 @@ function speakerTimeline(who, rec, name, w, t0, pxs) {
 }
 
 const SPEC_BOTTOM = 60;  // Hz, the spectrogram's lowest row (spectrum.LOG_BOTTOM)
-const spectrogramCache = new Map();  // "attempt/who" -> Promise of {log}
+const spectrogramCache = new Map();  // "attempt/who" -> Promise of {wide, narrow}
+let spectrogramFills = [];  // redraw each speaker's image (the switch: formants or harmonics)
 
 function addSpectrograms(div, who, t0, pxs, rec) {
   const key = `${result.id}/${who}`;
   const url = `${result.spectrograms_url || `/api/attempts/${result.id}/spectrograms`}/${who}`;
   if (!spectrogramCache.has(key)) spectrogramCache.set(key, api(url).catch((e) => { spectrogramCache.delete(key); throw e; }));
-  spectrogramCache.get(key).then((s) => {
-    const svg = div.querySelector(".spec"), sp = s.log;
+  const fill = () => spectrogramCache.get(key).then((s) => {
+    const svg = div.querySelector(".spec"), sp = s[lab.spec];
     if (!svg || !sp) return;
     const h = Number(svg.getAttribute("height"));
     const x = (sp.start - sp.step / 2 - t0) * pxs;
     svg.querySelector(".img").innerHTML = `<image href="${spectrogramImage(sp)}" x="${x.toFixed(1)}" y="0" width="${(sp.columns * sp.step * pxs).toFixed(1)}" height="${h}" preserveAspectRatio="none"/>`;
   }).catch((e) => problem($("drill-status"), "SPECTROGRAM", "The spectrogram couldn't be made: " + e.message));
+  spectrogramFills.push(fill);
+  fill();
 }
 
 // A spectrogram as an image: darker where louder (as in Praat), the lowest frequency at the bottom.

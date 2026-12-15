@@ -248,7 +248,7 @@ def test_spectrograms_endpoint(client: TestClient) -> None:
     url = f"/api/attempts/{attempt['id']}/spectrograms/you"
     r = client.get(url)
     assert r.status_code == 200, r.text
-    sp = r.json()["log"]
+    sp = r.json()["narrow"]
     levels = np.frombuffer(base64.b64decode(sp["levels"]), np.uint8)
     image = levels.reshape(sp["rows"], sp["columns"])
     vowel = next(p for p in attempt["you"]["analysis"]["phones"] if p["f1_hz"] and p["f0_hz"])

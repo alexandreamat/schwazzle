@@ -661,9 +661,9 @@ class Practice:
         return spectrum.spectral_slice(self.file(side["audio"]), start, end, ceiling=ceiling)
 
     def spectrograms(self, attempt_id: str, who: str) -> dict[str, Spectrogram]:
-        """The reference's ("ref") or your recording's ("you") spectrogram in an attempt, on a
-        log frequency scale: narrowband, so the harmonics show (the pitch line must lie on the
-        lowest) and the formants as the loud bands among them, up to the formant ceiling."""
+        """The reference's ("ref") or your recording's ("you") spectrograms in an attempt, on a
+        log frequency scale up to the formant ceiling: "wide" shows the formants as dark bands,
+        "narrow" the harmonics (the pitch line must lie on the lowest)."""
         if who not in ("ref", "you"):
             raise ValueError("who must be 'ref' or 'you'")
         folder = self._attempt_folder(attempt_id)
@@ -672,9 +672,8 @@ class Practice:
         ceiling = float(side["analysis"]["settings"]["formant_ceiling"])
         wav = self.file(side["audio"])
         return {
-            "log": spectrum.spectrogram(
-                wav, top=ceiling, window=spectrum.NARROW, bottom=spectrum.LOG_BOTTOM
-            ),
+            name: spectrum.spectrogram(wav, top=ceiling, window=window, bottom=spectrum.LOG_BOTTOM)
+            for name, window in (("wide", spectrum.WIDE), ("narrow", spectrum.NARROW))
         }
 
     def live_setup(self, voice: str | None = None) -> LiveSetup:
