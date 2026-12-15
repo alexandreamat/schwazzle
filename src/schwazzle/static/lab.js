@@ -165,8 +165,9 @@ function speakerTimeline(who, rec, name, w, t0, pxs) {
     s += `<line x1="${X(t)}" x2="${X(t)}" y1="${harmY + TL.harm - 10}" y2="${harmY + TL.harm}" stroke="#333" stroke-width="1.5" pointer-events="none"/>`;
   });
   y += TL.row + 4;
-  return `<div class="tlrow"><svg class="tlaxis" viewBox="0 0 ${TL.axis} ${y}" width="${TL.axis}" height="${y}">${ax}</svg>`
-    + `<svg viewBox="${TL.axis} 0 ${w - TL.axis} ${y}" width="${w - TL.axis}" height="${y}" style="display:block;flex:none">${s}</svg></div>`;
+  const fixed = (px) => `width:${px}px;min-width:${px}px;max-width:none;height:${y}px;display:block;flex:none`;
+  return `<div class="tlrow"><svg class="tlaxis" viewBox="0 0 ${TL.axis} ${y}" style="${fixed(TL.axis)}">${ax}</svg>`
+    + `<svg viewBox="${TL.axis} 0 ${w - TL.axis} ${y}" style="${fixed(w - TL.axis)}">${s}</svg></div>`;
 }
 
 const SPEC_BOTTOM = 60;  // Hz, the spectrograms' lowest row (spectrum.LOG_BOTTOM)
