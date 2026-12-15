@@ -8,7 +8,7 @@
 
 const lab = { part: "segments", native: null, nativeKey: "", focus: null };
 
-const TL = { pad: 0.12, axis: 40, name: 18, wave: 48, spec: 210, row: 20, ticks: 12, gap: 5, minPxs: 110 };
+const TL = { pad: 0.12, axis: 40, name: 18, wave: 48, spec: 210, row: 20, ticks: 12, gap: 5, minPxs: 200 };
 
 // Seconds of a speaker's recording from its first word to its last.
 function spokenSpan(analysis) {
@@ -272,10 +272,14 @@ function drawParts() {
   if (!g || !tree) { nav.innerHTML = ""; main.innerHTML = `<p class="small muted">Record this take again to see its parts.</p>`; return; }
   const rows = scoreRows(tree);
   if (!rows.some((r) => r.id === lab.part)) lab.part = rows[0].id;
-  nav.innerHTML = `<nav class="tabs lab-nav tree-nav">${rows.map((r) => {
+  const tab = (r) => {
     const v = r.dim ? g.dimensions[r.id] : g.parts[r.id], name = r.dim ? r.dim.name : r.group.name;
     return `<button class="tab depth${r.depth}" data-part="${r.id}" aria-selected="${lab.part === r.id}">${esc(name)}<span class="n ${v.score >= 80 ? "zero" : ""}">${num(v.score, 0)}</span></button>`;
-  }).join("")}</nav>`;
+  };
+  // one line per top group (segments, prosody, fluency), its parts after it
+  const lines = [];
+  for (const r of rows) (r.depth === 0 ? lines[lines.length] = [r] : lines.at(-1).push(r));
+  nav.innerHTML = `<nav class="lab-nav tree-nav">${lines.map((l) => `<div class="tline">${l.map(tab).join("")}</div>`).join("")}</nav>`;
   for (const b of nav.querySelectorAll("[data-part]")) b.addEventListener("click", () => openPart(b.dataset.part));
   const keep = main.offsetHeight;
   main.style.minHeight = keep + "px";
