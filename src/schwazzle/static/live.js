@@ -20,6 +20,7 @@ function route() {
   if (h === "vowels" || h === "diphthongs") openGym(h);
   else if (h === "words" || h === "phrases") openDrill(h);
   else if (h === "lab") openDrill(drill.kind);
+  else if (h === "stella" && items[PASSAGE]) openDrill("phrases", { item: PASSAGE, own: "", text: items[PASSAGE].text });
   else if (h === "habits") openHabits();  // habits.js
   else if (h === "bench") openBench();  // bench.js
   else if (h === "check") {  // each page starts afresh, unless a take is brought to it
@@ -612,6 +613,8 @@ for (const b of $("gym-mode").querySelectorAll("[data-mode]")) {
 
 // ---------- words and phrases: one text, record, the graphs ----------
 
+// The Speech Accent Archive's paragraph: the score is fitted to listeners' ratings of it.
+const PASSAGE = "passage-stella";
 const drill = { kind: "words", text: "", ref: null, result: null, prev: null, fromCheck: false, pendingText: null, state: {}, visit: 0 };
 
 function fillDrillItems() {
@@ -631,8 +634,13 @@ function wordsOf(text) { return [...new Set(text.split(/[\s,.;:!?"“”()]+/).f
 function sentencesOf(text) { return text.split(/(?<=[.?!])\s+/).map((x) => x.trim()).filter(Boolean); }
 const isSentence = (x) => x.split(/\s+/).length >= 3 && (x.match(/,/g) || []).length <= 1;
 
-// The chips under the item: its words (Words), or its sentences (Phrases).
-function chipsOf(text) { return drill.kind === "words" ? wordsOf(text) : sentencesOf(text); }
+// The chips under the item: its words (Words), or its sentences and the whole of it (Phrases).
+function chipsOf(text) {
+  if (drill.kind === "words") return wordsOf(text);
+  const s = sentencesOf(text);
+  return s.length > 1 ? [text, ...s] : s;
+}
+const chipLabel = (w, text) => (w === text ? "Whole paragraph" : w);
 
 function openWordDrill(word) {  // from the full check: its take, to go back to
   drill.fromCheck = checkResult;
@@ -646,18 +654,18 @@ function practice(kind, text) {
   else location.hash = "#/" + kind;
 }
 
-function openDrill(kind) {
+function openDrill(kind, start = null) {  // start: {item, own, text} to open on
   showScreen("drill");  // stops the microphone
   drill.visit += 1;  // a take still being analyzed from before is dropped
   $("drill-rec").classList.remove("recording");
   busy($("drill-rec"), false, "Record");
   setStatus($("drill-status"), "");
-  const changed = drill.kind !== kind || !$("drill-item").dataset.ready;
+  const changed = drill.kind !== kind || !$("drill-item").dataset.ready || !!start;
   if (changed) {
     // each level keeps its own choice
     drill.state[drill.kind] = { item: $("drill-item").value, own: $("drill-own").value, text: drill.text };
     const first = kind === "phrases" ? accent.groups.flatMap((g) => g.items).find((it) => sentencesOf(it.text).some(isSentence)) : null;
-    const st = drill.state[kind] || { item: (first || accent.groups[0].items[0]).id, own: "", text: first ? sentencesOf(first.text).find(isSentence) : null };
+    const st = start || drill.state[kind] || { item: (first || accent.groups[0].items[0]).id, own: "", text: first ? sentencesOf(first.text).find(isSentence) : null };
     $("drill-item").value = st.item;
     $("drill-own").value = st.own;
     $("drill-item").dataset.ready = "1";
@@ -686,7 +694,7 @@ function drillItemChanged() {
   const text = own ? $("drill-own").value.trim() : items[$("drill-item").value].text;
   const chips = own ? [] : chipsOf(text);
   if (chips.length > 1) {
-    $("drill-words").innerHTML = chips.map((w) => `<button class="chip" data-word="${esc(w)}">${esc(w)}</button>`).join("");
+    $("drill-words").innerHTML = chips.map((w) => `<button class="chip" data-word="${esc(w)}">${esc(chipLabel(w, text))}</button>`).join("");
     for (const b of $("drill-words").querySelectorAll("[data-word]")) b.addEventListener("click", () => drillText(b.dataset.word));
     const prefer = drill.prefer;
     drill.prefer = null;
