@@ -615,16 +615,25 @@ for (const b of $("gym-mode").querySelectorAll("[data-mode]")) {
 const drill = { kind: "words", text: "", ref: null, result: null, prev: null, fromCheck: false, pendingText: null, state: {}, visit: 0 };
 
 function fillDrillItems() {
+  listDrillItems("words");
+  $("drill-item").addEventListener("change", () => drillItemChanged());
+  $("drill-own").addEventListener("change", () => drillText($("drill-own").value.trim()));
+}
+
+// What can be chosen at a level: word lists for Word, texts with sentences for Phrase.
+const hasSentence = (it) => sentencesOf(it.text).some(isSentence);
+function listDrillItems(kind) {
   const sel = $("drill-item");
+  sel.innerHTML = "";
   for (const g of accent.groups) {
+    const its = g.items.filter((it) => hasSentence(it) === (kind === "phrases"));
+    if (!its.length) continue;
     const og = document.createElement("optgroup");
     og.label = g.name;
-    for (const it of g.items) og.append(new Option(it.title, it.id));
+    for (const it of its) og.append(new Option(it.title, it.id));
     sel.append(og);
   }
   sel.append(new Option("Your own words…", "own"));
-  sel.addEventListener("change", () => drillItemChanged());
-  $("drill-own").addEventListener("change", () => drillText($("drill-own").value.trim()));
 }
 
 function wordsOf(text) { return [...new Set(text.split(/[\s,.;:!?"“”()]+/).filter((w) => /\w/.test(w)))]; }
@@ -661,7 +670,8 @@ function openDrill(kind, start = null) {  // start: {item, own, text} to open on
   if (changed) {
     // each level keeps its own choice
     drill.state[drill.kind] = { item: $("drill-item").value, own: $("drill-own").value, text: drill.text };
-    const first = kind === "phrases" ? accent.groups.flatMap((g) => g.items).find((it) => sentencesOf(it.text).some(isSentence)) : null;
+    listDrillItems(kind);
+    const first = kind === "phrases" ? accent.groups.flatMap((g) => g.items).find(hasSentence) : null;
     const st = start || drill.state[kind] || { item: (first || accent.groups[0].items[0]).id, own: "", text: first ? sentencesOf(first.text).find(isSentence) : null };
     $("drill-item").value = st.item;
     $("drill-own").value = st.own;
