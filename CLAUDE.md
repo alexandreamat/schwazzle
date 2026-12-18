@@ -31,6 +31,22 @@ sound and feature, resynthesize the fix. Plan and pipeline: README.md.
   set per accent in accent.yaml, via transformers/torch (recognize.py, mdd.py). Optional at
   run time: if it can't load, attempts are analyzed without it.
 
+## The score's goal (owner's, 2026-12-17)
+
+The score follows the dissection of speech the research agrees on, one dimension per leaf:
+
+- Segmentals: vowels (diphthongs included), consonants. Each counts every kind of error:
+  said as another sound, dropped, extra.
+- Prosody: stress, rhythm (strong vs weak syllables, reduced vowels), intonation.
+- Fluency: speed, pauses (repairs: not for read text).
+- Connected speech: linking, flapping, assimilation. The owner cares about it: it must count,
+  even if only a little.
+
+Target: the highest agreement with listeners' ratings (learners left out, r) for each
+dimension on its own, leading to the best overall r with no extreme weights: no dimension at
+0, none taking it all. When the fit drops or a weight collapses, improve that measurement;
+never go back to a category named after one mistake that happens to predict well.
+
 ## Checks
 
 ```
