@@ -6,7 +6,7 @@
 // check, and the American habits of that part.
 // Shares the page's globals (index.html, live.js): result, accent, buffers, peaks, C, ...
 
-const lab = { part: "segments", native: null, nativeKey: "" };
+const lab = { part: "segmentals", native: null, nativeKey: "" };
 
 const TL = { pad: 0.12, axis: 96, name: 18, wave: 48, spec: 180, harm: 150, row: 20, gap: 5, minPxs: 200 };
 
@@ -211,12 +211,11 @@ function spectrogramImage(sp) {
 // What each tab shows besides its numbers: the views that show what was measured, and the
 // American habits of the parts of the accent (anatomy.yaml) it covers.
 const TREE_VIEWS = {
-  segments: { views: [connectedSpeech], parts: ["connected-speech"] },
-  vowels: { views: [(p) => vowelChart(p, "Vowel chart", (x) => x.vowel && !x.diphthong), (p) => vowelChart(p, "Vowel chart: where each glide starts and ends", (x) => x.diphthong)] },
-  vowel_substitutions: { views: [(p) => partNotes(p, "vowels", "Vowels that differ"), (p) => partNotes(p, "diphthongs", "Glides that differ")], parts: ["vowels", "diphthongs"] },
-  consonants: { views: [(p) => { if (result.comparison.pairs.some((x) => x.heard !== null)) phones(p); }] },
-  consonant_substitutions: { views: [(p) => partNotes(p, "consonants", "Consonants that differ"), voicing], parts: ["consonants", "voicing"] },
-  prosody: { views: [beats], parts: ["rhythm"] },
+  segmentals: { views: [(p) => { if (result.comparison.pairs.some((x) => x.heard !== null)) phones(p); }] },
+  vowels: { views: [(p) => vowelChart(p, "Vowel chart", (x) => x.vowel && !x.diphthong), (p) => vowelChart(p, "Vowel chart: where each glide starts and ends", (x) => x.diphthong), (p) => partNotes(p, "vowels", "Vowels that differ"), (p) => partNotes(p, "diphthongs", "Glides that differ")], parts: ["vowels", "diphthongs"] },
+  consonants: { views: [(p) => partNotes(p, "consonants", "Consonants that differ"), voicing], parts: ["consonants", "voicing"] },
+  connected: { views: [connectedSpeech], parts: ["connected-speech"] },
+  rhythm: { views: [beats], parts: ["rhythm"] },
   word_stress: { views: [(p) => (result.comparison.stress?.length ? stress(p) : notYet(p, "Word stress", "No word of two syllables or more here."))], parts: ["word-stress"] },
   intonation: { views: [tune, sentenceStress, intonation], parts: ["intonation"] },
 };
@@ -466,7 +465,7 @@ function drawScoreboard() {
   for (const el of panel.querySelectorAll("[data-dim]")) el.addEventListener("click", () => openPart(el.dataset.dim, true));
 }
 
-const SB_COLORS = { segments: "#4e79a7", prosody: "#b07aa1", fluency: "#59a14f" };
+const SB_COLORS = { segmentals: "#4e79a7", prosody: "#b07aa1", fluency: "#59a14f", connected: "#f28e2b" };
 const parentOf = (tree, id) => tree.groups.find((x) => x.id === id)?.parent ?? tree.dimensions.find((d) => d.id === id)?.group ?? null;
 function rootOf(tree, id) { let r = id; while (parentOf(tree, r)) r = parentOf(tree, r); return r; }
 

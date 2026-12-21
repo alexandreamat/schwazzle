@@ -37,52 +37,40 @@ class Dimension:
 
 # The tree the scores add up along: id, name, what it covers, parent ("": the top).
 GROUPS: tuple[tuple[str, str, str, str], ...] = (
-    ("segments", "Segments", "the single sounds", ""),
-    ("vowels", "Vowels", "", "segments"),
-    ("consonants", "Consonants", "", "segments"),
-    ("prosody", "Prosody", "stress and melody, over several sounds", ""),
+    ("segmentals", "Segmentals", "the single sounds", ""),
+    ("prosody", "Prosody", "stress, rhythm and melody, over several sounds", ""),
     ("fluency", "Fluency", "speed and pauses", ""),
+    ("connected", "Connected speech", "how words run together", ""),
 )
 
 DIMENSIONS: tuple[Dimension, ...] = (
     Dimension(
-        "vowel_substitutions",
-        "Vowel substitutions",
         "vowels",
-        "share of your worst stressed vowel's tokens heard as another vowel",
-        "max over vowel sounds (3 tokens or more) of: substituted ÷ tokens",
+        "Vowels",
+        "segmentals",
+        "share of your vowels said wrong (heard as another or not heard), extra vowels included",
+        "(vowels said wrong + extra vowels) ÷ vowels",
     ),
     Dimension(
-        "weak_vowels",
-        "Weak vowels said full",
-        "vowels",
-        "share of unstressed vowels heard as another vowel instead of reduced",
-        "substituted ÷ unstressed vowels",
-    ),
-    Dimension(
-        "consonant_substitutions",
-        "Consonant substitutions",
         "consonants",
-        "share of your worst consonant's tokens heard as another sound",
-        "max over consonant sounds (3 tokens or more) of: substituted ÷ tokens",
-    ),
-    Dimension(
-        "consonant_deletions",
-        "Consonant deletions",
-        "consonants",
-        "share of consonants not heard",
-        "deleted ÷ consonants",
-    ),
-    Dimension(
-        "insertions",
-        "Insertions",
-        "segments",
-        "sounds heard that the text doesn't have, per word",
-        "insertions ÷ words",
+        "Consonants",
+        "segmentals",
+        "share of your consonants said wrong (heard as another or not heard), extra "
+        "consonants included",
+        "(consonants said wrong + extra consonants) ÷ consonants",
     ),
     Dimension(
         "word_stress",
         "Word stress",
+        "prosody",
+        "share of words whose strong syllable you put elsewhere",
+        "content words where another vowel outweighs the stressed one in yours ÷ content "
+        "words of 2 vowels or more the model stresses clearly (weight: log of length × "
+        "loudness × pitch)",
+    ),
+    Dimension(
+        "rhythm",
+        "Rhythm",
         "prosody",
         "how much less your stressed vowels outlast the others than the model's (octaves)",
         "max(0, log₂(model's ratio ÷ your ratio)), ratio = mean stressed ÷ mean unstressed "
@@ -110,6 +98,14 @@ DIMENSIONS: tuple[Dimension, ...] = (
         "fluency",
         "pauses between words where the model has none, per word",
         "pauses of 250 ms or more where the model's gap is shorter ÷ words",
+    ),
+    Dimension(
+        "connected",
+        "Connected speech",
+        "connected",
+        "share of the places where the model runs sounds together and you don't",
+        "(sounds said full where the model reduces them + words cut off from the one before "
+        "where the model links them) ÷ such places in the model",
     ),
 )
 
@@ -159,19 +155,19 @@ def explain(c: Comparison) -> dict[str, Measure]:
     is_vowel = c.accent.is_vowel
     vowels = [p for p in both if is_vowel(_ref(p).phone)]
     consonants = [p for p in both if p.checked and not is_vowel(_ref(p).phone)]
-    weak_mark = c.accent.weak_stress
-    full = [p for p in vowels if p.checked and _mark(p, c) != weak_mark]
-    weak = [p for p in vowels if p.checked and weak_mark and _mark(p, c) == weak_mark]
+    checked = [p for p in vowels if p.checked]
+    extra = _extras(both, c)
+    breaks = [e for e in extra if _breaks(e, c)]
+    extra = [e for e in extra if not _breaks(e, c)]
     return {
-        "vowel_substitutions": _worst(full, c, "vowel"),
-        "weak_vowels": _share(weak, c, substituted, "unstressed vowels", "heard as another"),
-        "consonant_substitutions": _worst(consonants, c, "consonant"),
-        "consonant_deletions": _share(consonants, c, deleted, "consonants", "not heard"),
-        "insertions": _insertions(both, c),
-        "word_stress": _stress(vowels, c),
+        "vowels": _sounds(checked, [e for e in extra if e[2]], c, "vowel"),
+        "consonants": _sounds(consonants, [e for e in extra if not e[2]], c, "consonant"),
+        "word_stress": _placement(vowels, c),
+        "rhythm": _rhythm(vowels, c),
         "intonation": _melody(c),
         "pace": _pace(both),
         "pauses": _pauses(both),
+        "connected": _connected(both, breaks, c),
     }
 
 
@@ -206,7 +202,11 @@ def makeup(grade: dict[str, Any], measures: dict[str, Measure], c: Comparison) -
     of the whole gap. And each dimension's findings: the sounds or words it counted against
     you, grouped by what was heard (a sound said as another, in how many of its tokens), the
     most frequent first."""
-    gaps = {k: max(0.0, v["cost"] - v["typical"]) for k, v in grade["dimensions"].items()}
+    gaps = {
+        k: max(0.0, v["cost"] - v["typical"])
+        for k, v in grade["dimensions"].items()
+        if k in measures  # a scoring fitted on other dimensions: only the shared ones
+    }
     whole = sum(gaps.values())
 
     def share(g: float) -> float:
@@ -323,71 +323,174 @@ def _token(p: Pair, c: Comparison, hit: bool) -> Row:
 
 TOKEN_COLUMNS = ("word", "expected", "heard")
 
-# Tokens a sound needs in a take for its share to count toward the worst one.
-MIN_TOKENS = 3
+# IPA's vowel letters, to tell an extra sound's kind when the accent has no such phone.
+IPA_VOWELS = frozenset("iyɨʉɯuɪʏʊeøɘɵɤoəɛœɜɞʌɔæɐaɶɑɒɚɝ")
+
+# An extra sound: the expected sound it came next to, before or after it, vowel, symbol.
+type Extra = tuple[Pair, str, bool, str]
 
 
-def _worst(pairs: Sequence[Pair], c: Comparison, kind: str) -> Measure:
-    """The share of substitutions in the sound where it's highest, over sounds with
-    MIN_TOKENS or more: one sound always said wrong (every r) gives itself away however many
-    others are right; averaged over all of them it would hardly show. With no such sound, the
-    share over all of them."""
+def wrong(p: Pair) -> bool:
+    return substituted(p) or deleted(p)
+
+
+def _extras(both: Sequence[Pair], c: Comparison) -> list[Extra]:
+    """Every sound heard that the text doesn't have, one by one, with its kind."""
+    out: list[Extra] = []
+    for p in both:
+        for where, heard in (("before", p.inserted_before), ("after", p.inserted_after)):
+            if f"inserted-{where}" in p.codes:
+                out += [(p, where, vowel, sym) for sym, vowel in _symbols(heard, c)]
+    return out
+
+
+def _symbols(heard: str, c: Comparison) -> list[tuple[str, bool]]:
+    """`heard` (symbols run together) split into the accent's symbols, longest first, with
+    whether each is a vowel."""
+    known = {i.ipa: i.vowel for i in c.accent.phones.values() if i.ipa}
+    out, i = [], 0
+    while i < len(heard):
+        sym = next((k for k in sorted(known, key=len, reverse=True) if heard.startswith(k, i)),
+                   heard[i])  # fmt: skip
+        out.append((sym, known.get(sym, sym[0] in IPA_VOWELS)))
+        i += len(sym)
+    return out
+
+
+def _sounds(pairs: Sequence[Pair], extra: Sequence[Extra], c: Comparison, kind: str) -> Measure:
+    """The sounds of one kind said wrong (heard as another sound, or not heard) and the extra
+    ones, over all the sounds of that kind: a share, so one slip weighs as one sound."""
     if not pairs:
         return Measure(None, (f"No {kind} judged: needs the phone recognizer.",))
-    by: dict[str, list[Pair]] = {}
-    for p in pairs:
-        by.setdefault(c.accent.base(_ref(p).phone), []).append(p)
-    counted = {k: ps for k, ps in by.items() if len(ps) >= MIN_TOKENS}
-    if not counted:
-        m = _share(pairs, c, substituted, f"{kind}s", "heard as another")
-        note = f"No {kind} sound has {MIN_TOKENS} tokens: the share over all of them."
-        return Measure(m.raw, (note, *m.steps), m.columns, m.rows)
-    shares = {k: sum(map(substituted, ps)) / len(ps) for k, ps in counted.items()}
-    order = sorted(shares, key=lambda k: -shares[k])
-    steps = [
-        f"{_sound(counted[k][0], c)}: {sum(map(substituted, counted[k]))} of {len(counted[k])}"
-        f" heard as another = {shares[k]:.2f}"
-        for k in order
-        if shares[k] > 0
-    ]
-    worst = order[0]
-    steps.append(
-        f"Worst: {_sound(counted[worst][0], c)} = {shares[worst]:.2f}"
-        if shares[worst]
-        else f"Every {kind} sound with {MIN_TOKENS} tokens or more was heard right: 0"
+    hits = sum(map(wrong, pairs))
+    raw = (hits + len(extra)) / len(pairs)
+    steps = (
+        f"{hits} {kind}s said wrong + {len(extra)} extra = {hits + len(extra)}",
+        f"{hits + len(extra)} ÷ {len(pairs)} {kind}s = {raw:.2f}",
     )
-    shown = [p for p in pairs if substituted(p) or c.accent.base(_ref(p).phone) == worst]
-    rows = tuple(_token(p, c, substituted(p)) for p in shown)
-    return Measure(shares[worst], tuple(steps), TOKEN_COLUMNS, rows)
-
-
-def _share(
-    pairs: Sequence[Pair], c: Comparison, hit: Callable[[Pair], bool], what: str, verb: str
-) -> Measure:
-    if not pairs:
-        return Measure(None, (f"No {what} judged: needs the phone recognizer.",))
-    hits = [p for p in pairs if hit(p)]
-    step = f"{len(hits)} of {len(pairs)} {what} {verb} = {len(hits) / len(pairs):.2f}"
-    rows = tuple(_token(p, c, True) for p in hits)
-    return Measure(len(hits) / len(pairs), (step,), TOKEN_COLUMNS, rows)
-
-
-def _insertions(both: Sequence[Pair], c: Comparison) -> Measure:
-    words = {_ref(p).word_index for p in both if p.heard is not None}
-    if not words:
-        return Measure(None, ("Needs the phone recognizer.",))
-    rows = [
-        Row((p.word, f"[{sound}] {where} {_sound(p, c)}"), True, *_times(p))
-        for p in both
-        for where, sound in (("before", p.inserted_before), ("after", p.inserted_after))
-        if f"inserted-{where}" in p.codes
+    rows = [_token(p, c, True) for p in pairs if wrong(p)]
+    rows += [
+        Row((p.word, "nothing", f"[{sym}] {where} {_sound(p, c)}"), True, *_times(p))
+        for p, where, _, sym in extra
     ]
-    step = f"{len(rows)} insertions ÷ {len(words)} words = {len(rows) / len(words):.2f}"
-    columns = ("word", "heard, not in the text")
-    return Measure(len(rows) / len(words), (step,), columns, tuple(rows))
+    return Measure(raw, steps, TOKEN_COLUMNS, tuple(rows))
 
 
-def _stress(vowels: Sequence[Pair], c: Comparison) -> Measure:
+def _breaks(e: Extra, c: Comparison) -> bool:
+    """An extra sound that cuts a word off from the one before: one of the accent's link
+    breaks, heard just before a word's first sound (not the text's first word)."""
+    p, where, _, sym = e
+    first = p.ref is not None and p.ref.word_index > 0 and _first_in_word(p, c)
+    return where == "before" and first and sym in c.accent.link_breaks
+
+
+def _first_in_word(p: Pair, c: Comparison) -> bool:
+    i = _ref(p).word_index
+    return next(q for q in c.pairs if q.ref is not None and q.ref.word_index == i) is p
+
+
+# A silence between words longer than this (s), shorter than a pause, cuts them apart; the
+# aligner can't place silences shorter than 3 frames of 10 ms.
+CUT = 0.04
+
+
+def _connected(both: Sequence[Pair], breaks: Sequence[Extra], c: Comparison) -> Measure:
+    """Where the model runs sounds together and you don't: a sound it says in a reduced form
+    (accent.yaml, connected: a tapped t) that you say full, and a word it links to the one
+    before (no silence) that you cut off (a silence of CUT to PAUSE, longer is a pause, or a
+    link break such as a glottal stop)."""
+    reduced = c.accent.reduced
+    places = [
+        p
+        for p in both
+        if p.ref_symbol and p.ref_symbol in reduced.get(c.accent.base(_ref(p).phone), ())
+    ]
+    rows = [
+        Row((p.word, f"{_sound(p, c)} as [{p.ref_symbol}]", f"[{p.symbol or '-'}]"),
+            True, *_times(p))
+        for p in places
+        if p.symbol and p.symbol not in reduced[c.accent.base(_ref(p).phone)]
+    ]  # fmt: skip
+    words: dict[int, list[Pair]] = {}
+    for p in both:
+        words.setdefault(_ref(p).word_index, []).append(p)
+    order = sorted(words)
+    broken = {_ref(e[0]).word_index for e in breaks}
+    links = 0
+    for i, j in zip(order, order[1:], strict=False):
+        a, b = words[i], words[j]
+        theirs = min(_ref(p).start for p in b) - max(_ref(p).end for p in a)
+        if theirs > 0.001:
+            continue  # the model doesn't link them
+        links += 1
+        mine = min(_you(p).start for p in b) - max(_you(p).end for p in a)
+        if j in broken or CUT <= mine < PAUSE:
+            how = f"{1000 * mine:.0f} ms" if j not in broken else "[ʔ]"
+            you = (max(_you(p).end for p in a), min(_you(p).start for p in b))
+            ref = (max(_ref(p).end for p in a), min(_ref(p).start for p in b))
+            rows.append(Row((f"{a[0].word} | {b[0].word}", "linked", how), True, you, ref))
+    total = len(places) + links
+    if not total:
+        return Measure(None, ("Nothing the model runs together here.",))
+    raw = len(rows) / total
+    steps = (
+        f"The model reduces {len(places)} sounds and links {links} pairs of words",
+        f"You don't in {len(rows)}: {len(rows)} ÷ {total} = {raw:.2f}",
+    )
+    return Measure(raw, steps, ("where", "the model", "you"), tuple(rows))
+
+
+# A word's strong syllable is clear when its weight beats the next vowel's by this much (the
+# log of 1.25: a quarter longer, louder or higher, or a mix): only words the model stresses
+# clearly are counted, so a native's free choice isn't counted against you.
+CLEAR = math.log(1.25)
+
+
+def _placement(vowels: Sequence[Pair], c: Comparison) -> Measure:
+    """Words whose strong syllable you put elsewhere: in yours another vowel of the word
+    outweighs the one with the dictionary's main stress, where the model's stressed vowel
+    clearly outweighs the others. A vowel's weight: the log of its length × loudness
+    (amplitude) × pitch, the three cues of stress. Content words only: function words are
+    weak in a sentence (accent.yaml)."""
+    primary = c.accent.primary_stress
+    if not primary:
+        return Measure(None, ("The accent has no stress marks.",))
+    words: dict[int, list[Pair]] = {}
+    for p in vowels:
+        if p.word.lower().strip(".,;:!?\"'") not in c.accent.function_words:
+            words.setdefault(_ref(p).word_index, []).append(p)
+
+    def weight(ph: Phone) -> float:
+        loud = (ph.intensity or 0.0) / 8.686  # dB -> log amplitude
+        return math.log(max(ph.duration, 1e-3)) + loud + (math.log(ph.f0) if ph.f0 else 0.0)
+
+    def voiced(ps: Sequence[Pair]) -> bool:
+        return all(_ref(p).f0 and _you(p).f0 for p in ps)
+
+    counted, rows = 0, []
+    for ps in words.values():
+        main = [p for p in ps if _mark(p, c) == primary]
+        if len(ps) < 2 or len(main) != 1 or not voiced(ps):
+            continue
+        others = [p for p in ps if p is not main[0]]
+        if weight(_ref(main[0])) - max(weight(_ref(p)) for p in others) < CLEAR:
+            continue
+        counted += 1
+        top = max(others, key=lambda p: weight(_you(p)))
+        if weight(_you(top)) > weight(_you(main[0])):
+            cells = (ps[0].word, _sound(main[0], c), _sound(top, c))
+            rows.append(Row(cells, True, *_times(top)))
+    if not counted:
+        return Measure(None, ("No content word of 2 vowels or more stressed clearly here.",))
+    steps = (
+        f"Content words of 2 vowels or more the model stresses clearly: {counted}",
+        f"Your strong syllable is another in {len(rows)}: {len(rows)} ÷ {counted} = "
+        f"{len(rows) / counted:.2f}",
+    )
+    return Measure(len(rows) / counted, steps, ("word", "stressed", "your strongest"), tuple(rows))
+
+
+def _rhythm(vowels: Sequence[Pair], c: Comparison) -> Measure:
     """How much less your stressed vowels (the dictionary's main stress) outlast the others
     than the model's do, in octaves: log2 of the model's stressed/unstressed length ratio over
     yours, 0 if yours contrast as much or more. Learners often give every vowel the same
@@ -496,15 +599,18 @@ def _melody(c: Comparison) -> Measure:
 
 
 def _pace(both: Sequence[Pair]) -> Measure:
+    """How much slower than the model you speak, in octaves of speaking time: 0 at its pace
+    or faster. Faster isn't counted: natives read faster than the model as often as not, and
+    listeners hear slow, effortful speech as accented (Munro & Derwing 1998)."""
     mine = sum(_you(p).duration for p in both)
     theirs = sum(_ref(p).duration for p in both)
     if mine <= 0 or theirs <= 0:
         return Measure(None, ("Nothing said.",))
-    raw = abs(math.log2(mine / theirs))
+    raw = max(0.0, math.log2(mine / theirs))
     steps = (
         f"Your speaking time {mine:.2f} s, the model's {theirs:.2f} s (the sounds only, "
         "pauses left out)",
-        f"|log₂({mine:.2f} ÷ {theirs:.2f})| = {raw:.2f}",
+        f"Slower by log₂({mine:.2f} ÷ {theirs:.2f}), 0 if faster, = {raw:.2f}",
     )
     return Measure(raw, steps)
 

@@ -25,12 +25,14 @@ function tdTestDone(r) {
 // The focus in words.
 function focusName(f) {
   if (!f) return "";
+  if (f.expected === "nothing") return `Extra ${f.heard}`;
   if (f.expected && f.heard === "nothing") return `${f.expected} dropped`;
+  if (f.dimension === "connected") return `${f.expected}`;
   if (f.expected) return `${f.expected} said as ${f.heard}`;
   if (f.heard) return `Extra ${f.heard}`;
   return ACC_NAMES[f.dimension] || f.dimension.replace(/_/g, " ");
 }
-const ACC_NAMES = { word_stress: "Word stress", intonation: "Intonation", pace: "Pace", pauses: "Pauses", weak_vowels: "Weak vowels said full" };
+const ACC_NAMES = { word_stress: "Word stress", rhythm: "Rhythm", intonation: "Intonation", pace: "Pace", pauses: "Pauses", connected: "Connected speech" };
 const focusSound = (f) => (f?.expected ? f.expected.replace(/^\/|\/$/g, "") : null);
 
 function streak(s) {

@@ -127,12 +127,17 @@ def fit(
     samples: Sequence[Sample],
     dimensions: Sequence[str],
     folds: Mapping[str, str] | None = None,
+    correlation: bool = False,
 ) -> Model:
     """Fit on (speaker, raw distances, target %, native?) samples: σ from the natives, then
     the weights (0 to 3) and the slope with the least squared error against the targets
     (samples without one only give σ). How well: the correlation when each speaker is
     predicted by a fit that never saw their fold (`folds`: speaker -> fold; by default 10
-    random ones), the honest figure."""
+    random ones), the honest figure. `correlation`: correlation weights (Dawes 1979; Dana &
+    Dawes 2004): each dimension's share of the learners' gap (their mean cost above a typical
+    native's) is its own r² with the targets, the learners' Spearman correlation of that
+    dimension alone, so none drops out and none takes it all; only the scale and the slope
+    are fitted. Otherwise the weights are free."""
     natives = [s for s in samples if s[3]]
     rated = [s for s in samples if s[2] is not None]
     if len(natives) < 3 or len(rated) < 10:
@@ -158,6 +163,9 @@ def fit(
     )
     y = np.array([t for _, _, t, _ in rated], dtype=float)
     n = len(dimensions)
+    learner = np.array([not s[3] for s in rated])
+    # each dimension's mean distance above a typical native's, over the learners: cost per w
+    lift = np.maximum(d[learner].mean(axis=0) - np.array([median_d[k] for k in dimensions]), 1e-6)
 
     def solve(rows: np.ndarray) -> np.ndarray:
         def loss(th: np.ndarray) -> tuple[float, np.ndarray]:
@@ -169,9 +177,30 @@ def fit(
             dw = d[rows].T @ (g * th[n] / total)
             return float(np.sum(e**2)), np.r_[dw, np.sum(g * np.log(total))]
 
-        starts = [np.r_[np.full(n, w0), 2.0] for w0 in (0.05, 0.2, 1.0)]
         bounds = [(0.0, 3.0)] * n + [(0.1, 10.0)]
-        runs = [minimize(loss, s, jac=True, method="L-BFGS-B", bounds=bounds) for s in starts]
+        if not correlation:
+            starts = [np.r_[np.full(n, w0), 2.0] for w0 in (0.05, 0.2, 1.0)]
+            runs = [minimize(loss, s, jac=True, method="L-BFGS-B", bounds=bounds) for s in starts]
+        else:
+            # w_i = T·share_i ÷ lift_i, share_i ∝ r_i² of the learners among `rows`
+            mask = learner[rows]
+            r = np.array([spearmanr(d[rows][mask, i], y[rows][mask])[0] for i in range(n)])
+            r2 = np.nan_to_num(np.minimum(r, 0.0)) ** 2  # a farther voice rated lower
+            share = r2 / r2.sum()
+            spread_l = np.maximum(d[rows][mask].std(axis=0), 1e-6)
+
+            def scaled(z: np.ndarray) -> tuple[float, np.ndarray]:
+                scale = math.exp(z[0])
+                th = np.r_[scale * share / spread_l, z[1]]
+                value, grad = loss(th)
+                return value / len(rows), np.r_[np.dot(grad[:n], th[:n]), grad[n]] / len(rows)
+
+            zb = [(-10.0, 10.0), (0.1, 10.0)]
+            zs = [np.r_[math.log(t0), 2.0] for t0 in (0.3, 1.0, 3.0)]
+            zbest = min((minimize(scaled, z, jac=True, method="L-BFGS-B", bounds=zb) for z in zs),
+                        key=lambda r: r.fun).x  # fmt: skip
+            out: np.ndarray = np.r_[math.exp(zbest[0]) * share / spread_l, zbest[1]]
+            return out
         best: np.ndarray = min(runs, key=lambda r: r.fun).x
         return best
 
@@ -189,7 +218,6 @@ def fit(
     else:
         names = sorted({folds[s[0]] for s in rated})
         fold = np.array([names.index(folds[s[0]]) for s in rated])
-    learner = np.array([not s[3] for s in rated])
     left_out = np.zeros(len(rated))
     for f in set(fold.tolist()):
         left_out[fold == f] = predict(solve(everyone[fold != f]), everyone[fold == f])
@@ -210,6 +238,12 @@ def fit(
             "learners_left_out_r": round(float(np.corrcoef(mine, theirs)[0, 1]), 3),
             "learners_left_out_rho": round(float(spearmanr(mine, theirs)[0]), 3),
             "left_out_error": round(float(np.sqrt(np.mean((left_out - y) ** 2))), 1),
+            "weighting": "correlation" if correlation else "free",
+            # each dimension's share of the learners' mean gap (what it counts for)
+            "shares": {
+                k: round(float(x), 3)
+                for k, x in zip(dimensions, th[:n] * lift / np.sum(th[:n] * lift), strict=True)
+            },
             # each speaker's prediction by the fit without their fold (for charts; not kept)
             "left_out": {s[0]: round(float(p), 1) for s, p in zip(rated, left_out, strict=True)},
         },

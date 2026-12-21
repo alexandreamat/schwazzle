@@ -4,9 +4,8 @@
 // (index.html, live.js, lab.js): $, api, startLive, stopLive, decode, playSpan, SB_COLORS.
 
 const ACC_EMOJI = {
-  segments: "🔤", vowels: "👄", consonants: "👅", prosody: "🎶", fluency: "🌊",
-  vowel_substitutions: "👄", weak_vowels: "🪶", consonant_substitutions: "👅", consonant_deletions: "✂️",
-  insertions: "➕", word_stress: "🔨", intonation: "🎵", pace: "⏱️", pauses: "⏸️",
+  segmentals: "🔤", vowels: "👄", consonants: "👅", prosody: "🎶", fluency: "🌊", connected: "🔗",
+  word_stress: "🔨", rhythm: "🥁", intonation: "🎵", pace: "⏱️", pauses: "⏸️",
 };
 const acc = { result: null, path: [], info: null };
 

@@ -65,8 +65,8 @@ def families() -> dict[str, str]:
 
 def main(code: str = DEFAULT) -> scoring.Model:
     dims = [d.id for d in distance.DIMENSIONS]
-    model = scoring.fit(samples(), dims)
-    by_family = scoring.fit(samples(), dims, families())
+    model = scoring.fit(samples(), dims, correlation=True)
+    by_family = scoring.fit(samples(), dims, families(), correlation=True)
     path = Path(str(resources.files("schwazzle") / "accents" / code / "scoring.yaml"))
     head = (
         "# The accent score (scoring.py), fitted by bench/fit.py to American listeners'\n"

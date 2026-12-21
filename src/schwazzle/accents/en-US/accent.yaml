@@ -34,6 +34,17 @@ function_words: >-
   their this that these those there here not no so can could will would shall should may
   might must just than then too very what which who when where how
 
+# Connected speech (distance.py): how natives run words together. reduced: sounds the
+# reference voice may say in a reduced form (labels -> the recognizer's symbols): where it
+# does, saying the full form is a miss ("water" with a tapped t, "button" with a stopped one).
+# breaks: heard just before a word, they cut it off from the word before ("an [ʔ]apple"
+# where natives say "a-napple"); counted here, not as extra consonants.
+connected:
+  reduced:
+    T: [ɾ, ʔ]
+    D: [ɾ]
+  breaks: [ʔ]
+
 # Live practice (live.py): the h_d words of Hillenbrand et al. (1995), one per vowel, each
 # between /h/ and /d/ so its neighbors barely color it. Each panel voice says them in a few
 # orders: they measure its vowel space and where it says each vowel (a vowel not among them

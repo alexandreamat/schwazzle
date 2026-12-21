@@ -17,7 +17,7 @@ The code stays language-neutral; a new accent is a new folder.
 import functools
 import re
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from importlib import resources
 from typing import Any
 
@@ -206,6 +206,10 @@ class Accent:
     weak_stress: str = ""  # the stress mark of an unstressed syllable
     # words said weak in a sentence though the dictionary stresses them (prosody.py)
     function_words: frozenset[str] = frozenset()
+    # connected speech (distance.py): each sound's reduced forms in the recognizer's symbols
+    # (label -> symbols), and the sounds that, heard before a word, break its link
+    reduced: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    link_breaks: tuple[str, ...] = ()
     words: tuple[str, ...] = ()  # common words, for the habits session
     parts: tuple[Part, ...] = ()
     habits: tuple[Habit, ...] = ()
@@ -369,6 +373,11 @@ def load(code: str = DEFAULT) -> Accent:
         primary_stress=str(phones.get("primary_stress", "")),
         weak_stress=str(phones.get("weak_stress", "")),
         function_words=frozenset(str(meta.get("function_words", "")).lower().split()),
+        reduced={
+            str(k): tuple(map(str, v))
+            for k, v in (meta.get("connected", {}).get("reduced") or {}).items()
+        },
+        link_breaks=tuple(map(str, meta.get("connected", {}).get("breaks") or ())),
         words=tuple(str(words.get("words", "")).split()),
         parts=parts,
         scoring=Model.from_dict(scoring) if scoring else None,

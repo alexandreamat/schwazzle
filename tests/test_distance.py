@@ -18,10 +18,9 @@ def sample() -> Analysis:
 
 def test_the_model_itself_is_at_zero(sample: Analysis) -> None:
     d = distance.measure(compare(sample, sample))
-    assert d["word_stress"] == 0 and d["intonation"] == 0 and d["pace"] == 0 and d["pauses"] == 0
-    assert (
-        d["consonant_substitutions"] is None and d["vowel_substitutions"] is None
-    )  # no phone recognizer: can't tell
+    assert d["rhythm"] == 0 and d["intonation"] == 0 and d["pace"] == 0 and d["pauses"] == 0
+    assert d["word_stress"] == 0 and d["connected"] in (0, None)
+    assert d["consonants"] is None and d["vowels"] is None  # no phone recognizer: can't tell
     assert set(d) == {x.id for x in distance.DIMENSIONS}
 
 
@@ -30,7 +29,7 @@ def test_a_slower_take_with_a_pause(sample: Analysis) -> None:
     slow = [replace(p, start=p.start * 1.5, end=p.end * 1.5) for p in sample.phones]
     d = distance.measure(compare(sample, replace(sample, phones=tuple(slow))))
     assert d["pace"] == pytest.approx(0.585, abs=0.01)  # log2(1.5)
-    assert d["word_stress"] == pytest.approx(0, abs=0.01) and d["pauses"] == 0
+    assert d["rhythm"] == pytest.approx(0, abs=0.01) and d["pauses"] == 0
     words = sorted({p.word_index for p in sample.phones})
     late = words[len(words) // 2]  # every word from the middle on starts 0.5 s later
     paused = [
@@ -41,7 +40,9 @@ def test_a_slower_take_with_a_pause(sample: Analysis) -> None:
     assert d["pauses"] == pytest.approx(1 / len(words), abs=1e-3)
 
 
-def test_one_sound_always_wrong_counts_fully(sample: Analysis) -> None:
+def test_sounds_said_wrong_count_one_by_one(sample: Analysis) -> None:
+    """Every token of the most frequent consonant heard as another: the consonants' share is
+    that sound's share of all consonants; a slip weighs as one sound, not as a whole sound."""
     c = compare(sample, sample)
     consonants = [p for p in c.pairs if p.ref and not c.accent.is_vowel(p.ref.phone)]
     base = c.accent.base
@@ -49,7 +50,6 @@ def test_one_sound_always_wrong_counts_fully(sample: Analysis) -> None:
     for p in consonants:
         counts[base(p.ref.phone)] = counts.get(base(p.ref.phone), 0) + 1  # type: ignore[union-attr]
     sound = max(counts, key=lambda k: counts[k])
-    assert counts[sound] >= distance.MIN_TOKENS
     pairs = tuple(
         replace(p, checked=True, codes=("substituted",) if base(p.ref.phone) == sound else ())
         if p.ref and not c.accent.is_vowel(p.ref.phone)
@@ -57,10 +57,9 @@ def test_one_sound_always_wrong_counts_fully(sample: Analysis) -> None:
         for p in c.pairs
     )
     d = distance.measure(replace(c, pairs=pairs))
-    assert (
-        d["consonant_substitutions"] == 1.0
-    )  # every token of that sound, though few of all consonants
-    assert d["consonant_deletions"] == 0.0
+    vowel = c.accent.is_vowel
+    checked = [p for p in pairs if p.ref and p.you and p.checked and not vowel(p.ref.phone)]
+    assert d["consonants"] == pytest.approx(counts[sound] / len(checked), abs=1e-3)
 
 
 def test_flat_stress(sample: Analysis) -> None:
@@ -73,7 +72,7 @@ def test_flat_stress(sample: Analysis) -> None:
         flat.append(replace(p, start=t, end=t + length))
         t += length
     d = distance.measure(compare(sample, replace(sample, phones=tuple(flat))))
-    assert d["word_stress"] is not None and d["word_stress"] > 0.2
+    assert d["rhythm"] is not None and d["rhythm"] > 0.2
 
 
 def test_melody_against_the_nearest_native(sample: Analysis) -> None:
@@ -86,8 +85,8 @@ def test_melody_against_the_nearest_native(sample: Analysis) -> None:
     assert distance.measure(compare(sample, mirrored, natives=[mirrored]))["intonation"] == 0
 
 
-def test_weak_vowels_said_full_are_apart_from_the_vowels(sample: Analysis) -> None:
-    """Every unstressed vowel heard as another vowel: weak vowels at 1, vowels untouched."""
+def test_a_weak_vowel_said_full_counts_as_a_vowel(sample: Analysis) -> None:
+    """Every unstressed vowel heard as another: counted under vowels with the rest."""
     c = compare(sample, sample)
 
     def weak(p: Pair) -> bool:
@@ -100,7 +99,21 @@ def test_weak_vowels_said_full_are_apart_from_the_vowels(sample: Analysis) -> No
         for p in c.pairs
     )
     d = distance.measure(replace(c, pairs=pairs))
-    assert d["weak_vowels"] == 1.0 and d["vowel_substitutions"] == 0.0
+    vowels = [p for p in pairs if p.ref and p.you and c.accent.is_vowel(p.ref.phone)]
+    assert d["vowels"] == pytest.approx(sum(map(weak, vowels)) / len(vowels), abs=1e-3)
+
+
+def test_stress_on_the_wrong_syllable(sample: Analysis) -> None:
+    """Every word's stressed vowel made short and soft: its strong syllable moves."""
+    c = compare(sample, sample)
+    weakened = [
+        replace(p, end=p.start + 0.03, intensity=(p.intensity or 60) - 20)
+        if c.accent.is_vowel(p.phone) and p.phone.endswith("1")
+        else p
+        for p in sample.phones
+    ]
+    d = distance.measure(compare(sample, replace(sample, phones=tuple(weakened))))
+    assert d["word_stress"] is not None and d["word_stress"] > 0.5
 
 
 def test_every_dimension_shows_its_calculation(sample: Analysis) -> None:
@@ -108,16 +121,16 @@ def test_every_dimension_shows_its_calculation(sample: Analysis) -> None:
     slow = [replace(p, start=p.start * 1.5, end=p.end * 1.5) for p in sample.phones]
     report = distance.explain(compare(sample, replace(sample, phones=tuple(slow))))
     assert report["pace"].steps[-1].endswith(f"= {report['pace'].raw:.2f}")
-    stress = report["word_stress"]
+    stress = report["rhythm"]
     assert stress.rows and len(stress.columns) == len(stress.rows[0].cells)
-    assert report["consonant_substitutions"].raw is None  # no recognizer
-    assert report["consonant_substitutions"].steps  # but says why
+    assert report["consonants"].raw is None  # no recognizer
+    assert report["consonants"].steps  # but says why
 
 
 def test_the_tree_adds_up() -> None:
     tree = distance.tree()
-    assert set(tree["segments"]) == set(tree["vowels"]) | set(tree["consonants"]) | {"insertions"}
-    every = [d for g in ("segments", "prosody", "fluency") for d in tree[g]]
+    assert set(tree["segmentals"]) == {"vowels", "consonants"}
+    every = [d for g in ("segmentals", "prosody", "fluency", "connected") for d in tree[g]]
     assert sorted(every) == sorted(d.id for d in distance.DIMENSIONS)
 
 
@@ -147,9 +160,9 @@ def test_the_makeup_shares_the_gap_and_groups_what_was_heard(sample: Analysis) -
     assert c.accent.scoring is not None
     grade = c.accent.scoring.grade({k: m.raw for k, m in measures.items()}, distance.tree())
     m = distance.makeup(grade, measures, c)
-    assert m["dimensions"]["consonant_substitutions"]["share"] > 0.5
-    assert m["groups"]["consonants"]["share"] == pytest.approx(
-        sum(m["dimensions"][d]["share"] for d in distance.tree()["consonants"]), abs=1e-3
+    assert m["dimensions"]["consonants"]["share"] > 0.5
+    assert m["groups"]["segmentals"]["share"] == pytest.approx(
+        sum(m["dimensions"][d]["share"] for d in distance.tree()["segmentals"]), abs=1e-3
     )
-    (f,) = m["dimensions"]["consonant_substitutions"]["findings"]
+    (f,) = m["dimensions"]["consonants"]["findings"]
     assert f["heard"] == "[x]" and f["count"] == f["of"] == counts[sound]

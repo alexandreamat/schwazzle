@@ -3,44 +3,51 @@
 # deviation of each raw distance; weights: w; slope: k; typical: the natives'
 # median cost w·d.
 spread:
-  vowel_substitutions: 0.14995
-  weak_vowels: 0.04903
-  consonant_substitutions: 0.19269
-  consonant_deletions: 0.0109
-  insertions: 0.02446
-  word_stress: 0.2087
+  vowels: 0.06493
+  consonants: 0.04286
+  word_stress: 0.20565
+  rhythm: 0.2087
   intonation: 0.10477
-  pace: 0.11078
+  pace: 0.08714
   pauses: 0.01207
+  connected: 0.03321
 weights:
-  vowel_substitutions: 0.108
-  weak_vowels: 0.131
-  consonant_substitutions: 0.138
-  consonant_deletions: 0.002
-  insertions: 0.017
-  word_stress: 0.047
-  intonation: 0.0
-  pace: 0.005
-  pauses: 0.025
-slope: 1.673
+  vowels: 0.075
+  consonants: 0.073
+  word_stress: 0.011
+  rhythm: 0.042
+  intonation: 0.062
+  pace: 0.035
+  pauses: 0.015
+  connected: 0.06
+slope: 2.349
 typical:
-  vowel_substitutions: 0.0
-  weak_vowels: 0.0
-  consonant_substitutions: 0.0756
-  consonant_deletions: 0.0013
-  insertions: 0.0101
-  word_stress: 0.102
-  intonation: 0.0
-  pace: 0.0056
-  pauses: 0.03
+  vowels: 0.0333
+  consonants: 0.0369
+  word_stress: 0.0
+  rhythm: 0.0912
+  intonation: 0.3979
+  pace: 0.0
+  pauses: 0.018
+  connected: 0.0299
 fitted:
   speakers: 295
   natives: 30
   folds: 10
-  r: 0.87
-  left_out_r: 0.856
-  learners_left_out_r: 0.816
-  learners_left_out_rho: 0.831
-  left_out_error: 14.2
+  r: 0.815
+  left_out_r: 0.81
+  learners_left_out_r: 0.789
+  learners_left_out_rho: 0.825
+  left_out_error: 16.2
+  weighting: correlation
+  shares:
+    vowels: 0.3
+    consonants: 0.233
+    word_stress: 0.019
+    rhythm: 0.084
+    intonation: 0.046
+    pace: 0.078
+    pauses: 0.069
+    connected: 0.171
   families: 14
-  families_learners_left_out_r: 0.812
+  families_learners_left_out_r: 0.784

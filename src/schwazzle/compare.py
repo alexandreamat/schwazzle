@@ -78,6 +78,9 @@ class Pair:
     # yours can't be judged (`checked` False). "": nothing heard in its place.
     heard: str | None = None
     ref_heard: str | None = None
+    # the same in the recognizer's own symbols, where [ɾ] isn't shown as the /t/ it counts as
+    symbol: str = ""
+    ref_symbol: str = ""
     checked: bool = False
     chance: float | None = None  # the recognizer's highest probability for the expected sound
     inserted_before: str = ""  # heard just before it, not in the text (yours only)
@@ -124,6 +127,8 @@ class Pair:
             "severity": round(self.severity, 2),
             "heard": self.heard,
             "ref_heard": self.ref_heard,
+            "symbol": self.symbol,
+            "ref_symbol": self.ref_symbol,
             "checked": self.checked,
             "chance": _round(self.chance, 2),
             "inserted_before": self.inserted_before,
@@ -324,6 +329,8 @@ def _recognition(
         "chance": chance,
         "heard": _shown(heard, y.phone, accent),
         "ref_heard": _shown(rv.heard.ipa, r.phone, accent) if rv.heard else "",
+        "symbol": heard,
+        "ref_symbol": rv.heard.ipa if rv.heard else "",
         "checked": checked,
         "inserted_before": _ipa(yv.before, accent),
         "inserted_after": _ipa(yv.after, accent),
