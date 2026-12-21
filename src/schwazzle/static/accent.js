@@ -282,7 +282,7 @@ function drawDimension(id) {
       ? `<div class="card acc-place open"><div class="row acc-sp"><b>${esc(p.row.cells[0])}</b><span class="small bad-t">${esc(p.what)}</span></div>
           <div class="row" style="margin-top:8px"><button class="grow secondary" data-play="${i}" data-who="you">▶ You</button>${p.row.ref ? `<button class="grow secondary" data-play="${i}" data-who="ref">▶ Native</button>` : ""}</div></div>`
       : `<button class="card acc-place" data-place="${i}"><span class="row acc-sp"><span>${esc(p.row.cells[0])}</span><span class="small muted">▶ ›</span></span></button>`).join("")
-      : `<p class="small ontarget">✓ Nothing here counted against you.</p>`}
+      : t.share(id) ? `<p class="small muted">Measured over the whole recording, not word by word.</p>` : `<p class="small ontarget">✓ Nothing here counted against you.</p>`}
     ${habit ? `<div class="row" style="margin-top:10px"><button class="grow" id="acc-practice">Practice this</button></div>` : ""}
     <p class="small muted">Each dimension is one thing you can practice on its own.</p>`;
   box.querySelector("[data-back]").addEventListener("click", () => { acc.view = null; acc.place = 0; drawAccent(); });
@@ -314,7 +314,7 @@ function drawLearn() {
     ${ds.map((k) => `<div class="acc-weight"><i style="width:${shares[k] / top * 62}%;background:${SB_COLORS[t.top(k)] || C.axis}"></i><span>${esc(t.name(k))}</span></div>`).join("")}
     <div class="card"><b>1.</b> Each dimension is measured in your recording and compared with how much natives vary on it.</div>
     <div class="card"><b>2.</b> Each counts by how well it alone predicts what American listeners hear.</div>
-    <div class="card"><b>3.</b> The total becomes a score: natives land at ${Math.round(nativeScore())} or more.</div>
+    <div class="card"><b>3.</b> The total becomes a score: a typical native gets ${Math.round(nativeScore())}.</div>
     <button class="link" id="acc-lab">Open the Lab: spectrograms, formants, tables ›</button>`;
   box.querySelector("[data-back]").addEventListener("click", () => { acc.view = null; drawAccent(); });
   $("acc-lab").addEventListener("click", () => { checkCarry = acc.result; location.hash = "#/check"; });
