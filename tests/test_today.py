@@ -35,3 +35,20 @@ def test_a_word_said_two_native_ways_is_never_practice_for_the_sound() -> None:
     a = accent.phone("AA").ipa
     m = today.material(accent, prons, a, "day", ["the caught", "the hot"])
     assert m.words == ("hot",) and m.phrases == ("the hot",)
+
+
+def test_a_duel_pairs_words_said_alike_but_for_the_two_sounds() -> None:
+    accent = load()
+    prons: dict[str, list[tuple[str, ...]]] = {
+        "very": [("V", "EH1", "R", "IY0")],
+        "vote": [("V", "OW1", "T")],
+        "berry": [("B", "EH1", "R", "IY0")],
+        "boat": [("B", "OW1", "T")],
+        "bo": [("B", "OW1")],
+        "van": [("V", "AE1", "N")],  # no partner
+    }
+    accent = replace(accent, words=("very", "vote", "van"))
+    v, b = accent.phone("V").ipa, accent.phone("B").ipa
+    d = today.duel(accent, prons, v, b, "day")
+    assert sorted(d.pairs) == [("very", "berry"), ("vote", "boat")]
+    assert set(d.confirm) <= {"very", "vote", "van"} and d.confirm

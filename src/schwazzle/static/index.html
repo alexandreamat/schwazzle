@@ -100,6 +100,13 @@
   .acc-i { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--muted); background: none; color: var(--muted); font-size: .72rem; font-weight: 600; vertical-align: 2px; margin-left: 4px; }
   .acc-donut { margin: 6px 0; }
   .acc-sp { justify-content: space-between; }
+  .du-list { padding: 8px 14px; margin-top: 12px; }
+  .du-item { padding: 7px 0; }
+  .du-item.now { font-weight: 650; }
+  .du-pair { margin: 16px 0 10px; flex-wrap: nowrap; }
+  .du-word { flex: 1; text-align: center; font-size: 1.5rem; font-weight: 650; padding: 18px 0; border-radius: 12px; background: var(--button2); color: var(--muted); }
+  .du-word.on { background: var(--accent); color: var(--on-accent); }
+  #du-controls > .grow { flex-basis: 0; }
   #acc-read .row > .grow { flex-basis: 0; }
   .acc-made { margin: 18px 0 0; font-weight: 500; font-size: 1rem; color: var(--muted); }
   .acc-dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 8px; }
@@ -384,6 +391,17 @@
   <div id="pr-result" style="margin-top:12px"></div>
   <div class="row"><button class="grow" id="pr-next" hidden>Next →</button></div>
   <button class="last" data-last="practice" data-status="pr-status">↺ last take</button>
+</section>
+<!-- Is it a habit? then the duel (today.js) -->
+<section id="duel" hidden>
+  <div class="row"><button class="link" onclick="location.hash='#/'">← Today</button></div>
+  <div id="du-main"></div>
+  <div class="row" id="du-controls" hidden>
+    <button class="grow secondary" id="du-hear">▶ Native</button>
+    <button class="grow rec" id="du-rec">Record</button>
+  </div>
+  <div class="row"><button class="grow secondary" id="du-cancel" hidden>✕ Cancel</button></div>
+  <div id="du-status" class="status"></div>
 </section>
 <section id="done" hidden><div id="done-main"></div></section>
 <!-- Developer tools: what isn't part of the app yet -->

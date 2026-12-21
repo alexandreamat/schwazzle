@@ -87,6 +87,12 @@ class TodayRequest(BaseModel):
     seed: str = ""  # varies the choice (the day)
 
 
+class DuelRequest(BaseModel):
+    sound: str
+    other: str
+    seed: str = ""
+
+
 class NativeRequest(BaseModel):
     text: str
     voice: str | None = None
@@ -224,6 +230,10 @@ def create_app(practice: Practice) -> FastAPI:
     @app.post("/api/today")
     def today(req: TodayRequest) -> dict[str, Any]:
         return _guard(lambda: practice.today(req.sound, req.seed)).to_dict()
+
+    @app.post("/api/duel")
+    def duel(req: DuelRequest) -> dict[str, Any]:
+        return _guard(lambda: practice.duel(req.sound, req.other, req.seed)).to_dict()
 
     @app.post("/api/native")
     def native(req: NativeRequest) -> dict[str, Any]:

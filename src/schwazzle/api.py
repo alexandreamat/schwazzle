@@ -553,6 +553,13 @@ class Practice:
             self.accent, dictionary_variants(self.accent.aligner.dictionary), sound, seed
         )
 
+    def duel(self, sound: str, other: str, seed: str) -> today_.Duel:
+        """A duel between `sound` (IPA) and `other`, the one you say instead: words to
+        confirm the habit, then minimal pairs."""
+        return today_.duel(
+            self.accent, dictionary_variants(self.accent.aligner.dictionary), sound, other, seed
+        )
+
     def native_check(
         self, text: str, voice: str | None = None, mergers: Iterable[str] = ()
     ) -> Attempt:

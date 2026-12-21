@@ -64,8 +64,10 @@ async function openToday() {
       ${tdTrend(s)}</div>` : `<div class="card"><p>Your last test found nothing to work on. Take the weekly test again whenever you like.</p></div>`}
     ${f && focusSound(f) ? `<button class="card td-ex" data-ex="words"><b>1. Words with ${esc(f.expected)}</b>${dots(today.words || 0, WORDS_N)}</button>` : ""}
     ${f ? `<button class="card td-ex" data-ex="phrases"><b>${focusSound(f) ? "2" : "1"}. Phrases for your focus</b>${dots(today.phrases || 0, PHRASES_N)}</button>` : ""}
+    ${confusion(f) ? `<button class="card td-ex" data-duel><b>3. ${s.confirmed?.[duelKey(confusion(f))]?.habit ? `Duel: ${esc(f.expected)} against /${esc(confusion(f).other)}/` : `Is ${esc(f.expected)} → /${esc(confusion(f).other)}/ a habit?`}</b></button>` : ""}
     <button class="card td-ex td-test" data-test><b>📋 Weekly test</b><span class="small muted">${due > 0 ? `in ${Math.ceil(due / 86400000)} day${due > 86400000 ? "s" : ""}` : "due now"}</span></button>`;
   for (const b of box.querySelectorAll("[data-ex]")) b.addEventListener("click", () => startExercise(b.dataset.ex));
+  box.querySelector("[data-duel]")?.addEventListener("click", startDuel);
   box.querySelector("[data-test]").addEventListener("click", () => { location.hash = "#/accent"; });
   shown();
 }
@@ -259,4 +261,196 @@ function openDone() {
   $("done-more").addEventListener("click", () => startExercise(td.kind || "phrases"));
   $("done-close").addEventListener("click", () => { location.hash = "#/"; });
   shown();
+}
+
+// ---------- consonants and vowels: is it a habit? then the duel ----------
+// A sound said as another: first say a few words with it once each (is it a habit, or only
+// sometimes?); only a habit gets the duel, minimal pairs (very, berry) where the recognizer
+// decides which word it heard. Server: /api/duel (today.py).
+
+const DUEL_WIN = 5;
+const duel = { f: null, data: null, phase: "confirm", i: 0, marks: [], me: 0, them: 0, target: null, last: null, busyText: null };
+const confusion = (f) => {
+  const other = f?.heard && f.heard !== "nothing" ? f.heard.replace(/^\[|\]$/g, "") : null;
+  return focusSound(f) && f.expected !== "nothing" && other ? { sound: focusSound(f), other } : null;
+};
+const duelKey = (c) => `${c.sound}>${c.other}`;
+
+async function startDuel() {
+  const f = tdStore().focus, c = confusion(f);
+  if (!c) return;
+  Object.assign(duel, { f, data: null, i: 0, marks: [], me: 0, them: 0, target: null, last: null });
+  duel.phase = tdStore().confirmed?.[duelKey(c)]?.habit ? "duel" : "confirm";
+  location.hash = "#/duel";
+  $("du-main").innerHTML = "";
+  waiting($("du-status"), "Choosing words for you…");
+  try {
+    duel.data = await api("/api/duel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...c, seed: tdDay() }) });
+    setStatus($("du-status"), "");
+    if (duel.phase === "duel") nextTarget();
+    drawDuel();
+  } catch (e) { showError($("du-status"), e.message, e.code); }
+}
+
+function openDuel() {
+  if (!duel.f) { location.hash = "#/"; return; }  // opened directly: nothing chosen yet
+  showScreen("duel");
+}
+
+function nextTarget() {
+  const ps = duel.data.pairs;
+  if (!ps.length) { duel.target = null; return; }
+  const [a, b] = ps[Math.floor(Math.random() * ps.length)];
+  // mostly the word with your sound; sometimes the other, so you tell them apart
+  duel.target = Math.random() < 0.7 ? { pair: [a, b], word: a, sound: duel.data.sound } : { pair: [a, b], word: b, sound: duel.data.other };
+}
+
+const duelWord = () => (duel.phase === "confirm" ? duel.data.confirm[duel.i] : duel.target?.word);
+
+function drawDuel() {
+  const d = duel.data, c = { s: d.sound, o: d.other }, box = $("du-main");
+  const dim = duel.f.dimension, crumb = `${ACC_EMOJI[dim] || ""} ${esc(ACC_NAMES[dim] || dim[0].toUpperCase() + dim.slice(1))}`;
+  let h;
+  if (duel.phase === "confirm") {
+    const done = duel.i >= d.confirm.length, bad = duel.marks.filter((m) => m.heard === c.o).length;
+    h = `<div class="small muted">${crumb} › is it a habit?</div><h2 style="margin:4px 0">Confirm: /${esc(c.s)}/</h2>
+      <p class="small muted" style="margin:0">Say each word once. We check if /${esc(c.s)}/ turns into /${esc(c.o)}/ every time or only sometimes.</p>
+      <div class="card du-list">${d.confirm.map((w, k) => {
+        const m = duel.marks[k];
+        const right = !m ? (k === duel.i ? `<span class="small muted">now</span>` : "") : m.heard === null ? `<span class="small muted">not checked</span>` : m.ok ? `<span class="ontarget">✓ /${esc(c.s)}/</span>` : `<span class="bad-t">heard ${m.heard === "" ? "nothing" : `/${esc(m.heard)}/`}</span>`;
+        return `<div class="row acc-sp du-item${k === duel.i ? " now" : ""}"><span>${esc(w)}</span>${right}</div>`;
+      }).join("")}</div>`;
+    if (done) {
+      const habit = bad >= Math.ceil(d.confirm.length / 2);
+      h += `<div class="card" style="border:2px solid var(--${habit ? "bad" : "native"})"><b>${bad} of ${d.confirm.length}: ${habit ? "a habit." : "not a habit."}</b>
+        <div class="small muted">${habit ? (d.pairs.length ? `Confirmed: the duel against /${esc(c.o)}/ starts. Only a habit gets a duel.` : `Confirmed, but no word pairs differ only by these two sounds. Practice the words on Today.`) : `You said /${esc(c.s)}/ right most times. No duel needed: keep it up in phrases.`}</div></div>
+        <div class="row">${habit && d.pairs.length ? `<button class="grow" id="du-go">Start the duel</button>` : `<button class="grow" id="du-home">Back to Today</button>`}</div>`;
+    }
+  } else if (duel.phase === "duel") {
+    const t = duel.target, l = duel.last;
+    h = `<div class="small muted">${crumb} › duel</div><h2 style="margin:4px 0">/${esc(c.s)}/ against /${esc(c.o)}/</h2>
+      <p class="small muted" style="margin:0">Say the word in purple. The recognizer picks which one it heard.</p>
+      <div class="row du-pair">${t.pair.map((w) => `<div class="du-word${w === t.word ? " on" : ""}">${esc(w)}</div>`).join("")}</div>
+      ${l ? `<div class="card" style="border:2px solid var(--${l.ok ? "native" : "bad"})"><div class="row acc-sp"><b>${l.heardWord ? `Heard: ${esc(l.heardWord)}` : l.heard === null ? "Not checked: the sound checker isn't running" : `Heard /${esc(l.heard || "nothing")}/: neither word`}</b><span class="${l.ok ? "ontarget" : "bad-t"}">${l.ok ? "✓" : "✗"}</span></div>
+        <div class="small muted">You were to say “${esc(l.word)}”.</div>
+        <div class="row" style="margin-top:8px"><button class="grow secondary" data-du="you">▶ You</button><button class="grow secondary" data-du="ref">▶ Native</button></div></div>` : ""}
+      <div class="card"><div class="small muted">The duel</div><div class="row acc-sp"><span>/${esc(c.s)}/ <b class="ontarget">${duel.me}</b></span><span class="small muted">first to ${DUEL_WIN}</span><span>/${esc(c.o)}/ <b class="bad-t">${duel.them}</b></span></div>
+        <div class="acc-track"><i style="width:${(duel.me / DUEL_WIN) * 100}%;background:var(--native)"></i></div></div>`;
+  } else {
+    const won = duel.me >= DUEL_WIN;
+    h = `<h2>${won ? "You won the duel" : `/${esc(c.o)}/ won this time`}</h2>
+      <div class="card"><div class="row acc-sp"><span>/${esc(c.s)}/ <b class="ontarget">${duel.me}</b></span><span>/${esc(c.o)}/ <b class="bad-t">${duel.them}</b></span></div></div>
+      <p class="small muted">${won ? "Keep it in phrases: that's where the habit comes back." : "Listen to the pairs again, then try another duel."}</p>
+      <div class="row"><button class="grow secondary" id="du-again">Another duel</button><button class="grow" id="du-home">Back to Today</button></div>`;
+  }
+  box.innerHTML = h;
+  const ready = duel.phase === "duel" || (duel.phase === "confirm" && duel.i < d.confirm.length);
+  $("du-controls").hidden = !ready;
+  if (ready) $("du-hear").textContent = `▶ Native “${duelWord()}”`;
+  $("du-go")?.addEventListener("click", () => { duel.phase = "duel"; nextTarget(); drawDuel(); });
+  $("du-home")?.addEventListener("click", () => { location.hash = "#/"; });
+  $("du-again")?.addEventListener("click", () => { Object.assign(duel, { phase: "duel", me: 0, them: 0, last: null }); nextTarget(); drawDuel(); });
+  for (const b of box.querySelectorAll("[data-du]")) {
+    b.addEventListener("click", () => {
+      const l = duel.last, ref = b.dataset.du === "ref";
+      const span = ref ? l.ref : l.you, rec = ref ? l.r.reference : l.r.you;
+      if (span) playSpan(rec.audio_url, span[0] - 0.25, span[1] + 0.25, b, b.dataset.du); else playSpoken(rec, b, b.dataset.du);
+    });
+  }
+  shown();
+}
+
+$("du-hear").addEventListener("click", async () => {
+  const text = duelWord(), btn = $("du-hear");
+  if (!text) return;
+  busy(btn, true);
+  try {
+    const r = await api("/api/reference", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: $("voice").value }) });
+    await decode(r.reference.audio_url);
+    busy(btn, false);
+    playSpoken(r.reference, btn, "ref");
+  } catch (e) { busy(btn, false); showError($("du-status"), e.message, e.code); }
+});
+
+$("du-rec").addEventListener("click", async () => {
+  const btn = $("du-rec");
+  if (live) {
+    btn.className = "grow rec";
+    $("du-cancel").hidden = true;
+    busy(btn, true, "Listening…");
+    const take = await stopLive();
+    if (take) await duelSubmit(take, duelWord());
+    busy(btn, false, "Record");
+    return;
+  }
+  try {
+    const onFrames = (fs, error, code) => {
+      if (!fs) return showError($("du-status"), error, code);
+      if (fs.some((x) => x.f0)) shown();
+    };
+    await startLive({ record: true, onFrames, status: $("du-status") });
+    setStatus($("du-status"), "");
+    btn.className = "grow";
+    btn.textContent = "■ Done";
+    $("du-cancel").hidden = false;
+    shown();
+  } catch (e) { showError($("du-status"), e.message, e.code); }
+});
+
+$("du-cancel").addEventListener("click", async () => {
+  if (!live) return;
+  $("du-cancel").hidden = true;
+  const btn = $("du-rec");
+  btn.className = "grow rec";
+  btn.textContent = "Record";
+  shown();
+  await stopLive();
+});
+
+// What the recognizer heard where `sound` should be: null if it isn't running, "" if nothing.
+function heardAt(r, sound) {
+  const ps = r.comparison.pairs;
+  if (!ps.some((p) => p.heard !== null)) return { heard: null };
+  const p = ps.find((x) => x.ipa === sound && x.you_time) || ps.find((x) => x.ipa === sound);
+  if (!p) return { heard: "" };
+  const wrongly = p.codes.includes("substituted") || p.codes.includes("deleted");
+  return { heard: p.codes.includes("deleted") ? "" : wrongly ? p.heard : sound, you: p.you_time, ref: p.ref_time };
+}
+
+async function duelSubmit(take, word) {
+  const form = new FormData();
+  form.append("audio", take.blob, take.name);
+  form.append("text", word);
+  form.append("voice", $("voice").value);
+  form.append("mergers", mergersSetting().join(","));
+  setStatus($("du-status"), "");
+  try {
+    const r = await api("/api/attempt", { method: "POST", body: form });
+    await Promise.all([decode(r.reference.audio_url), decode(r.you.audio_url)]);
+    if (duelWord() !== word) return;
+    result = r;
+    const d = duel.data;
+    if (duel.phase === "confirm") {
+      const h = heardAt(r, d.sound);
+      duel.marks[duel.i] = { ...h, ok: h.heard === d.sound };
+      duel.i++;
+      if (duel.i >= d.confirm.length) {
+        const s = tdStore(), bad = duel.marks.filter((m) => m.heard === d.other).length;
+        (s.confirmed ||= {})[duelKey(d)] = { habit: bad >= Math.ceil(d.confirm.length / 2), of: d.confirm.length, bad, at: Date.now() };
+        tdSave(s);
+      }
+    } else {
+      const t = duel.target, h = heardAt(r, t.sound);
+      const otherSound = t.sound === d.sound ? d.other : d.sound;
+      const heardWord = h.heard === t.sound ? t.word : h.heard === otherSound ? t.pair.find((w) => w !== t.word) : null;
+      const ok = h.heard === t.sound;
+      if (h.heard !== null) { if (ok) duel.me++; else duel.them++; }
+      duel.last = { ...h, ok, heardWord, word: t.word, r };
+      if (duel.me >= DUEL_WIN || duel.them >= DUEL_WIN) duel.phase = "end";
+      else nextTarget();
+    }
+    drawDuel();
+  } catch (e) {
+    showError($("du-status"), e.message, e.code);
+  }
 }

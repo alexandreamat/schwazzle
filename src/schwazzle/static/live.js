@@ -4,7 +4,7 @@
 // playSpan, renderers. All measuring is done by the server; this only streams the microphone
 // and draws what comes back.
 
-const SCREENS = ["home", "today", "practice", "done", "accent", "gym", "drill", "check", "habits", "bench"];
+const SCREENS = ["home", "today", "practice", "duel", "done", "accent", "gym", "drill", "check", "habits", "bench"];
 let checkCarry = null;  // a take to open the full check on (from a drill, or back to it)
 
 function showScreen(id) {
@@ -39,6 +39,7 @@ function route() {
     showScreen("home");  // the tools that aren't part of the app yet
   } else if (h === "practice") openPractice();  // today.js
   else if (h === "done") openDone();  // today.js
+  else if (h === "duel") openDuel();  // today.js
   else {
     openToday();  // today.js: the home page
   }

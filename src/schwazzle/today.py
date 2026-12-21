@@ -106,3 +106,70 @@ def material(
     best = sorted(best[:PHRASES], key=lambda x: -x[0])
     phrases = tuple(s for _, _, s, _ in best)
     return Material(sound, tuple(words), phrases, {s: n for _, _, s, n in best})
+
+
+CONFIRM = 5  # words said once each to confirm a habit
+PAIRS = 8  # minimal pairs for a duel
+
+
+@dataclass(frozen=True)
+class Duel:
+    sound: str  # the IPA symbol practiced
+    other: str  # the one you say instead
+    confirm: tuple[str, ...]  # words with the sound, said once each: is it a habit?
+    pairs: tuple[tuple[str, str], ...]  # (word with the sound, the same word with the other)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "sound": self.sound,
+            "other": self.other,
+            "confirm": list(self.confirm),
+            "pairs": [list(p) for p in self.pairs],
+        }
+
+
+SHORTEST = 3  # letters: shorter entries are mostly interjections and abbreviations
+COMMON = 3.5  # the least Zipf frequency (wordfreq: 3 = once per million words) of a partner
+
+
+def pairs(
+    accent: Accent, variants: Variants, sound: str, other: str, seed: str
+) -> tuple[tuple[str, str], ...]:
+    """Minimal pairs: one of the accent's common words with `sound`, and a word said alike
+    but with `other` there instead (very, berry), in the first pronunciation of each. The
+    partner comes from the whole dictionary if common enough (wordfreq), a common word first,
+    else the most frequent. Varied by `seed`."""
+    from wordfreq import zipf_frequency
+
+    lang = accent.code.split("-")[0]
+    common = set(accent.words)
+    said: dict[tuple[str, ...], list[str]] = {}
+    for w, ps in variants.items():
+        if w.isalpha() and len(w) >= SHORTEST and ps:
+            said.setdefault(tuple(accent.phone(x).ipa for x in ps[0]), []).append(w)
+    found: dict[str, str] = {}
+    for w in accent.words:
+        mine = variants.get(w)
+        if not mine:
+            continue
+        ipa = tuple(accent.phone(x).ipa for x in mine[0])
+        partners = {
+            v
+            for i, x in enumerate(ipa)
+            if x == sound
+            for v in said.get(ipa[:i] + (other,) + ipa[i + 1 :], ())
+            if v != w
+        }
+        ranked = sorted(((v in common, zipf_frequency(v, lang), v) for v in partners), reverse=True)
+        if ranked and (ranked[0][0] or ranked[0][1] >= COMMON):
+            found[w] = ranked[0][2]
+    out = sorted(found.items())
+    random.Random(seed).shuffle(out)
+    return tuple(out[:PAIRS])
+
+
+def duel(accent: Accent, variants: Variants, sound: str, other: str, seed: str) -> Duel:
+    """What a duel between `sound` and `other` needs: words to confirm the habit first, then
+    the pairs."""
+    words = material(accent, variants, sound, seed).words[:CONFIRM]
+    return Duel(sound, other, words, pairs(accent, variants, sound, other, seed))
