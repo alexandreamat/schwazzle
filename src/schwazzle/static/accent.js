@@ -1,5 +1,6 @@
 // Your accent: read one paragraph, then see the score and what the accent is made of (a
-// donut of the parts of the gap to the natives), drilled down to the sounds behind each part.
+// donut of the parts of the gap to the natives, a card per part), drilled down to a
+// dimension and the places in the take behind it, each to hear. Any tree of parts works.
 // Everything shown comes from the take's `makeup` (distance.py); shares the page's globals
 // (index.html, live.js, lab.js): $, api, startLive, stopLive, decode, playSpan, SB_COLORS.
 
@@ -7,7 +8,7 @@ const ACC_EMOJI = {
   segmentals: "🔤", vowels: "👄", consonants: "👅", prosody: "🎶", fluency: "🌊", connected: "🔗",
   word_stress: "🔨", rhythm: "🥁", intonation: "🎵", pace: "⏱️", pauses: "⏸️",
 };
-const acc = { result: null, path: [], info: null };
+const acc = { result: null, view: null, open: null, place: 0, info: null, wave: null };
 
 function openAccent() {
   showScreen("accent");  // live.js
@@ -16,35 +17,71 @@ function openAccent() {
   if (acc.result) drawAccent();
 }
 
+// While you read: the level as bars filling the line over about 30 s, and the time.
+const WAVE_N = 46, WAVE_S = 30;
+function waveStart() {
+  const w = { t0: performance.now(), bars: [] };
+  acc.wave = w;
+  $("acc-meter").hidden = false;
+  const tick = () => {
+    if (acc.wave !== w) return;
+    const t = (performance.now() - w.t0) / 1000, slot = Math.floor(t / WAVE_S * WAVE_N);
+    const db = live?.levels?.at(-1) ?? -100, floor = Number.isFinite(live?.floor) ? live.floor : -70;
+    const h = Math.max(0.08, Math.min(1, (db - floor - 6) / 40));
+    while (w.bars.length <= slot) w.bars.push(0.08);
+    w.bars[slot] = Math.max(w.bars[slot] === 0.08 ? 0 : w.bars[slot], h);
+    const shown = w.bars.slice(-WAVE_N), step = 268 / WAVE_N;
+    let out = "";
+    for (let i = 0; i < WAVE_N; i++) {
+      const v = shown[i], x = 4 + i * step;
+      out += v === undefined
+        ? `<circle cx="${x + 1.75}" cy="25" r="1.8" fill="${C.you}"/>`
+        : `<rect x="${x}" y="${25 - v * 20}" width="3.5" height="${Math.max(4, v * 40)}" rx="1.5" fill="${C.you}"/>`;
+    }
+    $("acc-wave").innerHTML = out;
+    $("acc-clock").textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+    setTimeout(tick, 120);
+  };
+  tick();
+}
+function waveStop() { acc.wave = null; $("acc-meter").hidden = true; }
+
+function recIdle(label) {
+  const btn = $("acc-rec");
+  btn.className = "grow rec";
+  btn.textContent = label;
+  $("acc-cancel").hidden = true;
+  waveStop();
+}
+
 $("acc-rec").addEventListener("click", async () => {
   const btn = $("acc-rec");
   if (live) {
-    btn.classList.remove("recording");
-    $("acc-cancel").hidden = true;
+    recIdle("Record");
     busy(btn, true, "Listening to your take…");
     const take = await stopLive();
     if (take) await accentSubmit({ ...take, text: $("acc-text").textContent });
-    busy(btn, false, "Record again");
+    busy(btn, false, "Record");
     return;
   }
   try {
     const onFrames = (fs, error, code) => {
-      if (!fs) return showError($("acc-status"), error, code);
-      if (fs.some((f) => f.f0)) shown();  // the red Stop button is the answer while you speak
+      if (!fs) { recIdle("Record"); return showError($("acc-status"), error, code); }
+      if (fs.some((f) => f.f0)) shown();  // the bars and the clock are the answer while you speak
     };
     await startLive({ record: true, onFrames, status: $("acc-status") });
     setStatus($("acc-status"), "");
-    btn.textContent = "Done"; btn.classList.add("recording");
+    btn.className = "grow";
+    btn.textContent = "■ Done";
     $("acc-cancel").hidden = false;
-  } catch (e) { showError($("acc-status"), e.message, e.code); }
+    waveStart();
+    shown();
+  } catch (e) { recIdle("Record"); showError($("acc-status"), e.message, e.code); }
 });
 
 $("acc-cancel").addEventListener("click", async () => {
   if (!live) return;
-  $("acc-cancel").hidden = true;
-  const btn = $("acc-rec");
-  btn.classList.remove("recording");
-  btn.textContent = "Record";
+  recIdle("Record");
   setStatus($("acc-status"), "");
   shown();  // the answer: Record is back
   await stopLive();
@@ -63,10 +100,10 @@ async function accentSubmit(take, from = "") {
     await Promise.all([decode(r.reference.audio_url), decode(r.you.audio_url)]);
     acc.result = r;
     tdTestDone(r);  // today.js: kept, and the week's focus
-    acc.path = [];
+    acc.view = null;
+    acc.open = null;
     acc.info = null;
     drawAccent();
-    $("acc-result").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (e) {
     showError($("acc-status"), from + e.message, e.code);
   }
@@ -78,38 +115,98 @@ LAST.accent = async (take) => {
   await accentSubmit(take, "Your last take here: ");
 };
 
-// ---------- the result ----------
+// ---------- the result: one screen at a time (the reveal, a dimension, Learn more) ----------
+
+function accTree() {
+  const r = acc.result, tree = r.dimensions, m = r.makeup;
+  const tops = tree.groups.filter((x) => !x.parent);
+  const kids = (id) => [
+    ...tree.groups.filter((x) => x.parent === id).map((x) => x.id),
+    ...tree.dimensions.filter((d) => d.group === id).map((d) => d.id),
+  ];
+  const name = (k) => tree.groups.find((x) => x.id === k)?.name || tree.dimensions.find((d) => d.id === k)?.name || k;
+  const share = (k) => (m.groups[k] || m.dimensions[k])?.share || 0;
+  const top = (k) => { let g = tree.dimensions.find((d) => d.id === k)?.group || k; for (;;) { const p = tree.groups.find((x) => x.id === g)?.parent; if (!p) return g; g = p; } };
+  return { tree, m, tops, kids, name, share, top };
+}
 
 function drawAccent() {
   const r = acc.result, box = $("acc-result");
   palette();
   result = r;  // playSpan and the Lab's helpers read the page's current result
+  $("acc-read").hidden = true;
+  $("acc-last").hidden = true;
   box.hidden = false;
   const g = r.grade, m = r.makeup;
   if (!g || !m) {
-    box.innerHTML = `<div class="card"><h3>Not scored</h3><p class="small muted">The score isn't fitted for this accent yet.</p></div>`;
+    box.innerHTML = `<div class="card"><h3>Not scored</h3><p class="small muted">The score isn't fitted for this accent yet.</p></div>${againLink()}`;
+    bindAgain(box);
     return shown();
   }
-  const native = 100 / (1 + Math.pow(g.typical_total, g.slope));
+  if (acc.view?.dim) drawDimension(acc.view.dim);
+  else if (acc.view?.learn) drawLearn();
+  else drawReveal();
+  window.scrollTo({ top: 0 });
+  shown();
+}
+
+function nativeScore() { const g = acc.result.grade; return 100 / (1 + Math.pow(g.typical_total, g.slope)); }
+
+function againLink() { return `<button class="link" id="acc-again">Read again</button>`; }
+function bindAgain(box) {
+  box.querySelector("#acc-again")?.addEventListener("click", () => {
+    acc.result = null;
+    $("acc-result").hidden = true;
+    $("acc-read").hidden = false;
+    $("acc-last").hidden = false;
+    window.scrollTo({ top: 0 });
+    shown();
+  });
+}
+
+function drawReveal() {
+  const box = $("acc-result"), g = acc.result.grade, t = accTree();
+  const parts = t.tops.map((x) => x.id).filter((k) => t.share(k) > 0).sort((a, b) => t.share(b) - t.share(a));
+  if (acc.open === null) acc.open = parts[0] || "";
+  const cards = parts.map((k) => {
+    const color = SB_COLORS[k] || C.axis, ds = t.kids(k).sort((a, b) => t.share(b) - t.share(a));
+    const head = `<span class="acc-dot" style="background:${color}"></span><b>${esc(t.name(k))}</b>`;
+    if (acc.open !== k || ds.length < 2) {
+      const go = ds.length < 2 ? `data-dim="${ds[0] || k}"` : `data-part="${k}"`;
+      return `<button class="card acc-part" ${go}><span class="row acc-sp"><span>${head}</span><span class="small muted">${Math.round(t.share(k) * 100)}% of the gap ›</span></span></button>`;
+    }
+    return `<div class="card acc-part open" style="border-color:${color}"><div class="row acc-sp"><span>${head} ${infoButton(k)}</span><span class="small muted">${Math.round(t.share(k) * 100)}% of the gap</span></div>
+      ${infoText(k, cap(t.tree.groups.find((x) => x.id === k)?.about || "") + ".")}
+      ${ds.map((d) => `<button class="acc-bar" data-dim="${d}"><span class="row acc-sp"><span>${esc(t.name(d))}</span><span class="small muted">${t.share(d) ? Math.round(t.share(d) * 100) + "%" : "like a native"} ›</span></span>
+        <span class="acc-track"><i style="width:${t.share(d) * 100}%;background:${color}"></i></span></button>`).join("")}</div>`;
+  }).join("");
   box.innerHTML = `
     <h2>Your accent</h2>
     <div class="acc-big">${Math.round(g.score)}<span>% native</span></div>
-    ${accScale(g.score, native)}
-    <h3 style="margin-top:18px">What your accent is made of ${infoButton("makeup")}</h3>
+    ${accScale(g.score, nativeScore())}
+    <h3 class="acc-made">What your accent is made of ${infoButton("makeup")}</h3>
     ${infoText("makeup", "Each part's share of the distance between you and a typical native speaker. Tap a part.")}
-    <div class="acc-donut">${accDonut(m)}</div>
-    <div id="acc-detail"></div>
-    <div class="row" style="margin-top:14px">
-      <button class="link" id="acc-more">Learn more: how it's measured</button>
-    </div>
+    <div class="acc-donut">${accDonut(parts, g.score)}</div>
+    ${cards || `<p class="small ontarget">✓ Nothing counted against you: you sound like a native.</p>`}
+    <div class="row acc-sp" style="margin-top:10px"><button class="link" id="acc-more">Learn more</button>${againLink()}</div>
     <div class="row"><button class="grow" id="acc-start">Start practicing</button></div>`;
-  for (const s of box.querySelectorAll("[data-slice]")) s.addEventListener("click", () => { acc.path = [s.dataset.slice]; drawAccent(); });
-  $("acc-more").addEventListener("click", () => { checkCarry = r; location.hash = "#/check"; });
+  for (const s of box.querySelectorAll("[data-slice],[data-part]")) {
+    s.addEventListener("click", () => {
+      const k = s.dataset.slice || s.dataset.part, ds = t.kids(k);
+      if (ds.length === 1) { acc.view = { dim: ds[0] }; return drawAccent(); }
+      acc.open = k;
+      drawReveal();
+      shown();
+    });
+  }
+  for (const b of box.querySelectorAll("[data-dim]")) b.addEventListener("click", () => { acc.view = { dim: b.dataset.dim }; drawAccent(); });
+  $("acc-more").addEventListener("click", () => { acc.view = { learn: true }; drawAccent(); });
   $("acc-start").addEventListener("click", () => { location.hash = "#/"; });
+  bindAgain(box);
   bindInfo(box);
-  drawDetail();
-  shown();
 }
+
+function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }
 
 function infoButton(id) {
   return `<button class="acc-i" data-info="${id}" aria-label="What is this?">i</button>`;
@@ -119,7 +216,8 @@ function infoText(id, text) {
 }
 function bindInfo(el) {
   for (const b of el.querySelectorAll("[data-info]")) {
-    b.addEventListener("click", () => {
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
       acc.info = acc.info === b.dataset.info ? null : b.dataset.info;
       for (const t of el.querySelectorAll("[data-info-text]")) t.hidden = t.dataset.infoText !== acc.info;
       shown();
@@ -127,93 +225,99 @@ function bindInfo(el) {
   }
 }
 
-// You on a 0-100 line, with where a typical native speaker lands.
+// You on a 0-100 line, with where native speakers land.
 function accScale(you, native) {
   const W = 600, x = (v) => 12 + Math.max(0, Math.min(100, v)) / 100 * (W - 24);
-  return `<svg viewBox="0 0 ${W} 58" style="width:100%;max-width:${W}px;display:block">
-    <rect x="12" y="22" width="${W - 24}" height="8" rx="4" fill="${C.meter}"/>
-    <rect x="${x(native)}" y="22" width="${x(100) - x(native)}" height="8" rx="4" fill="${C.ref}"/>
-    <text x="${x(native)}" y="14" text-anchor="middle" style="fill:${C.ref};font-size:13px">typical native</text>
-    <circle cx="${x(you)}" cy="26" r="8" fill="${C.you}"/>
-    <text x="${x(you)}" y="52" text-anchor="middle" style="fill:${C.you};font-size:13px;font-weight:600">you</text>
-    <text x="12" y="52" style="fill:${C.muted};font-size:12px">0</text>
-    <text x="${W - 12}" y="52" text-anchor="end" style="fill:${C.muted};font-size:12px">100</text></svg>`;
+  return `<svg viewBox="0 0 ${W} 62" style="width:100%;max-width:${W}px;display:block">
+    <rect x="12" y="24" width="${W - 24}" height="9" rx="4.5" fill="${C.meter}"/>
+    <rect x="${x(native)}" y="24" width="${x(100) - x(native)}" height="9" rx="4.5" fill="${C.native}"/>
+    <text x="${W - 12}" y="14" text-anchor="end" style="fill:${C.native};font-size:15px">natives</text>
+    <circle cx="${x(you)}" cy="28.5" r="10" fill="${C.fg}"/>
+    <text x="${x(you)}" y="58" text-anchor="middle" style="fill:${C.fg};font-size:15px">you</text>
+    <text x="12" y="58" style="fill:${C.muted};font-size:13px">0</text>
+    <text x="${W - 12}" y="58" text-anchor="end" style="fill:${C.muted};font-size:13px">100</text></svg>`;
 }
 
-// The top parts as a donut, each slice its share of the gap. The chosen slice is lit and
-// pulled out; the others dim. The donut itself never changes shape.
-function accDonut(m) {
-  const tops = acc.result.dimensions.groups.filter((x) => !x.parent);
-  const S = 220, c = S / 2, chosen = acc.path[0] || null;
-  const parts = tops.map((t) => ({ ...t, share: m.groups[t.id]?.share || 0 })).filter((t) => t.share > 0);
+// The top parts as a donut, each slice its share of the gap, the score in the middle.
+function accDonut(parts, score) {
+  const t = accTree(), S = 220, c = S / 2;
   if (!parts.length) {
-    return `<svg viewBox="0 0 ${S} ${S}" style="display:block;margin:0 auto;width:${S}px;max-width:100%;height:auto"><circle cx="${c}" cy="${c}" r="${S * 0.36}" fill="none" stroke="${C.ref}" stroke-width="${S * 0.17}"/>
+    return `<svg viewBox="0 0 ${S} ${S}" style="display:block;margin:0 auto;width:${S}px;max-width:100%;height:auto"><circle cx="${c}" cy="${c}" r="${S * 0.36}" fill="none" stroke="${C.native}" stroke-width="${S * 0.17}"/>
       <text x="${c}" y="${c + 6}" text-anchor="middle" style="fill:${C.fg};font-size:16px;font-weight:600">Like a native</text></svg>`;
   }
   const pt = (r, a) => [c + r * Math.sin(a), c - r * Math.cos(a)];
   let a = 0, out = "";
-  for (const p of parts) {
-    const a1 = a + p.share * 2 * Math.PI - (parts.length === 1 ? 1e-4 : 0);
-    const lit = !chosen || chosen === p.id, r0 = S * 0.27, r1 = S * (chosen === p.id ? 0.48 : 0.44);
+  for (const k of parts) {
+    const sh = t.share(k), a1 = a + sh * 2 * Math.PI - (parts.length === 1 ? 1e-4 : 0);
+    const lit = acc.open === k, r0 = S * 0.29, r1 = S * (lit ? 0.48 : 0.45);
     const [x0, y0] = pt(r1, a), [x1, y1] = pt(r1, a1), [x2, y2] = pt(r0, a1), [x3, y3] = pt(r0, a), big = a1 - a > Math.PI ? 1 : 0;
-    out += `<path data-slice="${p.id}" d="M${x0},${y0} A${r1},${r1} 0 ${big} 1 ${x1},${y1} L${x2},${y2} A${r0},${r0} 0 ${big} 0 ${x3},${y3}Z"
-      fill="${SB_COLORS[p.id] || C.axis}" opacity="${lit ? 1 : 0.3}" stroke="${C.bg}" stroke-width="2" style="cursor:pointer"><title>${esc(p.name)}</title></path>`;
-    const [ex, ey] = pt(S * 0.36, (a + a1) / 2);
-    if (p.share >= 0.06) out += `<text x="${ex}" y="${ey + 7}" text-anchor="middle" style="font-size:19px;pointer-events:none">${ACC_EMOJI[p.id] || ""}</text>`;
+    out += `<path data-slice="${k}" d="M${x0},${y0} A${r1},${r1} 0 ${big} 1 ${x1},${y1} L${x2},${y2} A${r0},${r0} 0 ${big} 0 ${x3},${y3}Z"
+      fill="${SB_COLORS[k] || C.axis}" opacity="${lit ? 1 : 0.45}" stroke="${C.bg}" stroke-width="2" style="cursor:pointer"><title>${esc(t.name(k))}</title></path>`;
+    const [ex, ey] = pt(S * 0.375, (a + a1) / 2);
+    if (sh >= 0.06) out += `<text x="${ex}" y="${ey + 7}" text-anchor="middle" style="font-size:19px;pointer-events:none">${ACC_EMOJI[k] || ""}</text>`;
     a = a1;
   }
-  const mid = chosen ? parts.find((p) => p.id === chosen) : null;
-  out += mid
-    ? `<text x="${c}" y="${c + 2}" text-anchor="middle" style="fill:${C.fg};font-size:26px;font-weight:700">${Math.round(mid.share * 100)}%</text>
-       <text x="${c}" y="${c + 22}" text-anchor="middle" style="fill:${C.muted};font-size:12px">${esc(mid.name)}</text>`
-    : `<text x="${c}" y="${c + 6}" text-anchor="middle" style="fill:${C.muted};font-size:13px">tap a part</text>`;
-  const legend = parts.map((p) => `<button class="acc-key" data-slice="${p.id}" aria-pressed="${chosen === p.id}"><i style="background:${SB_COLORS[p.id] || C.axis}"></i>${ACC_EMOJI[p.id] || ""} ${esc(p.name)} <b>${Math.round(p.share * 100)}%</b></button>`).join("");
-  return `<svg viewBox="0 0 ${S} ${S}" style="display:block;margin:0 auto;width:${S}px;max-width:100%;height:auto">${out}</svg><div class="acc-keys">${legend}</div>`;
+  out += `<text x="${c}" y="${c + 6}" text-anchor="middle" style="fill:${C.fg};font-size:30px;font-weight:700">${Math.round(score)}%</text>
+    <text x="${c}" y="${c + 26}" text-anchor="middle" style="fill:${C.muted};font-size:13px">native</text>`;
+  return `<svg viewBox="0 0 ${S} ${S}" style="display:block;margin:0 auto;width:${S}px;max-width:100%;height:auto">${out}</svg>`;
 }
 
-// Below the donut: the chosen part, its parts as bars (share of the gap), down to a
-// dimension's findings, the sounds and words behind it, each to hear.
-function drawDetail() {
-  const box = $("acc-detail");
-  const id = acc.path.at(-1);
-  if (!id) { box.innerHTML = ""; return; }
-  const r = acc.result, tree = r.dimensions, m = r.makeup;
-  const group = tree.groups.find((x) => x.id === id), dim = tree.dimensions.find((d) => d.id === id);
-  const name = (k) => tree.groups.find((x) => x.id === k)?.name || tree.dimensions.find((d) => d.id === k)?.name || k;
-  const shareOf = (k) => (m.groups[k] || m.dimensions[k])?.share || 0;
-  const color = SB_COLORS[acc.path[0]] || C.axis;
-  const crumbs = acc.path.length > 1
-    ? `<div class="small muted acc-crumbs">${acc.path.slice(0, -1).map((k, i) => `<button class="link" data-crumb="${i}">${esc(name(k))}</button>`).join(" › ")} ›</div>` : "";
-  const about = group ? group.about : dim?.unit;
-  let h = `${crumbs}<div class="row" style="justify-content:space-between"><h3 style="margin:0">${ACC_EMOJI[id] || ""} ${esc(name(id))} ${about ? infoButton(id) : ""}</h3>
-    <span class="small muted">${Math.round(shareOf(id) * 100)}% of the gap</span></div>${about ? infoText(id, about[0].toUpperCase() + about.slice(1) + ".") : ""}`;
-  if (group) {
-    const kids = [
-      ...tree.groups.filter((x) => x.parent === id).map((x) => x.id),
-      ...tree.dimensions.filter((d) => d.group === id).map((d) => d.id),
-    ].sort((a, b) => shareOf(b) - shareOf(a));
-    h += kids.map((k) => `<button class="acc-bar" data-kid="${k}">
-      <span class="row" style="justify-content:space-between"><span>${ACC_EMOJI[k] || ""} ${esc(name(k))}</span><span class="small muted">${shareOf(k) ? Math.round(shareOf(k) * 100) + "%" : "like a native"} ›</span></span>
-      <span class="acc-track"><i style="width:${Math.max(shareOf(k) * 100, 0)}%;background:${color}"></i></span></button>`).join("");
-  } else {
-    const fs = m.dimensions[id]?.findings || [];
-    if (!fs.length) h += `<p class="small ontarget">✓ Nothing here counted against you.</p>`;
-    h += fs.map((f, i) => `<div class="acc-find">
-      <div class="row" style="justify-content:space-between"><b>${esc(findingName(f, name(id)))}</b><span class="small muted">${f.of ? `${f.count} of ${f.of}` : `${f.count}×`}</span></div>
-      <div class="acc-words">${f.rows.map((row, j) => `<span class="acc-word">${esc(row.cells[0])}
-        <button class="y" data-play="${i}.${j}" data-who="you">▶ you</button>${row.ref ? `<button class="r" data-play="${i}.${j}" data-who="ref">▶ native</button>` : ""}</span>`).join("")}</div></div>`).join("");
-  }
-  box.innerHTML = `<div class="card acc-panel" style="border-color:${color}">${h}</div>`;
-  for (const b of box.querySelectorAll("[data-kid]")) b.addEventListener("click", () => { acc.path.push(b.dataset.kid); drawDetail(); shown(); });
-  for (const b of box.querySelectorAll("[data-crumb]")) b.addEventListener("click", () => { acc.path = acc.path.slice(0, Number(b.dataset.crumb) + 1); drawDetail(); shown(); });
+// One dimension: what it measures, you against the natives, and the places it showed, each
+// to hear; then practice it.
+function drawDimension(id) {
+  const box = $("acc-result"), r = acc.result, t = accTree(), g = r.grade;
+  const part = t.top(id), dim = t.tree.dimensions.find((d) => d.id === id);
+  const fs = t.m.dimensions[id]?.findings || [];
+  const places = fs.flatMap((f) => f.rows.map((row) => ({ row, what: findingName(f, t.name(id)) })));
+  const mine = g.dimensions[id]?.score;
+  const habit = (t.m.habits || []).find((h) => h.dimension === id);
+  const crumb = part !== id ? `<button class="link" data-back>Your accent</button> › ${esc(t.name(part))}` : `<button class="link" data-back>Your accent</button>`;
+  box.innerHTML = `
+    <div class="small muted acc-crumbs">${crumb}</div>
+    <h2 style="margin:4px 0 2px">${ACC_EMOJI[id] || ""} ${esc(t.name(id))}</h2>
+    <p class="small muted" style="margin:0">${t.share(id) ? `${Math.round(t.share(id) * 100)}% of the gap. ` : ""}${esc(cap(dim?.unit || ""))}.</p>
+    ${mine != null ? `<div class="small muted" style="margin:14px 0 0">You and the natives, on this alone</div>${accScale(mine, nativeScore())}` : ""}
+    <div class="small muted" style="margin:14px 0 4px">${places.length ? `Where it showed: ${places.length} ${places.length === 1 ? "place" : "places"}` : ""}</div>
+    ${places.length ? places.map((p, i) => acc.place === i
+      ? `<div class="card acc-place open"><div class="row acc-sp"><b>${esc(p.row.cells[0])}</b><span class="small bad-t">${esc(p.what)}</span></div>
+          <div class="row" style="margin-top:8px"><button class="grow secondary" data-play="${i}" data-who="you">▶ You</button>${p.row.ref ? `<button class="grow secondary" data-play="${i}" data-who="ref">▶ Native</button>` : ""}</div></div>`
+      : `<button class="card acc-place" data-place="${i}"><span class="row acc-sp"><span>${esc(p.row.cells[0])}</span><span class="small muted">▶ ›</span></span></button>`).join("")
+      : `<p class="small ontarget">✓ Nothing here counted against you.</p>`}
+    ${habit ? `<div class="row" style="margin-top:10px"><button class="grow" id="acc-practice">Practice this</button></div>` : ""}
+    <p class="small muted">Each dimension is one thing you can practice on its own.</p>`;
+  box.querySelector("[data-back]").addEventListener("click", () => { acc.view = null; acc.place = 0; drawAccent(); });
+  for (const b of box.querySelectorAll("[data-place]")) b.addEventListener("click", () => { acc.place = Number(b.dataset.place); drawDimension(id); shown(); });
   for (const b of box.querySelectorAll("[data-play]")) {
     b.addEventListener("click", () => {
-      const [i, j] = b.dataset.play.split(".").map(Number), row = m.dimensions[id].findings[i].rows[j];
-      const ref = b.dataset.who === "ref", span = ref ? row.ref : row.you, rec = ref ? r.reference : r.you;
+      const row = places[Number(b.dataset.play)].row, ref = b.dataset.who === "ref";
+      const span = ref ? row.ref : row.you, rec = ref ? r.reference : r.you;
       if (span) playSpan(rec.audio_url, span[0] - 0.15, span[1] + 0.15, b, b.dataset.who);
     });
   }
-  bindInfo(box);
+  $("acc-practice")?.addEventListener("click", () => {
+    const s = tdStore();
+    s.focus = { ...habit, since: Date.now() };
+    tdSave(s);
+    location.hash = "#/";
+  });
+}
+
+// How the score works: how much each dimension counts, the three steps, the Lab.
+function drawLearn() {
+  const box = $("acc-result"), t = accTree(), shares = acc.result.grade.fitted?.shares || {};
+  const ds = Object.keys(shares).sort((a, b) => shares[b] - shares[a]);
+  const top = Math.max(...ds.map((k) => shares[k]), 1e-9);
+  box.innerHTML = `
+    <div class="small muted acc-crumbs"><button class="link" data-back>Your accent</button> › Learn more</div>
+    <h2 style="margin:4px 0 10px">How the score works</h2>
+    <div class="small muted">Each dimension: how much it counts</div>
+    ${ds.map((k) => `<div class="acc-weight"><i style="width:${shares[k] / top * 62}%;background:${SB_COLORS[t.top(k)] || C.axis}"></i><span>${esc(t.name(k))}</span></div>`).join("")}
+    <div class="card"><b>1.</b> Each dimension is measured in your recording and compared with how much natives vary on it.</div>
+    <div class="card"><b>2.</b> Each counts by how well it alone predicts what American listeners hear.</div>
+    <div class="card"><b>3.</b> The total becomes a score: natives land at ${Math.round(nativeScore())} or more.</div>
+    <button class="link" id="acc-lab">Open the Lab: spectrograms, formants, tables ›</button>`;
+  box.querySelector("[data-back]").addEventListener("click", () => { acc.view = null; drawAccent(); });
+  $("acc-lab").addEventListener("click", () => { checkCarry = acc.result; location.hash = "#/check"; });
 }
 
 // A finding in words: a sound said as another, dropped, or added; else the dimension's words.

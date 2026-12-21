@@ -89,8 +89,8 @@ DIMENSIONS: tuple[Dimension, ...] = (
         "pace",
         "Pace",
         "fluency",
-        "how much faster or slower you speak than the model (octaves: 1 = twice or half)",
-        "|log₂(your speaking time ÷ the model's)|, pauses left out",
+        "how much slower you speak than the model (octaves: 1 = twice as long)",
+        "max(0, log₂(your speaking time ÷ the model's)), pauses left out",
     ),
     Dimension(
         "pauses",

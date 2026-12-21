@@ -11,15 +11,15 @@
     color-scheme: light dark;
     --bg: #fff; --fg: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7; --soft: #f5f5f7; --field: #fff;
     --button2: #e8e8ed; --chip: #e8e8ed; --seg-a: #fafafa; --seg-b: #f0f0f4; --grid: #eee; --axis: #ccc;
-    --ok: #e3f1e3; --meter: #e3e3e8; --on-accent: #fff;
-    --accent: #0b63ce; --ref: #0b63ce; --you: #d9480f; --bad: #b42318; --bad-bg: #fef3f2; --bad-line: #fecdca;
+    --ok: #e3f1e3; --meter: #e3e3e8; --on-accent: #fff; --native: #138a64;
+    --accent: #5e56c8; --ref: #0b63ce; --you: #d9480f; --bad: #b42318; --bad-bg: #fef3f2; --bad-line: #fecdca;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #121214; --fg: #ececf0; --muted: #9a9aa3; --line: #34343b; --soft: #1c1c20; --field: #1c1c20;
       --button2: #2c2c32; --chip: #2a2a30; --seg-a: #17171a; --seg-b: #222227; --grid: #26262c; --axis: #45454d;
-      --ok: #1b3220; --meter: #2c2c32; --on-accent: #fff;
-      --accent: #3d8bfd; --ref: #5aa2ff; --you: #ff8c52; --bad: #ff6b5e; --bad-bg: #331a18; --bad-line: #6b2a24;
+      --ok: #1b3220; --meter: #2c2c32; --on-accent: #fff; --native: #2bb383;
+      --accent: #7f77dd; --ref: #5aa2ff; --you: #ff8c52; --bad: #ff6b5e; --bad-bg: #331a18; --bad-line: #6b2a24;
     }
   }
   * { box-sizing: border-box; }
@@ -99,20 +99,20 @@
   .acc-big span { font-size: 1.3rem; font-weight: 600; }
   .acc-i { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--muted); background: none; color: var(--muted); font-size: .72rem; font-weight: 600; vertical-align: 2px; margin-left: 4px; }
   .acc-donut { margin: 6px 0; }
-  .acc-keys { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; }
-  .acc-key { background: var(--chip); color: var(--fg); font-weight: 500; padding: 6px 10px; font-size: .9rem; }
-  .acc-key[aria-pressed="true"] { outline: 2px solid var(--fg); }
-  .acc-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
-  .acc-panel { border: 2px solid; }
+  .acc-sp { justify-content: space-between; }
+  .acc-made { margin: 18px 0 0; font-weight: 500; font-size: 1rem; color: var(--muted); }
+  .acc-dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 8px; }
+  .acc-part { display: block; width: 100%; text-align: left; color: var(--fg); font-weight: 400; margin: 9px 0; }
+  .acc-part.open { border: 2px solid; }
+  .acc-part .acc-bar { padding: 7px 0 7px 19px; }
+  .acc-place { display: block; width: 100%; text-align: left; color: var(--fg); font-weight: 400; margin: 8px 0; }
+  .acc-place.open { border: 2px solid var(--accent); }
+  .acc-weight { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: .9rem; color: var(--muted); }
+  .acc-weight i { display: block; height: 14px; border-radius: 4px; }
   .acc-crumbs .link { padding: 0; font-size: inherit; }
   .acc-bar { display: block; width: 100%; text-align: left; background: none; color: var(--fg); font-weight: 400; padding: 8px 0; }
   .acc-track { display: block; height: 9px; border-radius: 5px; background: var(--meter); overflow: hidden; margin-top: 4px; }
   .acc-track i { display: block; height: 100%; border-radius: 5px; }
-  .acc-find { padding: 10px 0; border-top: 1px solid var(--line); }
-  .acc-words { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; }
-  .acc-word button { padding: 3px 8px; font-size: .8rem; margin-left: 4px; }
-  .acc-word button.r { background: var(--ref); }
-  .acc-word button.y { background: var(--you); }
   .nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
 
   /* Errors: a calm box with what happened and what to do. */
@@ -401,17 +401,21 @@
 <section id="accent" hidden>
   <div id="acc-read">
     <h2>How native do you sound?</h2>
-    <p class="small muted" style="margin:0">Read this out loud, at your usual pace.</p>
+    <p class="small muted" style="margin:0">Read this out loud, at your usual pace. About 25 seconds.</p>
     <p class="acc-text" id="acc-text"></p>
+    <div id="acc-meter" hidden>
+      <svg id="acc-wave" viewBox="0 0 276 50" style="width:100%;display:block;margin:6px 0 2px"></svg>
+      <div class="row acc-sp small muted"><span>● Recording</span><span id="acc-clock">0:00</span></div>
+    </div>
     <div class="row">
+      <button class="grow secondary" id="acc-cancel" hidden>✕ Cancel</button>
       <button class="grow rec" id="acc-rec">Record</button>
-      <button class="secondary" id="acc-cancel" hidden>✕ Cancel</button>
     </div>
     <div id="acc-status" class="status"></div>
     <p class="small muted">🔒 Your recordings stay yours. Nothing is shared.</p>
   </div>
   <div id="acc-result" hidden></div>
-  <button class="last" data-last="accent" data-status="acc-status">↺ last take</button>
+  <button class="last" id="acc-last" data-last="accent" data-status="acc-status">↺ last take</button>
 </section>
 <!-- The bench page: the voice bench's speakers (bench.js) -->
 <section id="bench" hidden>
