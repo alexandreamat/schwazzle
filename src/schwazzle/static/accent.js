@@ -20,6 +20,7 @@ function openAccent() {
 // While you read: the level as bars filling the line over about 30 s, and the time.
 const WAVE_N = 46, WAVE_S = 30;
 function waveStart() {
+  palette();
   const w = { t0: performance.now(), bars: [] };
   acc.wave = w;
   $("acc-meter").hidden = false;
