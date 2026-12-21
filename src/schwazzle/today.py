@@ -136,31 +136,31 @@ def pairs(
     accent: Accent, variants: Variants, sound: str, other: str, seed: str
 ) -> tuple[tuple[str, str], ...]:
     """Minimal pairs: one of the accent's common words with `sound`, and a word said alike
-    but with `other` there instead (very, berry), in the first pronunciation of each. The
-    partner comes from the whole dictionary if common enough (wordfreq), a common word first,
-    else the most frequent. Varied by `seed`."""
+    but with `other` in its place (very, berry), in every pronunciation of both. The partner
+    comes from the whole dictionary if common enough (wordfreq), a common word first, else
+    the most frequent. Varied by `seed`."""
     from wordfreq import zipf_frequency
 
     lang = accent.code.split("-")[0]
     common = set(accent.words)
-    said: dict[tuple[str, ...], list[str]] = {}
+
+    def said(ps: Sequence[Sequence[str]]) -> frozenset[tuple[str, ...]]:
+        return frozenset(tuple(accent.phone(x).ipa for x in p) for p in ps)
+
+    alike: dict[frozenset[tuple[str, ...]], list[str]] = {}
     for w, ps in variants.items():
-        if w.isalpha() and len(w) >= SHORTEST and ps:
-            said.setdefault(tuple(accent.phone(x).ipa for x in ps[0]), []).append(w)
+        if w.isalpha() and len(w) >= SHORTEST and w not in accent.avoid and ps:
+            alike.setdefault(said(ps), []).append(w)
     found: dict[str, str] = {}
     for w in accent.words:
-        mine = variants.get(w)
-        if not mine:
+        mine = said(variants.get(w, ()))
+        if not mine or not all(sound in p for p in mine):
             continue
-        ipa = tuple(accent.phone(x).ipa for x in mine[0])
-        partners = {
-            v
-            for i, x in enumerate(ipa)
-            if x == sound
-            for v in said.get(ipa[:i] + (other,) + ipa[i + 1 :], ())
-            if v != w
-        }
-        ranked = sorted(((v in common, zipf_frequency(v, lang), v) for v in partners), reverse=True)
+        swapped = frozenset(tuple(other if x == sound else x for x in p) for p in mine)
+        ranked = sorted(
+            ((v in common, zipf_frequency(v, lang), v) for v in alike.get(swapped, ()) if v != w),
+            reverse=True,
+        )
         if ranked and (ranked[0][0] or ranked[0][1] >= COMMON):
             found[w] = ranked[0][2]
     out = sorted(found.items())

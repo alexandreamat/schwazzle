@@ -90,3 +90,8 @@ words: >-
   finish grand increased indian literally luck marriage names necessary patients resources rich
   skin speaking supposed sweet thus touch yesterday caught
 
+
+# Words never offered, though common and in the dictionary: names, slang and words that
+# could offend (the duel's minimal pairs come from the whole dictionary).
+avoid: >-
+  gibbs tim sims piss wal dis beck tom dan bob jim pat

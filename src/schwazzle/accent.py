@@ -211,6 +211,7 @@ class Accent:
     reduced: dict[str, tuple[str, ...]] = field(default_factory=dict)
     link_breaks: tuple[str, ...] = ()
     words: tuple[str, ...] = ()  # common words, for the habits session
+    avoid: frozenset[str] = frozenset()  # words never offered (words.yaml)
     parts: tuple[Part, ...] = ()
     habits: tuple[Habit, ...] = ()
     session: Session | None = None
@@ -379,6 +380,7 @@ def load(code: str = DEFAULT) -> Accent:
         },
         link_breaks=tuple(map(str, meta.get("connected", {}).get("breaks") or ())),
         words=tuple(str(words.get("words", "")).split()),
+        avoid=frozenset(str(words.get("avoid", "")).lower().split()),
         parts=parts,
         scoring=Model.from_dict(scoring) if scoring else None,
         habits=tuple(_habit(h, habits["session"], parts) for h in habits.get("habits", [])),
