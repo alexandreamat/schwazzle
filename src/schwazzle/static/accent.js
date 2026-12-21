@@ -227,15 +227,15 @@ function bindInfo(el) {
 
 // You on a 0-100 line, with where native speakers land.
 function accScale(you, native) {
-  const W = 600, x = (v) => 12 + Math.max(0, Math.min(100, v)) / 100 * (W - 24);
-  return `<svg viewBox="0 0 ${W} 62" style="width:100%;max-width:${W}px;display:block">
-    <rect x="12" y="24" width="${W - 24}" height="9" rx="4.5" fill="${C.meter}"/>
-    <rect x="${x(native)}" y="24" width="${x(100) - x(native)}" height="9" rx="4.5" fill="${C.native}"/>
-    <text x="${W - 12}" y="14" text-anchor="end" style="fill:${C.native};font-size:15px">natives</text>
-    <circle cx="${x(you)}" cy="28.5" r="10" fill="${C.fg}"/>
-    <text x="${x(you)}" y="58" text-anchor="middle" style="fill:${C.fg};font-size:15px">you</text>
-    <text x="12" y="58" style="fill:${C.muted};font-size:13px">0</text>
-    <text x="${W - 12}" y="58" text-anchor="end" style="fill:${C.muted};font-size:13px">100</text></svg>`;
+  const W = 300, x = (v) => 8 + Math.max(0, Math.min(100, v)) / 100 * (W - 16);
+  return `<svg viewBox="0 0 ${W} 50" style="width:100%;max-width:600px;display:block">
+    <rect x="8" y="17" width="${W - 16}" height="8" rx="4" fill="${C.meter}"/>
+    <rect x="${x(native)}" y="17" width="${x(100) - x(native)}" height="8" rx="4" fill="${C.native}"/>
+    <text x="${W - 8}" y="11" text-anchor="end" style="fill:${C.native};font-size:12px">natives</text>
+    <circle cx="${x(you)}" cy="21" r="7.5" fill="${C.fg}"/>
+    <text x="${x(you)}" y="45" text-anchor="middle" style="fill:${C.fg};font-size:12px">you</text>
+    <text x="8" y="45" style="fill:${C.muted};font-size:11px">0</text>
+    <text x="${W - 8}" y="45" text-anchor="end" style="fill:${C.muted};font-size:11px">100</text></svg>`;
 }
 
 // The top parts as a donut, each slice its share of the gap, the score in the middle.
