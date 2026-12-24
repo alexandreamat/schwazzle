@@ -1,14 +1,13 @@
-"""Measure every speaker of the bench: the accent classifier's probabilities and the app's own
-analysis of the paragraph (the Accentometer's habit observations).
+"""Measure every speaker of the bench: the app's own analysis of the paragraph (its distances
+from the native model and the Accentometer's habit observations).
 
-Cached in three layers, so a run can stop and go on, and a change to Schwazzle is
+Cached in two layers, so a run can stop and go on, and a change to Schwazzle is
 measured again in minutes, not hours:
-- classifier/<key>.json: the classifier's answer, made once;
 - attempts/<key>.json: the app's attempt (alignment and phone recognition, the slow part)
   or the problem it refused the take with, made once;
 - results/<key>.json: the attempt judged by the current code (Practice.reanalyze), made
   again whenever Schwazzle's code or accent files change.
-A key is clean/<speaker> here (the recording as it is), trials/<trial> in trials.py.
+A key is clean/<speaker> (the recording as it is) or rated/<speaker> (rated.py).
 Delete a layer's folder to make it again.
 """
 
@@ -23,13 +22,12 @@ from typing import Any
 import schwazzle
 from bench import corpus
 from bench.corpus import CACHE, Speaker
-from schwazzle import distance, score
+from schwazzle import distance
 from schwazzle.accent import Accent
 from schwazzle.api import Practice
 from schwazzle.problem import Problem
 
 log = logging.getLogger("bench")
-TOP = 6  # accents kept per recording
 
 
 def recording(s: Speaker) -> Path:
@@ -47,13 +45,11 @@ def version() -> str:
 
 
 class Bench:
-    """The app and the classifier, loaded when first needed."""
+    """The app, loaded when first needed."""
 
     def __init__(self, accent: Accent) -> None:
         self.accent = accent
         self._practice: Practice | None = None
-        self._classify: score.Distribution | None = None
-        self._references: dict[tuple[str, str], float] = {}  # (text, voice): its probability
         self.version = version()
 
     @property
@@ -62,16 +58,10 @@ class Bench:
             self._practice = Practice(CACHE / "practice", self.accent)
         return self._practice
 
-    def classify(self, wav: Path) -> dict[str, float]:
-        if self._classify is None:
-            assert self.accent.scorer is not None
-            self._classify = score.distribution(self.accent.scorer.model)
-        return self._classify(score.samples(wav))
-
     def measure(
         self, key: str, wav: Callable[[], Path], text: str, about: dict[str, Any]
     ) -> dict[str, Any]:
-        """`about` with the classifier's answer and the app's judgement of the recording
+        """`about` with the app's judgement of the recording
         `wav()` (made only if needed) of `text`, from the cache where it can be; "new" says
         whether anything was measured."""
         path = CACHE / "results" / f"{key}.json"
@@ -81,7 +71,6 @@ class Bench:
         voice = voice_for(self.accent, about["sex"] == "male")
         r = about | {"text": text, "voice": voice, "version": self.version}
         made = _attempted(self, key, wav(), text, voice)
-        r |= _classified(self, key, wav(), text, voice)
         if "error" in made:
             r |= made
         else:
@@ -119,28 +108,6 @@ def voice_for(accent: Accent, male: bool) -> str:
     return next(v for v in accent.voices if v.startswith("am_" if male else "af_"))
 
 
-def _classified(bench: Bench, key: str, wav: Path, text: str, voice: str) -> dict[str, Any]:
-    """The classifier's answer: the accents it hears most, and its probability of the
-    target accent for the speaker and for the reference voice reading the same text."""
-    path = CACHE / "classifier" / f"{key}.json"
-    if (cached := _cached(path)) is not None:
-        return cached
-    assert bench.accent.scorer is not None
-    target = bench.accent.scorer.target
-    you = bench.classify(wav)
-    if (text, voice) not in bench._references:
-        ref = bench.practice.reference(text, voice)
-        ref_p = bench.classify(bench.practice.file(ref.audio)).get(target, 0.0)
-        bench._references[(text, voice)] = ref_p
-    c = {
-        "accents": dict(sorted(you.items(), key=lambda kv: -kv[1])[:TOP]),
-        "target": you.get(target, 0.0),
-        "reference": bench._references[(text, voice)],
-    }
-    _save(path, c)
-    return c
-
-
 def _attempted(bench: Bench, key: str, wav: Path, text: str, voice: str) -> dict[str, Any]:
     """{"attempt": its id}, or {"error": ..., "code": ...} if the app refused the take."""
     path = CACHE / "attempts" / f"{key}.json"
@@ -170,4 +137,4 @@ def brief(r: dict[str, Any]) -> str:
     if "error" in r:
         return f"error: {r['error']}"
     hits = sum(o["hit"] for o in r["observations"])
-    return f"classifier {r['target']:.2f} (native {r['reference']:.2f}), {hits} hits"
+    return f"{hits} habit hits"

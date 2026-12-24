@@ -562,10 +562,6 @@ def _curves(a: Analysis) -> dict[int, tuple[str, Span, np.ndarray]]:
     return out
 
 
-def _rms(x: np.ndarray) -> float:
-    return float(np.sqrt(np.mean(x**2)))
-
-
 def _melody(c: Comparison) -> Measure:
     """The mean, over words, of how far your word's pitch curve is from the nearest native
     voice's (root mean square of the POINTS gaps, in standard deviations of each voice's

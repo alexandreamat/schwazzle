@@ -64,13 +64,6 @@
   .card > h3 + p { margin-top: 0; }
 
   /* Wizard */
-  .stepper { display: flex; gap: 6px; list-style: none; padding: 0; margin: 14px 0 22px; counter-reset: step; }
-  .stepper li { flex: 1; counter-increment: step; }
-  .stepper button { width: 100%; text-align: left; background: none; color: var(--muted); border-radius: 0;
-    border-top: 3px solid var(--line); padding: 8px 2px; font-weight: 600; }
-  .stepper button::before { content: counter(step) ". "; }
-  .stepper button[aria-current="step"] { color: var(--fg); border-top-color: var(--accent); }
-  .stepper button.done { color: var(--fg); border-top-color: var(--fg); }
   /* the text to say: centered in its own box, the first thing the eye finds */
   .say { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 128px; box-sizing: border-box; padding: 18px 20px; margin: 14px 0 12px; border-radius: 14px; background: var(--soft); border: 2px solid var(--line); font-size: 2.2rem; font-weight: 600; line-height: 1.3; }
   .say:empty { display: none; }
@@ -121,7 +114,6 @@
   .acc-bar { display: block; width: 100%; text-align: left; background: none; color: var(--fg); font-weight: 400; padding: 8px 0; }
   .acc-track { display: block; height: 9px; border-radius: 5px; background: var(--meter); overflow: hidden; margin-top: 4px; }
   .acc-track i { display: block; height: 100%; border-radius: 5px; }
-  .nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
 
   /* Errors: a calm box with what happened and what to do. */
   .alert { display: flex; gap: 10px; margin: 10px 0 0; padding: 12px 14px; border-radius: 10px;
@@ -132,44 +124,16 @@
   .alert code { font-size: .8em; opacity: .7; margin-left: 4px; }
 
   /* Results */
-  .map { display: flex; flex-wrap: wrap; gap: 10px 3px; align-items: flex-end; margin: 0 0 6px; }
-  .map > div { display: grid; gap: 2px; }
-  .map b { font-weight: 400; font-size: .85rem; text-align: center; padding: 0 1px; white-space: nowrap; }
-  .map .keys span { height: 14px; font-size: .7rem; line-height: 14px; color: var(--muted); text-align: right; padding-right: 6px; white-space: nowrap; }
-  .map button { height: 14px; min-width: 24px; padding: 0; border-radius: 3px; background: var(--seg-b); border: 0; cursor: default; }
-  .map button.on { cursor: pointer; }
-  .map button.on:hover { outline: 2px solid var(--fg); }
-  .map-none { margin: 4px 0 0; }
-  .map .cut { flex-basis: 100%; height: 0; margin-top: -10px; }
-  .player { display: grid; grid-template-columns: 130px 1fr; gap: 10px; align-items: center; margin: 6px 0; }
-  .player span { font-weight: 600; }
-  fieldset { border: 0; padding: 0; margin: 12px 0 0; }
-  legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
-  .check { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; cursor: pointer; }
-  .check input { width: 18px; height: 18px; flex: none; transform: translateY(3px); }
 
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
   .chip { padding: 5px 12px; border-radius: 999px; background: var(--field); color: var(--fg); border: 1px solid var(--line); font-size: .9rem; font-weight: 500; }
   .chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-  /* Tabs in three boxed groups: overview, segmental, prosody. */
-  .tabs { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: center; margin-bottom: 16px;
-    border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
-  .tabgroup { display: contents; }
-  .tabgroup > b { font-size: .9rem; line-height: 1.15; }
-  .tabgroup > b small { display: block; color: var(--muted); font-size: .75rem; font-weight: 400; }
-  .tabgroup > div { display: flex; flex-wrap: wrap; gap: 6px; }
-  @media (max-width: 640px) { .tabs { grid-template-columns: 1fr; gap: 4px; } .tabgroup > div { margin-bottom: 6px; } }
   .tab { background: var(--field); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; white-space: nowrap; font-weight: 600; font-size: .92rem; }
   .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .tab .n { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; font-size: .75rem; background: var(--bad); color: var(--bg); }
-  .tab .n.zero { background: var(--meter); color: var(--muted); }
-  #panel { min-height: 70vh; }
   .explain { color: var(--muted); margin: 0 0 10px; max-width: 72ch; }
   .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .85rem; color: var(--muted); margin: 6px 0; }
   .legend i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 4px 0 8px; }
-  .seg button { background: var(--field); color: var(--fg); border-radius: 0; padding: 4px 10px; font-size: .85rem; font-weight: 500; }
-  .seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
   .phrase { margin: 0 0 18px; }
   .pr { display: flex; flex-wrap: wrap; gap: 14px 6px; align-items: flex-end; }
   .pr-word { display: flex; flex-direction: column; gap: 3px; }
@@ -205,10 +169,6 @@
   table.grade tr.gdim { cursor: pointer; }
   table.grade tr.gdim:hover td { background: color-mix(in srgb, currentColor 7%, transparent); }
   table.grade td.gscore { font-weight: 700; }
-  table.grade tr.gev > td { text-align: left; white-space: normal; padding: 8px 12px 12px 34px; }
-  .gbar { display: inline-block; position: relative; width: 60px; height: 8px; margin-left: 4px; vertical-align: middle; background: color-mix(in srgb, currentColor 10%, transparent); border-radius: 4px; }
-  .gbar i { position: absolute; inset: 0 auto 0 0; background: var(--you); border-radius: 4px; }
-  .gbar b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ref); }
   .gsteps { margin: 6px 0; padding-left: 20px; }
   table.gevtable { border-collapse: collapse; font-size: .82rem; margin-top: 4px; }
   table.gevtable th, table.gevtable td { padding: 2px 8px; text-align: left; border-bottom: 1px solid var(--line, #8883); }
@@ -226,8 +186,6 @@
   .vowel { border-top: 1px solid var(--line); padding: 12px 0; margin-top: 8px; }
   .vowel h4 { margin: 0 0 4px; font-size: 1.05rem; }
   .bad { color: var(--bad); }
-  .spectrum { margin-top: 6px; }
-  .take { margin-top: 12px; }
   .notes { margin: 12px 0 0; padding: 0; list-style: none; }
 
   /* Header, home, levels */
@@ -270,41 +228,16 @@
   .makeup i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }  /* both speakers in one box: one scroll bar */
   .lab-body { margin-top: 18px; }
   a.chip { text-decoration: none; }
-  body:has(#bench:not([hidden])) { max-width: 1100px; }
-  .bench-head { margin-bottom: 14px; }
-  .bench-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-  .bench-big { font-size: 2rem; font-weight: 700; line-height: 1.2; }
-  .bench-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 10px; }
-  .bench-controls label { display: flex; align-items: center; gap: 6px; font-size: .9rem; }
-  .bench-controls select { width: auto; padding: 6px; }
-  .bench-stats { border-collapse: collapse; margin: 10px 0 18px; }
-  .bench-stats th { text-align: left; font-weight: 600; padding: 2px 12px 2px 0; }
-  .bench-stats td { padding: 2px 12px 2px 0; }
   #bench .card { margin-bottom: 16px; }
-  .bench-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; align-items: start; }
-  .bench-chart svg { width: 100%; height: auto; display: block; }
-  .bench-accents { margin: 8px 0 10px; align-items: center; }
-  .bench-accents .chip { display: inline-flex; gap: 4px; align-items: center; padding: 3px 10px; font-size: .8rem; cursor: pointer; }
-  .bench-accents .chip input { width: auto; margin: 0; }
-  .bench-weights { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 16px; margin: 8px 0; }
-  .bench-weights label { display: grid; grid-template-columns: 9.5em 1fr 2.2em; align-items: center; gap: 8px; font-size: .88rem; }
-  .bench-weights input { width: 100%; padding: 0; }
-  .bench-pick { position: sticky; bottom: 8px; z-index: 5; max-height: 60vh; overflow: auto; box-shadow: 0 4px 24px rgba(0,0,0,.35); }
-  .bench-pick .bench-close { float: right; padding: 2px 10px; }
-  .bench-pick .bench-stats { margin: 6px 0 8px; }
-  .bench-pick .bench-stats td, .bench-pick .bench-stats th { padding: 1px 10px 1px 0; vertical-align: top; }
+  .bench-chart svg { width: 100%; max-width: 560px; height: auto; display: block; }
   .bench-row { border-top: 1px solid var(--line); padding: 10px 0; }
-  .bench-row.focus { background: var(--soft); }
-  .bench-bars { display: grid; grid-template-columns: max-content 1fr max-content; gap: 2px 8px; align-items: center; max-width: 520px; margin: 4px 0; }
+  .bench-bars { display: grid; grid-template-columns: max-content 1fr max-content; gap: 2px 8px; align-items: center; max-width: 520px; margin: 4px 0 8px; }
   .bench-bar { height: 8px; background: var(--meter); border-radius: 4px; overflow: hidden; }
   .bench-bar i { display: block; height: 100%; }
-  .bench-rate { margin: 6px 0 0; align-items: center; }
-  .bench-rate .chip { padding: 3px 10px; font-size: .8rem; }
   @media (min-width: 1100px) {
     .lab-body { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 24px; align-items: start; }
     .lab-body > :first-child { position: sticky; top: 12px; }
     .lab-nav { grid-template-columns: 1fr; gap: 6px; }
-    .lab-nav .tabgroup > div { flex-direction: column; align-items: stretch; margin-bottom: 8px; }
     .lab-nav .tab { display: flex; justify-content: space-between; }
     .tree-nav .tline { flex-direction: column; align-items: stretch; }
     .tree-nav .tab { width: 100%; } .tree-nav .depth1 { margin-left: 12px; width: calc(100% - 12px); } .tree-nav .depth2 { margin-left: 24px; width: calc(100% - 24px); }
@@ -354,7 +287,6 @@
   .hb-ev { margin-top: 3px; }
   .hb-ex { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
   .hb-ex .plays { align-items: center; margin: 0; }
-  .hb-cost { font-weight: 700; color: var(--bad); white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -413,7 +345,7 @@
     <a class="level" href="#/diphthongs"><span class="icon">🌊</span><h3>Diphthongs</h3><p>Live vowel movement</p></a>
     <a class="level" href="#/lab"><span class="icon">🔬</span><h3>Lab</h3><p>Say a word or a phrase: every part of your accent</p></a>
     <a class="level" href="#/habits"><span class="icon">🧭</span><h3>Accentometer</h3><p>Read until it knows your habits</p></a>
-    <a class="level" href="#/bench"><span class="icon">⚖️</span><h3>Bench</h3><p>Natives and learners: do the distances predict the classifier?</p></a>
+    <a class="level" href="#/bench"><span class="icon">⚖️</span><h3>Bench</h3><p>Does the score rank speakers as American listeners did?</p></a>
   </div>
 </section>
 <!-- Your accent: one paragraph, the score and its makeup (accent.js) -->
@@ -439,7 +371,6 @@
 <!-- The bench page: the voice bench's speakers (bench.js) -->
 <section id="bench" hidden>
   <h2>Bench</h2>
-  <p class="explain">American natives and learners of English, all reading the same paragraph. Can Schwazzle's distances from the native model predict what the accent classifier hears?</p>
   <div id="bench-status" class="status small"></div>
   <div id="bench-body"></div>
 </section>
@@ -459,7 +390,6 @@
     </div>
   </div>
   <div id="hb-status" class="status small"></div>
-  <div id="hb-diagnosis"></div>
   <div id="hb-vowels"></div>
   <div id="hb-progress"></div>
   <button class="last" data-last="habits" data-status="hb-status">↺ last take</button>
@@ -492,7 +422,6 @@
 
 <!-- Words and phrases: one text, one record button, the graphs for it -->
 <section id="drill" hidden>
-  <button class="link" id="drill-back-check" hidden>↩ Back to the full check</button>
   <h2 id="drill-title">Lab</h2>
   <div class="chips" id="drill-mode">
     <a class="chip" data-mode="words" href="#/words" role="button">Word</a>
@@ -514,99 +443,9 @@
   <div id="drill-score"></div>
   <div id="drill-panel"></div>
   <div id="drill-zoom" class="chips"></div>
-  <p id="drill-more" hidden><button class="link" id="drill-full">See every aspect of this take →</button></p>
   <button class="last" data-last="drill" data-status="drill-status">↺ last take</button>
 </section>
 
-<div id="check" hidden>
-<ol class="stepper">
-  <li><button data-go="1">Choose a text</button></li>
-  <li><button data-go="2">Listen and record</button></li>
-  <li><button data-go="3">Results</button></li>
-</ol>
-
-<!-- Step 1 -->
-<section id="step1">
-  <h2>What do you want to practice?</h2>
-  <select id="item" aria-label="Practice item"></select>
-  <textarea id="own" placeholder="Type a word or phrase in English" hidden></textarea>
-  <p class="say" id="say1"></p>
-  <p class="muted" id="focus"></p>
-  <div class="nav"><span></span><button id="next1">Next: listen and record →</button></div>
-  <div id="status1"></div>
-  <button class="last" data-last="check" data-status="status1">↺ last take</button>
-</section>
-
-<!-- Step 2 -->
-<section id="step2" hidden>
-  <p class="say" id="say2"></p>
-  <div class="card">
-    <h3>Listen to a native speaker</h3>
-    <audio id="ref-audio" controls preload="auto"></audio>
-    <div id="ref-status" class="status small"></div>
-  </div>
-  <div class="card">
-    <h3>Now say it yourself</h3>
-    <div class="row">
-      <button class="grow rec" id="record">Record</button>
-      <button class="secondary" id="cancel" hidden>✕ Cancel</button>
-      <button class="grow secondary" id="pick">Upload a recording</button>
-    </div>
-    <input type="file" id="file" accept="audio/*" capture hidden>
-    <div class="take" id="take" hidden>
-      <audio id="take-audio" controls preload="auto"></audio>
-      <button id="analyze" style="width:100%;margin-top:8px">Analyze this recording →</button>
-    </div>
-    <div id="status" class="status"></div>
-  </div>
-  <div class="nav"><button class="link" data-go="1">← Choose another text</button></div>
-  <button class="last" data-last="check" data-status="status">↺ last take</button>
-</section>
-
-<!-- Step 3 -->
-<section id="step3" hidden>
-  <div class="nav" style="margin:0 0 12px">
-    <button class="secondary" data-go="2">↺ Record again</button>
-    <button class="link" data-go="1">Choose another text</button>
-  </div>
-
-  <div id="score-card"></div>
-  <div class="card">
-    <h3>Where you differ from the reference</h3>
-    <p id="progress" class="small" style="margin:0 0 6px" hidden></p>
-    <div id="map"></div>
-  </div>
-
-  <div class="card">
-    <h3>Listen and compare</h3>
-    <div class="player"><span>Reference</span><audio id="p-ref" controls preload="auto"></audio></div>
-    <div class="player"><span>You</span><audio id="p-you" controls preload="auto"></audio></div>
-    <div class="player"><span>You, corrected</span><audio id="p-fixed" controls preload="auto"></audio></div>
-    <fieldset>
-      <legend>In “You, corrected”, change your recording's:</legend>
-      <label class="check"><input type="checkbox" name="fix" value="duration" checked>
-        <span>Duration &amp; rhythm</span></label>
-      <label class="check"><input type="checkbox" name="fix" value="intonation" checked>
-        <span>Intonation</span></label>
-      <label class="check"><input type="checkbox" name="fix" value="vowels" checked>
-        <span>Vowels</span></label>
-    </fieldset>
-    <div id="fix-status" class="status small"></div>
-  </div>
-
-  <div id="closer">
-    <h2>Look closer</h2>
-    <div class="chips" id="words" aria-label="Show the whole text or one word"></div>
-    <p id="word-practice" hidden></p>
-    <nav class="tabs" role="tablist" id="tabs"></nav>
-    <div id="play-status" class="status small"></div>
-    <div id="panel"></div>
-  </div>
-  <div class="card" style="text-align:center">
-    <button data-go="2">↺ Try again</button>
-  </div>
-</section>
-</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -678,10 +517,8 @@ addEventListener("load", () => {
     if (late > 250 && document.visibilityState === "visible") report("freeze", { ms: Math.round(late) });
   }, 100);
 }
-let accent = null, items = {}, recorder = null, chunks = [];
-let result = null, refFor = null, step = 1;
-const tries = {};  // voice + text -> differing-sound counts of this visit's tries, oldest first
-const lastOf = {};  // voice + text -> the latest result
+let accent = null, items = {};
+let result = null;
 const view = { tab: "duration", word: null };
 const buffers = {}, peaks = {};  // url -> AudioBuffer (for drawing waveforms only), its peak
 
@@ -696,25 +533,6 @@ const isFound = (code, kind) => !!FOUND[kind]?.includes(code);
 const found = (p, kind) => p.codes.some((c) => isFound(c, kind));
 const noteOf = (p, kind) => p.notes[p.codes.findIndex((c) => isFound(c, kind))];
 
-// One tab per kind of measurement; `found` is the kind of note it lists.
-const TABS = [
-  { group: "Segmental", items: [
-    { id: "phones", name: "Phone recognition", found: "phones", when: (r) => r.comparison.pairs.some((p) => p.heard !== null) },
-    { id: "vowels", name: "Vowel quality", found: "vowels", needsWord: true },
-    { id: "voicing", name: "Consonant voicing", found: "voicing" },
-  ]},
-  { group: "Prosody", items: [
-    { id: "duration", name: "Duration & rhythm", found: "length", also: ["sounds"] },
-    { id: "intonation", name: "Intonation", found: "pitch" },
-    // its own count: the words stressed on another syllable than the native speaker's
-    { id: "stress", name: "Word stress", found: "stress", when: (r) => r.comparison.stress?.length,
-      count: () => stressInView().filter((w) => w.you_top !== w.ref_top).length },
-  ]},
-  { group: "Habits", items: [
-    { id: "accentHabits", name: "Accented speech habits", when: (r) => r.habits?.length, count: () => habitsShown().length },
-  ]},
-];
-const foundOf = (t) => [t.found, ...(t.also || [])];
 
 // ---------- basics ----------
 
@@ -923,42 +741,11 @@ async function api(path, options) {
   throw fail(fixable ? "" : code, message);
 }
 
-function currentText() {
-  return $("item").value === "own" ? $("own").value.trim() : items[$("item").value].text;
-}
-
-// ---------- wizard ----------
-
-function go(n) {
-  if (n === 2 && !currentText()) return showError($("status1"), "Type something to practice first.");
-  if (n === 3 && !result) return;
-  step = n;
-  for (const k of [1, 2, 3]) $("step" + k).hidden = k !== n;
-  for (const b of document.querySelectorAll(".stepper button")) {
-    const k = Number(b.dataset.go);
-    b.toggleAttribute("aria-current", k === n);
-    if (k === n) b.setAttribute("aria-current", "step");
-    b.classList.toggle("done", k < n);
-    b.disabled = k === 3 && !result;
-  }
-  setStatus($("status1"), "");
-  if (n === 2) enterRecord();
-  if (n === 3) { renderTop(); renderPanel(); }
-  window.scrollTo(0, 0);
-}
-for (const b of document.querySelectorAll("[data-go]")) b.addEventListener("click", () => go(Number(b.dataset.go)));
-$("next1").addEventListener("click", () => go(2));
+// ---------- start ----------
 
 async function init() {
   accent = await api("/api/accent");
-  const select = $("item");
-  for (const g of accent.groups) {
-    const og = document.createElement("optgroup");
-    og.label = g.name;
-    for (const it of g.items) { items[it.id] = it; og.append(new Option(it.title, it.id)); }
-    select.append(og);
-  }
-  select.append(new Option("Your own words…", "own"));
+  for (const g of accent.groups) for (const it of g.items) items[it.id] = it;
   for (const [id, desc] of Object.entries(accent.voices)) $("voice").append(new Option(desc, id));
   const saved = savedSettings();
   if (saved.voice in accent.voices) $("voice").value = saved.voice;
@@ -969,66 +756,12 @@ async function init() {
   if ([...$("hb-glance").options].some((o) => o.value === saved.glance)) $("hb-glance").value = saved.glance;
   $("hb-glance").addEventListener("change", () => { saveSettings(); drawVowelCloud(); });
   showMergers();
-  select.addEventListener("change", textChanged);
-  $("own").addEventListener("input", textChanged);
   $("voice").addEventListener("change", () => {
     voicePicked = true;
     saveSettings();
-    result = null;
-    refFor = null;
-    if (step === 2 && !$("check").hidden) loadReference();
     voiceChanged();  // live.js
   });
-  textChanged();
-  go(1);
-  initLive();  // live.js: the other screens, and the first one to show
-}
-
-// From the full check: practice one of its words in the Words drill (live.js).
-function practiceWord(word) {
-  openWordDrill(word);
-}
-
-function textChanged() {
-  const own = $("item").value === "own";
-  $("own").hidden = !own;
-  const it = items[$("item").value];
-  $("say1").textContent = own ? "" : it.text;
-  $("focus").textContent = own ? "" : it.focus;
-  result = null;
-  document.querySelector('.stepper [data-go="3"]').disabled = true;
-}
-
-function enterRecord() {
-  $("say2").textContent = currentText();
-  setStatus($("status"), "");
-  if (take && take.text !== currentText()) {
-    take = null;
-    $("take").hidden = true;
-    $("record").textContent = "Record";
-  }
-  loadReference();
-}
-
-async function loadReference() {
-  const text = currentText(), voice = $("voice").value, key = voice + "\n" + text;
-  if (refFor === key) return;
-  refFor = key;
-  $("ref-audio").removeAttribute("src");
-  $("ref-audio").hidden = true;  // a player with nothing in it looks playable: the spinner instead
-  waiting($("ref-status"), "Preparing the native recording (up to half a minute the first time)…");
-  try {
-    const r = await api("/api/reference", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice }),
-    });
-    if (refFor !== key) return;
-    $("ref-audio").src = r.reference.audio_url;
-    $("ref-audio").hidden = false;
-    setStatus($("ref-status"), "");
-  } catch (e) {
-    refFor = null;
-    showError($("ref-status"), e.message, e.code);
-  }
+  initLive();  // live.js: the screens, and the first one to show
 }
 
 // ---------- last takes (for development) ----------
@@ -1076,46 +809,6 @@ for (const b of document.querySelectorAll("[data-last]")) {
 
 // ---------- recording ----------
 
-$("cancel").addEventListener("click", () => {
-  if (!recorder || recorder.state !== "recording") return;
-  recorder.canceled = true;
-  recorder.stop();
-});
-$("record").addEventListener("click", async () => {
-  if (recorder && recorder.state === "recording") return recorder.stop();
-  try {
-    const stream = await openMic({ audio: true });
-    recorder = new MediaRecorder(stream);
-    chunks = [];
-    recorder.ondataavailable = (e) => chunks.push(e.data);
-    recorder.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
-      $("record").classList.remove("recording");
-      $("cancel").hidden = true;
-      $("pick").hidden = false;
-      if (recorder.canceled) {  // ✕ Cancel: the take is dropped
-        $("record").textContent = "Record";
-        setStatus($("status"), "");
-        return shown();  // the answer: Record is back
-      }
-      $("record").textContent = "Record again";
-      const type = recorder.mimeType || "audio/webm";
-      const ext = type.includes("mp4") ? ".m4a" : type.includes("ogg") ? ".ogg" : ".webm";
-      keepTake(new Blob(chunks, { type }), "recording" + ext);
-    };
-    $("take-audio").pause();
-    $("take").hidden = true;
-    recorder.start(250);  // small slices: some Safari versions lose an unsliced recording
-    $("record").textContent = "Stop recording";
-    $("record").classList.add("recording");
-    $("cancel").hidden = false;
-    $("pick").hidden = true;
-    setStatus($("status"), "");
-  } catch (e) {
-    showError($("status"), `${e.message} Or use Upload instead.`);
-  }
-});
-
 // A page can't make the browser ask again once the microphone was refused; only the user can
 // reset it, and the steps depend on the browser.
 // The microphone, or an error that says why not. Some browsers refuse particular settings
@@ -1137,7 +830,7 @@ async function openMic(constraints) {
   }
 }
 
-const capturing = () => recorder?.state === "recording" || (typeof live !== "undefined" && live !== null);
+const capturing = () => typeof live !== "undefined" && live !== null;
 
 function micError(e) {
   if (e.name === "NotAllowedError" || e.name === "SecurityError") return micBlockedHelp();
@@ -1155,59 +848,6 @@ function micBlockedHelp() {
       ? `Click the icon left of the address, set Microphone to Allow (or reset the permission), then reload.`
       : `Allow the microphone for ${host} in the browser's site settings, then reload.`;
   return `The browser has blocked the microphone for this page. ${steps} On a Mac, also check that the browser is allowed in System Settings › Privacy & Security › Microphone.`;
-}
-
-$("pick").addEventListener("click", () => $("file").click());
-$("file").addEventListener("change", () => {
-  const f = $("file").files[0];
-  if (f) keepTake(f, f.name);
-  $("file").value = "";
-});
-
-// The latest recording, kept until the user chooses to analyze it or record again.
-let take = null;
-function keepTake(blob, name) {
-  if (blob.size < 2000) return showError($("status"), "The recording is empty. Try again, a little longer.");
-  take = { blob, name, text: currentText() };
-  if ($("take-audio").src) URL.revokeObjectURL($("take-audio").src);
-  $("take-audio").src = URL.createObjectURL(blob);
-  $("take").hidden = false;
-  $("record").textContent = "Record again";
-  setStatus($("status"), "");
-}
-$("analyze").addEventListener("click", () => take && submit(take.blob, take.name));
-
-LAST.check = async (t) => {
-  const same = Object.keys(items).find((id) => items[id].text === t.text);
-  $("item").value = same || "own";
-  if (!same) $("own").value = t.text;
-  $("item").dispatchEvent(new Event("change"));
-  keepTake(t.blob, t.name);
-  go(2);
-  await submit(t.blob, t.name);
-};
-
-async function submit(blob, name) {
-  $("record").disabled = $("pick").disabled = true;
-  busy($("analyze"), true);
-  waiting($("status"), "Analyzing your recording (a few seconds)…");
-  const form = new FormData();
-  form.append("audio", blob, name);
-  form.append("text", currentText());
-  form.append("voice", $("voice").value);
-  form.append("mergers", mergersSetting().join(","));
-  try {
-    const r = await api("/api/attempt", { method: "POST", body: form });
-    saveTake("check", { blob, name, text: currentText() });  // only takes that worked
-    await showResults(r);
-    setStatus($("status"), "");
-    go(3);
-  } catch (e) {
-    showError($("status"), e.message, e.code);
-  } finally {
-    $("record").disabled = $("pick").disabled = false;
-    busy($("analyze"), false);
-  }
 }
 
 // ---------- playing one sound or one word ----------
@@ -1355,96 +995,6 @@ async function decode(url) {
   return buffers[url];
 }
 
-let checkResult = null;  // the full check's latest result (other screens show theirs in `result`)
-async function showResults(r) {
-  await Promise.all([decode(r.reference.audio_url), decode(r.you.audio_url)]);
-  result = checkResult = r;
-  const key = r.voice + "\n" + r.text, n = r.comparison.pairs.filter((p) => p.notes.length).length;
-  const before = (tries[key] ||= []).at(-1);
-  tries[key].push(n);
-  scoreCard($("score-card"), r, lastOf[key] || null);  // score.js; fills in when measured
-  lastOf[key] = r;
-  $("progress").hidden = before === undefined;
-  if (before !== undefined) {
-    $("progress").innerHTML = `Try ${tries[key].length}: <b>${n}</b> sound${n === 1 ? "" : "s"} differ, ` +
-      (n < before ? `down from ${before} last time. Better!` : n > before ? `up from ${before} last time.` : `the same as last time.`);
-  }
-  view.word = null;
-  view.tab = "duration";
-  $("p-ref").src = r.reference.audio_url;
-  $("p-you").src = r.you.audio_url;
-  renderTop();
-  renderWords();
-  renderTabs();
-  updateCorrected();
-}
-
-// Repeat the row names at the start of every line the words wrap onto.
-function legendPerLine(map) {
-  if (!map) return;
-  const legend = map.querySelector(".keys");
-  map.querySelectorAll(".copy").forEach((x) => x.remove());
-  let top = legend.offsetTop;
-  for (const el of [...map.children]) {
-    if (el.offsetTop > top + el.offsetHeight / 2) {
-      const copy = legend.cloneNode(true), cut = document.createElement("i");
-      copy.classList.add("copy");
-      cut.className = "copy cut";  // a line break, so the copy starts the new line
-      map.insertBefore(cut, el);
-      map.insertBefore(copy, el);
-      top = el.offsetTop;
-    }
-  }
-}
-
-// How far one sound differs in one kind of measurement, 0 (not flagged) to 1, for the
-// overview's shading.
-function strength(p, kind) {
-  if (!found(p, kind)) return 0;
-  const clip = (x) => Math.max(0.15, Math.min(1, x));
-  switch (kind) {
-    case "phones": return clip(p.chance === null ? 1 : 1 - p.chance);
-    case "vowels": return clip(Math.hypot(p.f1_shift || 0, p.f2_shift || 0) / 2.5);
-    case "sounds": return 1;
-    case "length": return clip(Math.abs(Math.log2(p.duration_ratio || 1)) / 1.5);
-    case "pitch": return clip(Math.abs(p.pitch_st || 0) / 8);
-    default: return 1;
-  }
-}
-
-// Overview: the text's words in reading order, each over a stack of cells, one per kind that
-// differs somewhere; a cell is shaded by the biggest difference in that word.
-function renderTop() {
-  palette();
-  const kinds = tabsFor(result).filter((t) => !t.count);
-  const byWord = new Map();
-  for (const p of result.comparison.pairs) {
-    const w = byWord.get(p.word_index) || byWord.set(p.word_index, {}).get(p.word_index);
-    for (const t of kinds) w[t.found] = Math.max(w[t.found] || 0, ...foundOf(t).map((a) => strength(p, a)));
-  }
-  const rows = kinds.filter((t) => [...byWord.values()].some((w) => w[t.found]));
-  const quiet = kinds.filter((t) => !rows.includes(t)).map((t) => t.name.toLowerCase());
-  const ws = words(result.reference.analysis.phones);
-  $("map").innerHTML = !rows.length
-    ? '<p style="margin:0"><b>No clear differences from the reference. Well done!</b></p>'
-    : `<div class="map"><div class="keys"><b>&nbsp;</b>${rows.map((t) => `<span>${esc(t.name)}</span>`).join("")}</div>` +
-      ws.map((w) => `<div><b>${esc(w.word)}</b>` + rows.map((t) => {
-        const v = byWord.get(w.index)?.[t.found] || 0;
-        return v ? `<button class="on" data-w="${w.index}" data-tab="${t.id}" title="${esc(w.word)}: ${esc(t.name)}" style="background:color-mix(in srgb, ${C.bad} ${Math.round(20 + 80 * v)}%, ${C.seg_b})"></button>`
-          : '<button tabindex="-1" aria-hidden="true"></button>';
-      }).join("") + "</div>").join("") + "</div>" +
-      (quiet.length ? `<p class="muted small map-none">No differences in ${esc(quiet.join(", "))}.</p>` : "");
-  legendPerLine($("map").querySelector(".map"));
-  for (const b of $("map").querySelectorAll("button.on")) {
-    b.addEventListener("click", () => {
-      view.word = Number(b.dataset.w);
-      view.tab = b.dataset.tab;
-      renderWords(); renderTabs(); renderPanel();
-      $("closer").scrollIntoView({ behavior: "smooth" });
-    });
-  }
-}
-
 function bindPlays(root) {
   for (const el of root.querySelectorAll("[data-pair][data-who]")) {
     el.addEventListener("click", (e) => { e.stopPropagation(); playPair(Number(el.dataset.pair), el.dataset.who, el); });
@@ -1453,41 +1003,9 @@ function bindPlays(root) {
     el.addEventListener("click", (e) => { e.stopPropagation(); playWord(Number(el.dataset.word), el.dataset.who, el); });
   }
   for (const el of root.querySelectorAll("[data-word]:not([data-who])")) {
-    // in the full check a word opens it; elsewhere there is nothing to open, so it plays
-    el.addEventListener("click", () => ($("check").hidden ? playWord(Number(el.dataset.word), "ref", el) : selectWord(Number(el.dataset.word))));
+    el.addEventListener("click", () => playWord(Number(el.dataset.word), "ref", el));
   }
 }
-
-// ---------- your voice, corrected (in a native player) ----------
-
-const corrected = {};  // attempt id + fixes -> audio url
-
-async function updateCorrected() {
-  const fixes = [...document.querySelectorAll('input[name="fix"]:checked')].map((c) => c.value);
-  const player = $("p-fixed");
-  if (!fixes.length) {
-    player.removeAttribute("src");
-    return setStatus($("fix-status"), "Tick at least one to make a corrected version.");
-  }
-  const key = result.id + ":" + fixes.sort().join("+"), id = result.id;
-  try {
-    if (!corrected[key]) {
-      waiting($("fix-status"), "Making the corrected version…");
-      const r = await api(`/api/attempts/${encodeURIComponent(id)}/corrected`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fixes }),
-      });
-      corrected[key] = r.audio_url;
-    }
-    if (result.id !== id) return;
-    const wasPlaying = !player.paused;
-    player.src = corrected[key];
-    if (wasPlaying) player.play().catch(() => {});
-    setStatus($("fix-status"), "");
-  } catch (e) {
-    showError($("fix-status"), e.message, e.code);
-  }
-}
-for (const c of document.querySelectorAll('input[name="fix"]')) c.addEventListener("change", updateCorrected);
 
 // ---------- look closer: whole text or one word, one tab per kind of measurement ----------
 
@@ -1505,69 +1023,12 @@ function pairsInView() {
   return result.comparison.pairs.map((p, i) => [p, i]).filter(([p]) => view.word === null || p.word_index === view.word);
 }
 
-// Keep the tab bar where it is on screen while the content under it changes.
-function steady(change) {
-  const anchor = $("words"), before = anchor.getBoundingClientRect().top;
-  change();
-  window.scrollBy(0, anchor.getBoundingClientRect().top - before);
-}
-
-function renderWords() {
-  const ws = words(result.reference.analysis.phones);
-  $("words").innerHTML = `<button class="chip" data-w="" aria-pressed="${view.word === null}">Whole text</button>` +
-    ws.map((w) => `<button class="chip" data-w="${w.index}" aria-pressed="${view.word === w.index}">${esc(w.word)}</button>`).join("");
-  for (const b of $("words").querySelectorAll("[data-w]")) {
-    b.addEventListener("click", () => selectWord(b.dataset.w === "" ? null : Number(b.dataset.w)));
-  }
-  renderWordPractice();
-}
-
-function renderWordPractice() {
-  const w = view.word === null ? null : words(result.reference.analysis.phones).find((x) => x.index === view.word);
-  const many = new Set(result.reference.analysis.phones.map((p) => p.word_index)).size > 1;
-  $("word-practice").hidden = !w || !many;
-  if (!w || !many) return;
-  $("word-practice").innerHTML = `<button class="secondary">Practice just “${esc(w.word)}” →</button>`;
-  $("word-practice").querySelector("button").addEventListener("click", () => practiceWord(w.word));
-}
-
-function selectWord(index) {
-  steady(() => { view.word = index; renderWords(); renderTabs(); renderPanel(); });
-}
-
-function tabsFor(r) { return TABS.flatMap((g) => g.items).filter((t) => !t.when || t.when(r)); }
-
-function renderTabs() {
-  const inView = pairsInView();
-  const tab = tabsFor(result).find((t) => t.id === view.tab);
-  if (!tab || (tab.needsWord && view.word === null)) view.tab = "duration";
-  $("tabs").innerHTML = TABS.map((g) => `<div class="tabgroup"><b>${esc(g.group)}</b><div>` +
-    g.items.filter((t) => !t.when || t.when(result)).map((t) => {
-      const n = t.count ? t.count() : inView.filter(([p]) => foundOf(t).some((a) => found(p, a))).length;
-      const locked = t.needsWord && view.word === null;
-      return `<button class="tab" role="tab" data-tab="${t.id}" aria-selected="${view.tab === t.id}" ${locked ? "disabled" : ""}
-        title="${locked ? "Choose a word above first" : `${n} sound${n === 1 ? "" : "s"} differ${n === 1 ? "s" : ""} here`}">${esc(t.name)}${locked ? '<span class="n zero">word</span>' : `<span class="n ${n ? "" : "zero"}">${n}</span>`}</button>`;
-    }).join("") + "</div></div>").join("");
-  for (const b of $("tabs").querySelectorAll(".tab")) {
-    b.addEventListener("click", () => steady(() => { view.tab = b.dataset.tab; renderTabs(); renderPanel(); }));
-  }
-}
 
 let ghost = null;  // a previous result of the same text, drawn faintly (practice screens)
 let C = {};  // theme colors for SVG attributes, read from the CSS variables (light or dark)
 function palette() {
   const css = getComputedStyle(document.documentElement);
   C = new Proxy({}, { get: (_, k) => css.getPropertyValue("--" + String(k).replace(/_/g, "-")).trim() });
-}
-
-function renderPanel() {
-  if (!result) return;
-  palette();
-  const panel = $("panel");
-  panel.innerHTML = "";
-  axes = [];
-  ({ phones, vowels, voicing, duration, intonation, stress, accentHabits })[view.tab](panel);
-  bindPlays(panel);
 }
 
 function header(panel, title) {
@@ -1646,99 +1107,11 @@ function label(x0, x1, y, text, cls = "", base = 13) {
   return `<text x="${(x0 + x1) / 2}" y="${y}" text-anchor="middle" class="${cls}" style="font-size:${size.toFixed(1)}px" pointer-events="none">${esc(text)}</text>`;
 }
 
-// ---------- Duration & rhythm: both recordings left to right, cut into sounds ----------
-
-// The waveform of `url` between x = 0 and W (toT: x -> s), as a filled band centered on `mid`.
-function wave(url, toT, W, mid, H, color, from = 0) {
-  const data = buffers[url].getChannelData(0), rate = buffers[url].sampleRate, peak = peaks[url];
-  const top = [], bottom = [];
-  for (let x = Math.max(0, Math.floor(from)); x <= W; x += 2) {
-    const a = Math.max(0, Math.floor(toT(x) * rate)), b = Math.min(data.length, Math.ceil(toT(x + 2) * rate));
-    let lo = 0, hi = 0;
-    for (let i = a; i < b; i += Math.max(1, Math.floor((b - a) / 200))) { lo = Math.min(lo, data[i]); hi = Math.max(hi, data[i]); }
-    top.push(`${x},${(mid - hi / peak * H / 2).toFixed(1)}`);
-    bottom.push(`${x},${(mid - lo / peak * H / 2).toFixed(1)}`);
-  }
-  return `<polygon points="${top.join(" ")} ${bottom.reverse().join(" ")}" fill="${C[color]}" opacity=".8" pointer-events="none"/>`;
-}
-
-// One speaker's row: sound boxes over the waveform from y to y + H, with the phone symbols and
-// the words above it (the reference, on top) or below it (you, underneath).
-function timingLane({ url, who, toX, toT, W, y, H, segs, ws, above, t0, t1 }) {
-  let s = "";
-  const visible = segs.filter((g) => toX(g.t1) > 0 && toX(g.t0) < W);
-  for (const g of visible) {
-    const x0 = Math.max(0, toX(g.t0)), x1 = Math.min(W, toX(g.t1));
-    s += `<g class="hit" data-pair="${g.i}" data-who="${who}"><title>${esc(g.title)}</title>
-      <rect class="box" x="${x0}" y="${y}" width="${Math.max(1, x1 - x0)}" height="${H}" fill="${g.bad ? C.bad_bg : (g.k % 2 ? C.seg_b : C.seg_a)}" stroke="${C.bg}"/></g>`;
-  }
-  s += wave(url, toT, Math.min(W, toX(t1)), y + H / 2, H, who, toX(t0));
-  const ipaY = above ? y - 8 : y + H + 18, wordY = above ? y - 44 : y + H + 26;
-  for (const g of visible) {
-    s += label(Math.max(0, toX(g.t0)), Math.min(W, toX(g.t1)), ipaY, g.ipa, `ipa-t ${g.bad ? "bad-t" : ""}`, 15);
-  }
-  for (const w of ws) {
-    const x0 = Math.max(0, toX(w.start)), x1 = Math.min(W, toX(w.end));
-    if (x1 <= 0 || x0 >= W) continue;
-    s += `<g class="hit" data-word="${w.index}" data-who="${who}"><title>Play “${esc(w.word)}”</title><rect x="${x0 + 1}" y="${wordY}" width="${Math.max(1, x1 - x0 - 2)}" height="20" rx="4" fill="${C.chip}"/>
-      ${label(x0, x1, wordY + 14, w.word, "", 13)}</g>`;
-  }
-  return s;
-}
-
-// Speech rate: your durations are scaled by the reference's speaking time over yours, so a
-// slower or faster speaker is compared on rhythm, not tempo (as the duration ratios are).
-function rateFactor() {
-  let r = 0, y = 0;
-  for (const p of result.comparison.pairs) if (p.ref_time && p.you_time) { r += p.ref_time[1] - p.ref_time[0]; y += p.you_time[1] - p.you_time[0]; }
-  return r && y ? r / y : 1;
-}
-
-function duration(panel) {
-  header(panel, "Sound lengths");
-  const W = width(panel), H = view.word === null ? 56 : 90, gap = 46, m = timeMaps(), k = rateFactor(), pairs = result.comparison.pairs;
-  const segsOf = (key) => pairs.map((p, i) => p[key] && {
-    i, k: i, t0: p[key][0], t1: p[key][1], ipa: key === "you_time" ? p.you_ipa || p.ipa : p.ipa,
-    bad: key === "you_time" ? found(p, "length") || found(p, "sounds") : found(p, "sounds"),
-    title: `${p.word}: /${p.ipa}/` + (p.notes.length ? " – " + p.notes.filter((_, j) => isFound(p.codes[j], "length") || isFound(p.codes[j], "sounds")).join("; ") : ""),
-  }).filter(Boolean);
-  const wins = windows(), refSegs = segsOf("ref_time"), youSegs = segsOf("you_time"), pad = 0.06;
-  const refWords = words(result.reference.analysis.phones), youWords = words(result.you.analysis.phones);
-  for (const win of wins) {
-    // Only this phrase's words. Both rows start together at its first phone; from there, any
-    // difference in rhythm shows as the lines slanting.
-    const idx = new Set(win.words.map((w) => w.index)), ps = pairs.filter((p) => idx.has(p.word_index));
-    const ext = (key) => { const ts = ps.filter((p) => p[key]).map((p) => p[key]); return ts.length ? [Math.min(...ts.map((t) => t[0])), Math.max(...ts.map((t) => t[1]))] : null; };
-    const r = ext("ref_time"), y = ext("you_time");
-    if (!r || !y) continue;
-    const span = Math.max(r[1] - r[0], (y[1] - y[0]) * k) + 2 * pad;
-    const rX = (t) => (t - r[0] + pad) / span * W, rT = (x) => r[0] - pad + x / W * span;
-    const yX = (t) => ((t - y[0]) * k + pad) / span * W, yT = (x) => y[0] + (x / W * span - pad) / k;
-    const refY = 64, youY = refY + H + gap, total = youY + H + 70;
-    let s = `<text x="0" y="12" class="muted-t">Reference</text><text x="0" y="${total - 4}" class="muted-t">You (at the reference's speech rate)</text>`;
-    for (const p of ps) {  // the lines first, under everything else
-      if (!p.ref_time || !p.you_time) continue;
-      for (const [a, b] of [[p.ref_time[0], p.you_time[0]], [p.ref_time[1], p.you_time[1]]]) {
-        s += `<line x1="${rX(a)}" y1="${refY + H}" x2="${yX(b)}" y2="${youY}" stroke="${C.axis}" pointer-events="none"/>`;
-      }
-    }
-    const mine = (segs) => segs.filter((g) => idx.has(pairs[g.i].word_index));
-    s += timingLane({ url: result.reference.audio_url, who: "ref", toX: rX, toT: rT, W, y: refY, H, segs: mine(refSegs), ws: refWords.filter((w) => idx.has(w.index)), above: true, t0: r[0] - pad, t1: r[1] + pad });
-    s += timingLane({ url: result.you.audio_url, who: "you", toX: yX, toT: yT, W, y: youY, H, segs: mine(youSegs), ws: youWords.filter((w) => idx.has(w.index)), above: false, t0: y[0] - pad / k, t1: y[1] + pad / k });
-    panel.insertAdjacentHTML("beforeend", `<div class="phrase">${phraseTitle(win, wins.length > 1)}<svg viewBox="0 0 ${W} ${total}" height="${total}">${s}</svg></div>`);
-    const svg = panel.lastElementChild.querySelector("svg");
-    addAxis(svg, "ref", rX, refY - 2, refY + H + 2, W);
-    addAxis(svg, "you", yX, youY - 2, youY + H + 2, W);
-  }
-  notesList(panel, ["length", "sounds"]);
-}
-
 // ---------- Phone recognition: what a recognizer heard, against the expected phones ----------
 
 function phones(panel) {
   header(panel, "Phone recognition");
-  // sounds play from the table in the full check; on Words and Phrases from Duration & rhythm
-  const play = (i) => $("check").hidden ? "" : ` data-pair="${i}"`;
+  const play = () => "";  // sounds play from Duration & rhythm
   const byWord = new Map();
   for (const [p, i] of pairsInView()) {
     if (!p.ref_time || !p.you_time) continue;
@@ -1760,131 +1133,6 @@ function phones(panel) {
 
 function extraCol(ipa, bad) {
   return `<div class="pr-col extra ${bad ? "bad" : ""}" title="recognized in addition to the expected phones"><span></span><button class="ipa" data-who="you" disabled>+${esc(ipa)}</button></div>`;
-}
-
-// ---------- Vowel quality: formant trajectories and spectral slices, one word at a time ----------
-
-function vowels(panel) {
-  header(panel, "Vowel quality");
-  const pairs = result.comparison.pairs;
-  if (view.word === null) return;  // the tab needs a word (see renderTabs)
-  const vs = pairsInView().filter(([p]) => p.vowel && (p.ref_time || p.you_time));
-  if (!vs.length) return panel.insertAdjacentHTML("beforeend", '<p class="muted">This word has no vowel to measure.</p>');
-  vowelSpace(panel, vs);
-  for (const [p, i] of vs) vowelDetail(panel, p, i);
-}
-
-// F1/F2 plane, oriented as a standard vowel chart (F2 falls to the right, F1 rises downward).
-// Each vowel is an arrow from its onset to its offset (or a dot at its midpoint, if short). In the
-// background, the reference speaker's vowel categories (mean midpoints over the whole text).
-function vowelSpace(panel, vs) {
-  panel.insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:var(--ref)"></i>reference</span>
-    <span><i style="background:var(--you)"></i>you</span><span>solid arrow: from the vowel's onset to its offset (a dot: too short to measure its movement)</span><span>dashed: on to the next vowel</span>
-    <span>gray symbols: the reference speaker's vowels over the whole text</span></div>`);
-  const W = Math.min(width(panel), 620), H = Math.round(W * 0.75), padL = 46, padB = 40, padT = 14, padR = 14, L = 2.5;
-  const X = (z) => padL + (L - z) / (2 * L) * (W - padL - padR);
-  const Y = (z) => padT + (z + L) / (2 * L) * (H - padT - padB);
-  const c = (z) => Math.max(-L, Math.min(L, z));
-  const marker = (id, col) => `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${col}"/></marker>`;
-  let s = `<defs>${marker("end-ref", C.ref)}${marker("end-you", C.you)}</defs>
-    <rect x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}" fill="${C.bg}" stroke="${C.line}"/>`;
-  for (let z = -2; z <= 2; z++) {
-    s += `<line x1="${X(z)}" x2="${X(z)}" y1="${padT}" y2="${H - padB}" stroke="${C.grid}"/><text x="${X(z)}" y="${H - padB + 14}" text-anchor="middle" class="muted-t">${z}</text>
-      <line x1="${padL}" x2="${W - padR}" y1="${Y(z)}" y2="${Y(z)}" stroke="${C.grid}"/><text x="${padL - 6}" y="${Y(z) + 4}" text-anchor="end" class="muted-t">${z}</text>`;
-  }
-  s += `<text x="${(padL + W - padR) / 2}" y="${H - 6}" text-anchor="middle" class="muted-t">F2 (SD) — higher to the left</text>
-    <text x="12" y="${(padT + H - padB) / 2}" text-anchor="middle" class="muted-t" transform="rotate(-90 12 ${(padT + H - padB) / 2})">F1 (SD) — higher downward</text>`;
-  const cats = {};
-  for (const p of result.comparison.pairs) {
-    if (!p.ref_z) continue;
-    (cats[p.ipa] ||= []).push(p.ref_z);
-  }
-  for (const [ipa, zs] of Object.entries(cats)) {
-    const f1 = zs.reduce((a, z) => a + z[0], 0) / zs.length, f2 = zs.reduce((a, z) => a + z[1], 0) / zs.length;
-    s += `<text x="${X(c(f2))}" y="${Y(c(f1)) + 5}" text-anchor="middle" class="ipa-t muted-t" style="font-size:15px;opacity:.55">${esc(ipa)}</text>`;
-  }
-  const path = (track, mid) => {
-    const pts = (track || (mid ? [mid] : [])).map(([f1, f2]) => `${X(c(f2)).toFixed(1)},${Y(c(f1)).toFixed(1)}`);
-    return pts;
-  };
-  // Per speaker: each vowel's trajectory (arrow at its end), then a dashed arrow from the end
-  // of one vowel to the start of the next, the movement through the word. Both labeled with the
-  // vowel's IPA symbol, in the speaker's color.
-  for (const who of ["ref", "you"]) {
-    const col = who === "ref" ? C.ref : C.you;
-    let prevEnd = null;
-    for (const [p, i] of vs) {
-      const pts = path(p[who + "_track_z"], p[who + "_z"]);
-      if (!pts.length) continue;
-      const [x0, y0] = pts[0].split(","), [x1, y1] = pts[pts.length - 1].split(",");
-      if (prevEnd) {
-        s += `<line x1="${prevEnd[0]}" y1="${prevEnd[1]}" x2="${x0}" y2="${y0}" stroke="${col}" stroke-width="1.5" stroke-dasharray="4 4" opacity=".7" marker-end="url(#end-${who})"/>`;
-      }
-      s += `<g class="hit" data-pair="${i}" data-who="${who}"><title>${who === "ref" ? "Reference" : "You"}: /${esc(p.ipa)}/ in ${esc(p.word)}</title>
-        ${pts.length > 1 ? `<polyline points="${pts.join(" ")}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" marker-end="url(#end-${who})"/>` : ""}
-        <circle cx="${x0}" cy="${y0}" r="${pts.length > 1 ? 4 : 6}" fill="${col}"/>
-        <text x="${+x0 + (who === "ref" ? 8 : -8)}" y="${+y0 - 8}" text-anchor="${who === "ref" ? "start" : "end"}" class="ipa-t" style="font-size:16px;font-weight:600;fill:${col}">${esc(p.ipa)}</text></g>`;
-      prevEnd = [x1, y1];
-    }
-  }
-  panel.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${W} ${H}" height="${H}" style="max-width:${W}px">${s}</svg>`);
-}
-
-function vowelDetail(panel, p, i) {
-  const id = `spec-${i}`;
-  panel.insertAdjacentHTML("beforeend", `<div class="vowel">
-    <h4><span class="ipa">/${esc(p.ipa)}/</span> in “${esc(p.word)}”</h4>
-    ${playButtons(i)}
-    <div class="spectrum" id="${id}"><span class="muted small spin">Loading…</span></div>
-  </div>`);
-  const box = document.getElementById(id);
-  let failed = null;
-  const get = (who) => (p[who + "_time"] ? loadSpectrum(who, p[who + "_time"]).catch((e) => { failed = e; return null; }) : Promise.resolve(null));
-  Promise.all([get("ref"), get("you")]).then(([ref, you]) => {
-    if (ref || you) box.innerHTML = spectrumSvg({ ref, you }, Math.min(width(panel), 720));
-    else if (failed) showError(box, failed.message);
-    else box.innerHTML = '<span class="muted small">Too little sound there to analyze.</span>';
-  });
-}
-
-const spectra = {};
-function loadSpectrum(who, [start, end]) {
-  const key = `${result.id}:${who}:${start}:${end}`;
-  return (spectra[key] ||= api(`/api/attempts/${encodeURIComponent(result.id)}/spectrum`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ who, start, end }),
-  }).catch((e) => { delete spectra[key]; throw e; }));  // a failure is tried again next time
-}
-
-// Both envelopes on one plot. x: frequency as a share of each speaker's formant ceiling (which
-// scales with vocal-tract length), so the same vowel peaks in the same place for both.
-function spectrumSvg(slices, W) {
-  const H = 220, padL = 12, padB = 26, padT = 34, padR = 12, minDb = -60;
-  const Y = (db) => padT + Math.min(1, db / minDb) * (H - padT - padB);
-  let s = `<line x1="${padL}" x2="${W - padR}" y1="${H - padB}" y2="${H - padB}" stroke="${C.axis}"/>
-    <text x="${padL}" y="${H - 8}" class="muted-t">low</text><text x="${W - padR}" y="${H - 8}" text-anchor="end" class="muted-t">high</text>
-    <text x="${W / 2}" y="${H - 8}" text-anchor="middle" class="muted-t">frequency →</text>`;
-  const who = [["ref", "Reference"], ["you", "You"]].filter(([k]) => slices[k]), labels = [];
-  who.forEach(([k, name], n) => {
-    const sp = slices[k], col = k === "ref" ? C.ref : C.you, top = Math.max(...sp.freqs);
-    const X = (f) => padL + f / top * (W - padL - padR);
-    const d = sp.freqs.map((f, j) => `${j ? "L" : "M"}${X(f).toFixed(1)},${Y(Math.max(minDb, sp.envelope_db[j])).toFixed(1)}`).join("");
-    s += `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.5"/>
-      <text x="${padL + n * 110}" y="14" style="font-weight:600;fill:${col}">— ${name}</text>`;
-    sp.peaks.slice(0, 3).forEach((f, j) => {
-      const at = sp.freqs.reduce((b, g, q) => (Math.abs(g - f) < Math.abs(sp.freqs[b] - f) ? q : b), 0);
-      const y = Y(Math.max(minDb, sp.envelope_db[at]));
-      s += `<circle cx="${X(f)}" cy="${y}" r="3.5" fill="${col}"/>`;
-      labels.push({ x: X(f), y: y - 9, text: `F${j + 1}`, col });
-    });
-  });
-  // Labels above their peaks; one that would overlap another moves up.
-  const placed = [];
-  for (const l of labels.sort((a, b) => b.y - a.y)) {
-    while (placed.some((q) => Math.abs(q.x - l.x) < 22 && Math.abs(q.y - l.y) < 13)) l.y -= 13;
-    placed.push(l);
-    s += `<text x="${l.x}" y="${Math.max(26, l.y)}" text-anchor="middle" style="font-size:12px;font-weight:600;fill:${l.col}">${l.text}</text>`;
-  }
-  return `<svg viewBox="0 0 ${W} ${H}" height="${H}" style="max-width:${W}px">${s}</svg>`;
 }
 
 // ---------- rows of bars (voicing, duration) ----------
@@ -2155,18 +1403,8 @@ function vowelKey(svg, targets) {
   svg.innerHTML = s;
 }
 
-// IPA for a phone label from the comparison (the accent's table is keyed without stress marks).
-const ipaCache = {};
-function ipaOf(label) {
-  if (!(label in ipaCache)) {
-    const pair = result.comparison.pairs.find((p) => p.phone === label);
-    ipaCache[label] = pair ? pair.ipa : label;
-  }
-  return ipaCache[label];
-}
 
 function redraw() {
-  if (!$("check").hidden && step === 3) { renderTop(); renderPanel(); }
   redrawLive();  // live.js
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
@@ -2191,12 +1429,11 @@ for (const [id, who] of [["p-ref", "ref"], ["p-you", "you"]]) {
 }
 
 // once every script below has run (live.js, habits.js...): init uses them
-addEventListener("DOMContentLoaded", () => init().catch((e) => showError($("status1"), "Could not load the practice list: " + e.message, e.code)));
+addEventListener("DOMContentLoaded", () => init().catch((e) => showError(visibleStatus(), "Could not load the practice list: " + e.message, e.code)));
 </script>
 <script src="/static/live.js?v=__V__"></script>
 <script src="/static/lab.js?v=__V__"></script>
 <script src="/static/bench.js?v=__V__"></script>
-<script src="/static/score.js?v=__V__"></script>
 <script src="/static/habits.js?v=__V__"></script>
 <script src="/static/accent.js?v=__V__"></script>
 <script src="/static/today.js?v=__V__"></script>

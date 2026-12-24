@@ -8,9 +8,11 @@ sound and feature, resynthesize the fix. Plan and pipeline: README.md.
 - End goal: a website usable from a phone (maybe an app later), with a Python backend.
   No CLI: the owner does not want one.
 - All logic lives in the library; `schwazzle.api.Practice` is the service. `web.py`
-  (FastAPI) and the one page (`static/index.html` with the full check, `static/live.js` with
-  home, live vowels and the Lab's recording, `static/lab.js` with the Lab's timeline and its
-  tabs per part of the accent, `static/habits.js` with the habits session;
+  (FastAPI) and the one page (`static/index.html` with the shared basics: recording,
+  playing, vowel colors, the measurement views; `static/live.js` with the screens, live
+  vowels and the Lab's recording; `static/lab.js` with the Lab's timeline and its tabs per
+  part of the accent; `static/accent.js` the accent test; `static/today.js` Today and the
+  exercises; `static/habits.js` the Accentometer; `static/bench.js` the bench page;
   plain JS, shared globals) only pass input and show output. Live analysis is server-side
   too: the page streams the microphone over a WebSocket and live.py measures it.
   Results are dataclasses with a JSON-ready `to_dict()`.
@@ -78,8 +80,7 @@ Kokoro files: `curl -sL -o $SCHWAZZLE_MODELS/<file>
 https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/<file>` for
 kokoro-v1.0.onnx and voices-v1.0.bin (or let tts.py download them).
 
-Also blocked: Hugging Face (Piper voices, SpeechBrain models, the phone recognizer: its slow
-test skips), BAS WebMAUS, most speech
+Also blocked: Hugging Face (Piper voices, the phone recognizer: its slow test skips), BAS WebMAUS, most speech
 corpora. PyPI and conda-forge work.
 
 ## Style

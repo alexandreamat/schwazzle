@@ -82,24 +82,6 @@ KINDS = (
 )
 # Kinds that need the phone recognizer.
 RECOGNIZED = frozenset({"substituted", "deleted", "inserted_before", "inserted_after"})
-# How a habit is corrected, to measure how much it costs you on the accent score
-# (api.Practice.habits_diagnosis): these by resynthesis (resynth.FIXES) of the stretches
-# where it showed, or of whole lines for WHOLE_LINE kinds. The others change a consonant or
-# its voicing, which resynthesis can't do: their words are muted instead.
-CORRECTIONS: dict[str, tuple[str, ...]] = {
-    "vowel": ("vowels",),
-    "flat": ("vowels",),
-    "longer": ("duration",),
-    "shorter": ("duration",),
-    "pauses": ("duration",),
-    "rhythm": ("duration",),
-    "stress": ("duration", "intonation"),
-    "range": ("intonation",),
-    "fall": ("intonation",),
-    "nucleus": ("intonation",),
-    "merger": ("vowels",),
-}
-WHOLE_LINE = frozenset({"rhythm", "range", "nucleus"})
 DEFAULTS = {"longer": 1.5, "shorter": 0.75, "rhythm": 10.0, "range": 0.7, "fall": 2.0}
 DEFAULTS |= {"pauses": 0.25, "merger": 0.5, "unaspirated": 0.5}
 # Aspiration: the reference's voice onset must be at least this long (s) for a chance: a
@@ -765,40 +747,6 @@ def judge(
 DECIDED = frozenset({"found", "occasional", "cleared", "unavailable", "unreliable"})
 
 
-# ---------- the Schwazzle score ----------
-
-# How many chances' worth of belief that a habit sits at its tolerance: a habit seen in one
-# or two chances barely moves the score, one seen in twenty counts fully.
-PRIOR = 4.0
-
-
-def excess(s: Standing) -> float | None:
-    """How far a habit's rate is above its tolerance (what natives do): 0 at or below it, 1
-    when every chance is a hit. The rate is pulled toward the tolerance by PRIOR chances.
-    None without chances, or when it can't be checked."""
-    if not s.chances or s.state in ("unavailable", "unreliable"):
-        return None
-    t = s.habit.tolerance
-    rate = (s.hits + t * PRIOR) / (s.chances + PRIOR)
-    return max(0.0, rate - t) / (1 - t)
-
-
-def score(
-    standings: Iterable[Standing], weights: Mapping[str, float] | None = None
-) -> float | None:
-    """The Schwazzle score, from Schwazzle's own measurements (no classifier): 100 minus the
-    mean excess of the habits that had chances, in percent; with `weights` (habit id ->
-    weight, 1 if missing), a weighted mean. 100: nothing beyond what natives do. None if no
-    habit had a chance."""
-    pairs = [
-        ((weights or {}).get(s.habit.id, 1.0), e) for s in standings if (e := excess(s)) is not None
-    ]
-    total = sum(w for w, _ in pairs)
-    if total <= 0:
-        return None
-    return 100 * (1 - sum(w * e for w, e in pairs) / total)
-
-
 def standings(
     accent: Accent, observations: Iterable[Observation], *, recognized: bool = True
 ) -> list[Standing]:
@@ -816,22 +764,3 @@ def standings(
         )
         for h in accent.habits
     ]
-
-
-def scores(
-    accent: Accent, observations: Iterable[Observation], *, recognized: bool = True
-) -> dict[str, Any]:
-    """The Schwazzle score of `observations` overall and in each part of the accent (None
-    where no counted habit had a chance)."""
-    judged = standings(accent, observations, recognized=recognized)
-    parts = {
-        p.id: _round_score(score(s for s in judged if s.habit.part == p.id)) for p in accent.parts
-    }
-    return {
-        "overall": _round_score(score(judged)),
-        "parts": parts,
-    }
-
-
-def _round_score(x: float | None) -> float | None:
-    return None if x is None else round(x, 1)

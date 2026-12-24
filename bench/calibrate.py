@@ -4,8 +4,7 @@ for real people. Here, from the voice bench's results (run.py): each speaker's s
 chances that were hits, natives' 90th percentile as the tolerance, and how well the habit
 tells natives from learners at all (AUC of speakers' rates: 0.5 is chance).
 
-Set on the Speech Accent Archive's natives (one paragraph, as recorded and through a
-phone); checked on other natives and other text by the randomised bench (trials.py).
+Set on the Speech Accent Archive's natives reading one paragraph.
 """
 
 from collections.abc import Sequence
@@ -13,7 +12,6 @@ from typing import Any
 
 import numpy as np
 
-from bench import report
 from schwazzle.accent import Accent
 
 QUANTILE = 90  # natives' percentile taken as the tolerance
@@ -47,7 +45,13 @@ def table(accent: Accent, results: Sequence[dict[str, Any]]) -> list[dict[str, A
             "native_median": float(np.median(n)) if n else None,
             "native_p90": float(np.percentile(n, QUANTILE)) if n else None,
             "learner_median": float(np.median(lr)) if lr else None,
-            "auc": report.auc(lr, n) if n and lr else None,  # learners above natives
+            "auc": auc(lr, n) if n and lr else None,  # learners above natives
             "recordings": (len(n), len(lr)),
         })  # fmt: skip
     return out
+
+
+def auc(high: Sequence[float], low: Sequence[float]) -> float:
+    """The chance that a random value of `high` is above a random one of `low` (ties: half)."""
+    h, lo = np.asarray(high)[:, None], np.asarray(low)[None, :]
+    return float(np.mean(h > lo) + 0.5 * np.mean(h == lo))

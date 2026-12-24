@@ -44,7 +44,6 @@ from schwazzle import (
     distance,
     live,
     recognize,
-    score,
     stress,
     trace,
 )
@@ -75,11 +74,6 @@ SETUP_PROBLEM = (
 class ReferenceRequest(BaseModel):
     text: str
     voice: str | None = None
-
-
-class RatingRequest(BaseModel):
-    speaker: str
-    rating: float | None  # 0 to 100: how American the speaker sounds; None forgets it
 
 
 class TodayRequest(BaseModel):
@@ -117,12 +111,6 @@ class PageReport(BaseModel):
     kind: str  # error, slow, perf...
     page: str = ""
     data: dict[str, Any] = {}
-
-
-class SpectrumRequest(BaseModel):
-    who: str
-    start: float
-    end: float
 
 
 def create_app(practice: Practice) -> FastAPI:
@@ -240,7 +228,7 @@ def create_app(practice: Practice) -> FastAPI:
         """Another native voice judged as your take is: its scores and what was found."""
         n = _guard(lambda: practice.native_check(req.text, req.voice, req.mergers))
         d = n.to_dict()
-        keep = ("scores", "habits", "grade", "evidence")
+        keep = ("habits", "grade", "evidence")
         return {"id": n.id, "voice": n.voice} | {k: d.get(k) for k in keep}
 
     @app.post("/api/attempts/{attempt_id}/corrected")
@@ -248,40 +236,16 @@ def create_app(practice: Practice) -> FastAPI:
         try:
             relative = _guard(lambda: practice.corrected(attempt_id, req.fixes))
         except UnknownAttempt:
-            raise fail(
-                404, "ATTEMPT-GONE", "That take isn't stored any more. Record again."
-            ) from None
+            raise fail(404, "ATTEMPT-GONE", GONE_ATTEMPT) from None
         return {"audio_url": media_url(relative)}
-
-    @app.post("/api/attempts/{attempt_id}/spectrum")
-    def spectrum(attempt_id: str, req: SpectrumRequest) -> dict[str, Any]:
-        try:
-            s = _guard(lambda: practice.spectrum(attempt_id, req.who, req.start, req.end))
-        except UnknownAttempt:
-            raise fail(
-                404, "ATTEMPT-GONE", "That take isn't stored any more. Record again."
-            ) from None
-        return s.to_dict()
 
     @app.get("/api/attempts/{attempt_id}/spectrograms/{who}")
     def spectrograms(attempt_id: str, who: str) -> dict[str, Any]:
         try:
             s = _guard(lambda: practice.spectrograms(attempt_id, who))
         except UnknownAttempt:
-            raise fail(
-                404, "ATTEMPT-GONE", "That take isn't stored any more. Record again."
-            ) from None
+            raise fail(404, "ATTEMPT-GONE", GONE_ATTEMPT) from None
         return {k: v.to_dict() for k, v in s.items()}
-
-    @app.post("/api/attempts/{attempt_id}/score")
-    def accent_score(attempt_id: str, quick: bool = False) -> dict[str, Any]:
-        """The accent score; `quick`: without what moves it (a second or two, not a minute)."""
-        try:
-            return _guard(lambda: practice.accent_score(attempt_id, quick)).to_dict()
-        except UnknownAttempt:
-            raise fail(
-                404, "ATTEMPT-GONE", "That take isn't stored any more. Record again."
-            ) from None
 
     def session_dict(s: HabitsSession) -> dict[str, Any]:
         data = s.to_dict()
@@ -319,13 +283,6 @@ def create_app(practice: Practice) -> FastAPI:
         """Every vowel read so far in the session, on the vowel chart."""
         try:
             return _guard(lambda: practice.habits_vowels(session_id)).to_dict()
-        except UnknownSession:
-            raise fail(404, "SESSION-GONE", gone) from None
-
-    @app.post("/api/habits/{session_id}/diagnosis")
-    def habits_diagnosis(session_id: str) -> dict[str, Any]:
-        try:
-            return _guard(lambda: practice.habits_diagnosis(session_id)).to_dict()
         except UnknownSession:
             raise fail(404, "SESSION-GONE", gone) from None
 
@@ -425,14 +382,8 @@ def create_app(practice: Practice) -> FastAPI:
 
     @app.get("/api/bench")
     def bench_rows() -> dict[str, Any]:
-        rows = benchview.rows(practice.accent, practice.data_dir)
-        dims = distance.to_dict()["dimensions"]
-        return {"rows": rows, "folder": str(benchview.FOLDER), "dimensions": dims}
-
-    @app.post("/api/bench/ratings")
-    def bench_rate(req: RatingRequest) -> dict[str, Any]:
-        _guard(lambda: benchview.rate(practice.data_dir, req.speaker, req.rating))
-        return {"speaker": req.speaker, "rating": req.rating}
+        d = _guard(benchview.load)
+        return d | {"dimensions": distance.to_dict()["dimensions"]}
 
     @app.get("/api/bench/attempts/{attempt_id}")
     def bench_attempt(attempt_id: str) -> dict[str, Any]:
@@ -508,10 +459,6 @@ def default_app() -> FastAPI:
     if chosen.recognizer:
         threading.Thread(
             target=recognize.warm_up, args=(chosen.recognizer.model,), daemon=True
-        ).start()
-    if chosen.scorer:
-        threading.Thread(
-            target=score.warm_up, args=(chosen.scorer.model, chosen.scorer.target), daemon=True
         ).start()
     practice = Practice(data, chosen)
     if chosen.calibration:  # the native voices' vowel spaces: the first live session can't wait

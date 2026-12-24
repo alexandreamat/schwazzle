@@ -14,7 +14,7 @@ import pytest
 from conftest import SAMPLE_TEXT, SAMPLE_TEXTGRID, SAMPLE_WAV
 from fastapi.testclient import TestClient
 
-from schwazzle import api, live, score, trace
+from schwazzle import api, live, trace
 from schwazzle.accent import load
 from schwazzle.align import MFA_ENV, read_textgrid
 from schwazzle.api import Practice
@@ -235,24 +235,6 @@ def test_every_vowel_has_words() -> None:
     for p in load().phones.values():
         if p.vowel:
             assert len(p.target_words) >= 5 and p.example in p.target_words
-
-
-@pytest.mark.slow
-def test_real_accent_classifier() -> None:
-    """The real classifier gives a probability, and hears the ARCTIC speaker (a native
-    speaker of English) as American less than as Scottish: the sample's speaker is most
-    likely awb, ARCTIC's Scottish voice, which the classifier names with 88%. Skips where
-    Hugging Face can't be reached."""
-    accent = load()
-    assert accent.scorer is not None
-    american = score.classifier(accent.scorer.model, accent.scorer.target)
-    scottish = score.classifier(accent.scorer.model, "Scottish")
-    try:
-        x = score.samples(SAMPLE_WAV)
-        a, s = american(x), scottish(x)
-    except OSError as e:
-        pytest.skip(f"accent classifier unavailable: {e}")
-    assert 0 <= a < s <= 1 and s > 0.5
 
 
 def test_live_is_fast_and_steady() -> None:

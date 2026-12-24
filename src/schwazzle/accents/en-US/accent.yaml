@@ -51,17 +51,6 @@ connected:
 # is placed with its `words`, phones.yaml).
 calibration: heed, hid, hayed, head, had, hod, hawed, hoed, hood, who'd, hud, heard
 
-# Accent score (score.py): an accent classifier from Hugging Face and the accent to aim
-# for, one of its labels. wav2vec 2.0, 28 accents of English (American, Spanish, Latin
-# American, Indian, ...). CC BY-NC 4.0: not for commercial use.
-scorer:
-  model: ylacombe/accent-classifier
-  target: American
-  # Native accents of English of the West, added up for the score's target (scoring.py):
-  # an American score shouldn't punish sounding Canadian or English. Not Indian, Jamaican or
-  # South African, which the classifier gives learners too.
-  natives: [American, Canadian, English, Irish, Scottish, Welsh, Australian, New zealand]
-
 # Phone recognizer for mispronunciation detection (recognize.py): wav2vec 2.0 XLSR-53
 # fine-tuned on Common Voice in many languages to write the sounds of each (espeak's IPA),
 # so it has the sounds other languages put in English: a tapped or trilled r ([ɾ], [r]), a

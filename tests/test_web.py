@@ -223,21 +223,6 @@ def test_corrected_endpoint(client: TestClient) -> None:
     assert client.post("/api/attempts/..%2F..%2Fx/corrected", json={}).status_code == 404
 
 
-def test_spectrum_endpoint(client: TestClient) -> None:
-    with SAMPLE_WAV.open("rb") as f:
-        attempt = client.post(
-            "/api/attempt", data={"text": SAMPLE_TEXT}, files={"audio": ("r.wav", f)}
-        ).json()
-    vowel = next(p for p in attempt["you"]["analysis"]["phones"] if p["f1_hz"])
-    url = f"/api/attempts/{attempt['id']}/spectrum"
-    r = client.post(url, json={"who": "you", "start": vowel["start"], "end": vowel["end"]})
-    assert r.status_code == 200, r.text
-    s = r.json()
-    assert len(s["freqs"]) == len(s["spectrum_db"]) == len(s["envelope_db"]) > 100
-    assert abs(s["peaks"][0] - vowel["f1_hz"]) < 100  # the envelope's first peak is F1
-    assert client.post(url, json={"who": "x", "start": 0, "end": 1}).status_code == 400
-
-
 def test_spectrograms_endpoint(client: TestClient) -> None:
     """The spectrogram's darkest low row in a vowel is near the measured pitch:
     the pitch track lies on the lowest harmonic."""
@@ -259,31 +244,6 @@ def test_spectrograms_endpoint(client: TestClient) -> None:
     assert client.get(f"/api/attempts/{attempt['id']}/spectrograms/x").status_code == 400
 
 
-def test_accent_score(client: TestClient, practice: Practice, fakes: Fakes) -> None:
-    attempt = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
-    s = client.post(f"/api/attempts/{attempt.id}/score").json()
-    assert 0 <= s["you"] <= 1 and s["reference"] == pytest.approx(s["you"], abs=1e-3)
-    assert s["score"] == 100  # the same recording as the reference
-    assert len(s["accents"]) == 3 and dict(s["accents"])["American"] == s["you"]
-    words = read_textgrid(SAMPLE_TEXTGRID).words
-    assert [w["word"] for w in s["words"]] == [w.label for w in words]
-    scored = fakes.scored
-    assert client.post(f"/api/attempts/{attempt.id}/score").json() == s  # cached
-    assert fakes.scored == scored
-
-
-def test_quick_accent_score(client: TestClient, practice: Practice, fakes: Fakes) -> None:
-    """Quick: the score and the accents heard, without what moves it (one classifier run)."""
-    attempt = practice.attempt(SAMPLE_TEXT, SAMPLE_WAV)
-    before = fakes.scored
-    s = client.post(f"/api/attempts/{attempt.id}/score?quick=true").json()
-    assert s["score"] == 100 and s["words"] == []
-    assert len(s["accents"]) == 3
-    assert fakes.scored - before <= 3  # you, the reference (once), the accents heard in you
-    full = client.post(f"/api/attempts/{attempt.id}/score").json()
-    assert full["words"]  # the full score is still made when asked
-
-
 def test_an_attempt_shows_the_accents_habits(client: TestClient) -> None:
     """Every take is checked for the Accentometer's habits, not only its sessions."""
     with SAMPLE_WAV.open("rb") as f:
@@ -295,14 +255,13 @@ def test_an_attempt_shows_the_accents_habits(client: TestClient) -> None:
 
 
 def test_native_check(client: TestClient) -> None:
-    """Another native voice is judged like a take, with scores overall and per part; asked
+    """Another native voice is judged like a take, with its score and every step to it; asked
     again, it's the same attempt."""
     r = client.post("/api/native", json={"text": SAMPLE_TEXT})
     assert r.status_code == 200, r.text
     n = r.json()
     assert n["voice"] != load().default_voice
-    assert set(n["scores"]["parts"]) == {p.id for p in load().parts}
-    assert n["scores"]["overall"] is None or 0 <= n["scores"]["overall"] <= 100
+    assert 0 <= n["grade"]["score"] <= 100 and n["evidence"]
     assert client.post("/api/native", json={"text": SAMPLE_TEXT}).json()["id"] == n["id"]
 
 

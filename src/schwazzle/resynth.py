@@ -25,8 +25,7 @@ Times are matched through the comparison's paired sounds (see `time_map`).
 
 A correction can be limited to stretches of your recording (`spans`): only the sounds there
 take the reference's durations (and pauses there shrink), only there the F0 contour becomes
-the reference's; the rest stays yours. That is how one habit at a time is corrected
-(api.Practice.habits_diagnosis).
+the reference's; the rest stays yours: one word or one habit corrected alone.
 """
 
 from collections.abc import Callable, Iterable, Sequence

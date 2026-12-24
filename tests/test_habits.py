@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from parselmouth.praat import call
 
 from schwazzle import compare as comparison
-from schwazzle import habits, score
+from schwazzle import habits
 from schwazzle.accent import Accent, Habit, Selector, load
 from schwazzle.align import read_textgrid
 from schwazzle.api import FIRST_LINES, PLAN_LINES, Practice
@@ -212,8 +212,7 @@ def test_a_session_always_ends() -> None:
 def test_unreliable_habits_are_neither_found_nor_scored() -> None:
     h = replace(_habit(), reliable=False)
     s = habits.judge(h, _seen(9, 0, 9), confidence=0.95, min_items=5)
-    assert s.state == "unreliable" and habits.excess(s) is None
-    assert habits.score([s]) is None
+    assert s.state == "unreliable"
 
 
 def test_recognizer_habits_need_the_recognizer() -> None:
@@ -299,38 +298,6 @@ def _paused(folder: Path, after: set[str], pause: float) -> tuple[Path, Path]:
     return wav, write_textgrid(folder / "paused.TextGrid", tiers)
 
 
-def test_diagnosis(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
-    """A long pause and misheard th sounds: the score, and what each habit costs on it."""
-    wav, fakes.your_textgrid = _paused(tmp_path, {"you", "always", "want", "see"}, 0.4)
-    phones = read_textgrid(SAMPLE_TEXTGRID).phones
-    fakes.mishear = {i: "d" for i, p in enumerate(phones) if p.label == "DH"}
-    s = practice.habits_start(seed=1)
-    with pytest.raises(ValueError, match="at least 3 lines"):
-        practice.habits_diagnosis(s.id)
-    for i in (1, 3, 5):  # sentences: pauses count there
-        s = practice.habits_line(s.id, i, wav)
-    d = practice.habits_diagnosis(s.id)
-    assert d.target == "American" and d.lines == (1, 3, 5)
-    assert [a for a, _ in d.accents][0] in ("American", "Spanish")
-    assert d.you == pytest.approx(dict(d.accents)["American"])
-    by = {e.habit.id: e for e in d.effects}
-    assert by["pauses"].method == "resynthesis" and by["pauses"].lines == 3
-    assert by["pauses"].share == 1 and by["pauses"].fixed.endswith("habit-pauses.wav")
-    assert by["th"].method == "muting"
-    assert [e.gain for e in d.effects] == sorted((e.gain for e in d.effects), reverse=True)
-    # the shorter pause shows in the corrected recording
-    fixed = parselmouth.Sound(str(practice.file(by["pauses"].fixed)))
-    plain = parselmouth.Sound(str(practice.file(by["pauses"].plain)))
-    assert fixed.duration < plain.duration - 0.2
-    # kept until another line is analyzed
-    scored = fakes.scored
-    assert practice.habits_diagnosis(s.id).to_dict() == d.to_dict() and fakes.scored == scored
-    client = TestClient(create_app(practice))
-    r = client.post(f"/api/habits/{s.id}/diagnosis").json()
-    assert r["effects"][0]["habit"]["id"] in by
-    assert all(e["points"] == score.points(e["gain"], d.reference) for e in r["effects"])
-
-
 PRONOUNCE = {
     "the": ("DH", "AH0"),
     "weather": ("W", "EH1", "DH", "ER0"),
@@ -389,25 +356,6 @@ def test_plan_grows(practice: Practice) -> None:
     s2 = client.post("/api/habits", json={}).json()
     r = client.post(f"/api/habits/{s2['id']}/plan", json={"upto": 8})
     assert r.status_code == 200 and len(r.json()["plan"]) == 8
-
-
-def test_score(accent: Accent) -> None:
-    """At or under tolerance: 100. A habit always shown, over many chances, counts nearly 1;
-    in one chance, little. Unavailable habits and habits without chances don't count."""
-    by = {h.id: h for h in accent.habits}
-    th, kit = by["th"], by["kit"]
-
-    def standing(h: Habit, chances: int, hits: int, state: str = "checking") -> habits.Standing:
-        return habits.Standing(h, state, chances, hits, chances, 0.5, ())
-
-    assert habits.score([standing(kit, 20, 0)]) == 100
-    assert habits.score([standing(kit, 20, round(20 * kit.tolerance))]) == pytest.approx(100, abs=2)
-    always = habits.score([standing(kit, 40, 40), standing(th, 40, 0)])
-    once = habits.score([standing(kit, 1, 1), standing(th, 40, 0)])
-    assert always is not None and once is not None and always < 60 < once
-    assert habits.score([standing(th, 10, 10, "unavailable"), standing(kit, 0, 0)]) is None
-    weighted = habits.score([standing(kit, 40, 40), standing(th, 40, 0)], {"th": 3.0})
-    assert weighted is not None and weighted > always
 
 
 def test_merger(sample: Analysis) -> None:

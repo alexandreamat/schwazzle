@@ -12,10 +12,8 @@ const hb = {
   growing: false,  // asking for more lines
   reading: false,
   timer: null,
-  diagnosis: null, diagnosing: false, diagnosisError: "",  // the accent score and what moves it
   vowels: null, vowelsFor: "", vowelPick: null,  // every vowel read so far, the one shown
 };
-const MIN_DIAGNOSIS = 3;  // lines analyzed before the score is worth working out
 // The plan grows as you read, chosen for the habits still undecided: when no more than AHEAD
 // lines are left after the one being read, the server is asked for more.
 const AHEAD = 4;
@@ -49,17 +47,16 @@ function hbLeave() {
   if (hb.reading) hbStop();
 }
 
-// the last session read in this browser, as it stands (its lines, diagnosis and vowels)
+// the last session read in this browser, as it stands (its lines and vowels)
 LAST.habits = async (take, status) => {
   if (hb.reading) return setStatus(status, "Stop reading first.");
   waiting(status, "Loading the last session…");
   hb.session = await api(`/api/habits/${encodeURIComponent(take.id)}`);
-  hb.index = hb.session.plan.length; hb.pending = 0; hb.diagnosis = null; hb.diagnosisError = "";
+  hb.index = hb.session.plan.length; hb.pending = 0;
   hb.vowels = null; hb.vowelsFor = ""; hb.vowelPick = null;
   $("hb-start").textContent = "● Start a new session";
   setStatus(status, "");
   renderHabits();
-  maybeDiagnose();
 };
 
 $("hb-start").addEventListener("click", async () => {
@@ -73,7 +70,7 @@ $("hb-start").addEventListener("click", async () => {
     });
     saveTake("habits", { id: hb.session.id });
     hb.index = 0; hb.pending = 0; hb.growing = false;
-    hb.diagnosis = null; hb.diagnosisError = "";
+   
     prefetch(0, 3);
     // a line takes a while to read: nothing is shown for it until you tap Next
     await startLive({ onFrames: hbFrames, status: $("hb-status"), answer: [20, "Still listening. Tap Next line when you've read it."] });
@@ -168,7 +165,6 @@ async function sendLine(index, chunks, type) {
     hb.pending--;
     renderHabits();
     tick();
-    maybeDiagnose();
   }
 }
 
@@ -194,7 +190,6 @@ function hbStop() {
   $("hb-intro").hidden = false;
   $("hb-start").textContent = "● Start a new session";
   renderHabits();
-  setTimeout(maybeDiagnose, 1500);  // once the last line is on its way
 }
 
 // Stops reading once the session is done (every habit decided, or its last line read), and
@@ -220,56 +215,10 @@ function renderFooter() {
     <div class="hb-cheer"><span>${cheer}</span><b>${pct}%</b></div>${queue ? `<p class="hb-queue small muted">${queue}</p>` : ""}`;
 }
 
-// ---------- the accent score, and what each habit costs on it ----------
-
-const analyzed = () => hb.session ? hb.session.lines.filter((l) => !l.error).length : 0;
-
-// After reading (and once every line is analyzed): score the session and measure each habit's
-// cost on the score. Again only if more lines were analyzed since.
-function maybeDiagnose() {
-  if (!hb.session || hb.reading || hb.pending || hb.diagnosing || analyzed() < MIN_DIAGNOSIS) return;
-  const latest = hb.session.lines.filter((l) => !l.error).slice(-20).map((l) => l.index).join();
-  if (hb.diagnosis && hb.diagnosis.lines.join() === latest) return;
-  diagnose();
-}
-
-async function diagnose() {
-  const id = hb.session.id;
-  hb.diagnosing = true; hb.diagnosisError = "";
-  renderDiagnosis();
-  try {
-    const d = await api(`/api/habits/${id}/diagnosis`, { method: "POST" });
-    if (hb.session?.id === id) hb.diagnosis = d;
-  } catch (e) {
-    if (hb.session?.id === id) hb.diagnosisError = e.message;
-  } finally {
-    hb.diagnosing = false;
-    renderHabits();
-  }
-}
-
-function renderDiagnosis() {
-  const box = $("hb-diagnosis"), d = hb.diagnosis;
-  if (!hb.session) { box.innerHTML = ""; return; }
-  if (hb.diagnosing) {
-    box.innerHTML = `<div class="card"><h3>Accent score <span class="muted small spin">measuring…</span></h3></div>`;
-    return;
-  }
-  if (hb.diagnosisError) {
-    box.innerHTML = `<div class="card"><h3>Accent score</h3><p class="small">${esc(hb.diagnosisError)}</p><button class="secondary" id="hb-diag-again">Try again</button></div>`;
-    $("hb-diag-again").addEventListener("click", diagnose);
-    return;
-  }
-  if (!d) { box.innerHTML = ""; return; }
-  palette();
-  const costs = d.effects.some((e) => e.points >= 1) ? `<p class="small muted">Each habit below shows the points it costs you.</p>` : "";
-  box.innerHTML = `<div class="card score"><h3>Accent score: <span style="color:${C.you}">${d.score}</span><span class="muted small"> / 100 native</span></h3>
-    ${gauge(d, null)}${costs}</div>`;  // score.js
-}
-
 // ---------- your vowels: every one read so far, on the vowel chart ----------
 
-// Asked again whenever more lines were analyzed (after reading, as the score is).
+// Asked again whenever more lines were analyzed (after reading).
+const analyzed = () => hb.session ? hb.session.lines.filter((l) => !l.error).length : 0;
 function loadVowels() {
   const s = hb.session, box = $("hb-vowels");
   if (!s || hb.reading) { box.innerHTML = ""; return; }
@@ -426,16 +375,8 @@ function drawVowelCloud() {
   for (const b of box.querySelectorAll("[data-v]")) b.addEventListener("click", () => { hb.vowelPick = b.dataset.v || null; drawVowelCloud(); });
 }
 
-// The points a habit costs on the accent score (1 or more: below that, one take's chance
-// variation is bigger), or null.
-function cost(id) {
-  const e = hb.diagnosis?.effects.find((x) => x.habit.id === id);
-  return e && e.points >= 1 ? e.points : null;
-}
-
 // The habits, once you stop reading: what was found, then what is left (not those cleared).
 function renderHabits() {
-  renderDiagnosis();
   loadVowels();
   const s = hb.session, box = $("hb-progress");
   if (!s || hb.reading) { box.innerHTML = ""; return; }
@@ -460,9 +401,9 @@ function habitRow(x, s) {
   // how sure the habit is yours: 0 (surely not) to 1 (surely)
   const meter = x.chances && !["unavailable", "unreliable"].includes(x.state)
     ? `<span class="hb-p"><i style="width:${(100 * x.p).toFixed(0)}%"></i></span><span class="small muted">${x.hits}/${x.chances}</span>` : "";
-  const shows = ["found", "occasional", "checking"].includes(x.state), points = shows ? cost(x.id) : null;
+  const shows = ["found", "occasional", "checking"].includes(x.state);
   const examples = shows ? x.examples.map((e, k) => exampleChip(e, k, x.id, s)).join("") : "";
-  return `<li><div class="hb-row"><b>${esc(x.name)}</b>${points ? ` <span class="hb-cost">−${points} ${points === 1 ? "point" : "points"}</span>` : ""} <span class="chip-aspect">${esc(partName(x.part))}</span>
+  return `<li><div class="hb-row"><b>${esc(x.name)}</b> <span class="chip-aspect">${esc(partName(x.part))}</span>
     ${shows ? `<button class="link small" data-practice="${esc(x.id)}">Practice →</button>` : ""}</div>
     <div class="small muted">${esc(x.about)}</div>
     ${meter ? `<div class="hb-ev">${meter}</div>` : ""}

@@ -1,8 +1,11 @@
-"""How well the accent score works, at the top of README.md: a chart (docs/status.png) and the
-numbers, between the README's status markers. Written by bench/fit.py after each fit."""
+"""How well the accent score works: at the top of README.md, a chart (docs/status.png) and the
+numbers between the README's status markers; for the bench page (benchview.py), every
+speaker's listeners' rating and left-out score in the bench's cache (fit.json). Written by
+bench/fit.py after each fit."""
 
 import datetime
 import itertools
+import json
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -14,6 +17,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.stats import spearmanr
 
+from bench.corpus import CACHE
 from schwazzle import distance, scoring
 from schwazzle.scoring import Sample
 
@@ -25,7 +29,8 @@ NATIVE, LEARNER, INK, MUTED = "#138a64", "#5e56c8", "#1f1f24", "#6b6b76"
 
 
 def write(model: scoring.Model, samples: Sequence[Sample]) -> None:
-    """Draw the chart and put the numbers into README.md."""
+    """Draw the chart, put the numbers into README.md and the speakers into fit.json."""
+    _speakers(model, samples)
     left_out: dict[str, float] = model.fitted["left_out"]
     natives = [left_out[s[0]] for s in samples if s[3] and s[0] in left_out]
     native_target = float(np.mean([s[2] for s in samples if s[3] and s[2] is not None]))
@@ -117,3 +122,24 @@ def _chart(
     CHART.parent.mkdir(exist_ok=True)
     fig.savefig(CHART)
     plt.close(fig)
+
+
+def _speakers(model: scoring.Model, samples: Sequence[Sample]) -> None:
+    """fit.json: the fit's summary and, per speaker, who they are, the listeners' rating (%),
+    the score from a fit that never saw them, their raw distances and their take."""
+    about: dict[str, dict[str, object]] = {}
+    for folder in ("clean", "rated"):
+        for path in sorted((CACHE / "results" / folder).glob("*.json")):
+            r = json.loads(path.read_text(encoding="utf-8"))
+            about[str(r["speaker"])] = {k: r.get(k) for k in ("language", "sex", "attempt")}
+    left_out: dict[str, float] = model.fitted["left_out"]
+    speakers = [
+        {"speaker": s, "group": "native" if native else "learner"}
+        | about.get(s, {})
+        | {"rating": round(float(y), 1), "score": left_out.get(s), "distances": raw}
+        for s, raw, y, native in samples
+        if y is not None
+    ]
+    fitted = {k: v for k, v in model.fitted.items() if k != "left_out"}
+    out = {"fitted": fitted, "spread": model.spread, "alone": _alone(samples)}
+    (CACHE / "fit.json").write_text(json.dumps(out | {"speakers": speakers}), encoding="utf-8")

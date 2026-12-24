@@ -41,7 +41,6 @@ def write_textgrid(path: Path, tiers: dict[str, list[tuple[float, float, str]]])
 class Fakes:
     def __init__(self) -> None:
         self.synthesized = 0
-        self.scored = 0
         self.mishear: dict[int, str] = {}  # phone index -> what is heard in your recording
         self.ref_mishear: dict[int, str] = {}  # and in the reference's ("": nothing)
         self.your_textgrid: Path | None = None  # the alignment of your recordings, if not
@@ -57,16 +56,6 @@ class Fakes:
         said = [(swaps.get(i, accent.phone(p.label).ipa), p) for i, p in enumerate(phones)]
         heard = tuple(Heard(ipa, p.start, p.end, 0) for ipa, p in said if ipa)
         return Recognition(heard, ("a",), np.zeros((1000, 1), np.float16))
-
-    def probability(self, x: np.ndarray) -> float:
-        """A stand-in accent classifier: louder is "more American"."""
-        self.scored += 1
-        return float(min(1.0, np.abs(x).mean() * 20))
-
-    def accents(self, x: np.ndarray) -> dict[str, float]:
-        """The same stand-in, as a probability for each of three accents."""
-        p = self.probability(x)
-        return {"American": p, "Spanish": 0.7 * (1 - p), "Latin American": 0.3 * (1 - p)}
 
     def synthesize(self, text: str, dst: Path, voice: str, lang: str) -> None:
         self.synthesized += 1
@@ -91,7 +80,5 @@ def practice(tmp_path: Path, fakes: Fakes) -> Practice:
         synthesize=fakes.synthesize,
         align=fakes.align,
         recognize=fakes.recognize,
-        probability=fakes.probability,
-        accents=fakes.accents,
         pronunciations={},  # habits lines at random
     )

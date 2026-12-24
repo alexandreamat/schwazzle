@@ -316,9 +316,9 @@ function drawLearn() {
     <div class="card"><b>1.</b> Each dimension is measured in your recording and compared with how much natives vary on it.</div>
     <div class="card"><b>2.</b> Each counts by how well it alone predicts what American listeners hear.</div>
     <div class="card"><b>3.</b> The total becomes a score: a typical native gets ${Math.round(nativeScore())}.</div>
-    <button class="link" id="acc-lab">Open the Lab: spectrograms, formants, tables ›</button>`;
+    <button class="link" id="acc-lab">Open this take in the Lab: spectrograms, formants, every part ›</button>`;
   box.querySelector("[data-back]").addEventListener("click", () => { acc.view = null; drawAccent(); });
-  $("acc-lab").addEventListener("click", () => { checkCarry = acc.result; location.hash = "#/check"; });
+  $("acc-lab").addEventListener("click", () => openInLab(acc.result, ["Back to your accent", () => { acc.view = { learn: true }; openAccent(); }]).catch((e) => showError(visibleStatus(), e.message, e.code)));
 }
 
 // A finding in words: a sound said as another, dropped, or added; else the dimension's words.

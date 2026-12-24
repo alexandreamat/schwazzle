@@ -168,8 +168,8 @@ def write(r: Recognition, path: Path) -> None:
 
 
 _LOAD_LOCK = threading.Lock()
-# transformers loads its parts lazily, and two threads importing at once (the recognizer and the
-# accent classifier warming up together) can make one fail: one import at a time.
+# transformers loads its parts lazily, and two threads importing at once (the warm-up and a
+# first request) can make one fail: one import at a time.
 IMPORT_LOCK = threading.Lock()
 
 

@@ -4,8 +4,7 @@
 // playSpan, renderers. All measuring is done by the server; this only streams the microphone
 // and draws what comes back.
 
-const SCREENS = ["home", "today", "practice", "duel", "done", "accent", "gym", "drill", "check", "habits", "bench"];
-let checkCarry = null;  // a take to open the full check on (from a drill, or back to it)
+const SCREENS = ["home", "today", "practice", "duel", "done", "accent", "gym", "drill", "habits", "bench"];
 
 function showScreen(id) {
   if (id !== "habits") hbLeave();  // habits.js
@@ -23,21 +22,8 @@ function route() {
   else if (h === "habits") openHabits();  // habits.js
   else if (h === "accent") openAccent();  // accent.js
   else if (h === "bench") openBench();  // bench.js
-  else if (h === "check") {  // each page starts afresh, unless a take is brought to it
-    showScreen("check");
-    const carried = checkCarry;
-    checkCarry = null;
-    result = checkResult = null;
-    for (const k of Object.keys(tries)) delete tries[k];
-    for (const k of Object.keys(lastOf)) delete lastOf[k];
-    if (!carried) return go(1);
-    $("item").value = "own";
-    $("own").value = carried.text;
-    textChanged();
-    showResults(carried).then(() => go(3));
-  } else if (h === "dev") {
-    showScreen("home");  // the tools that aren't part of the app yet
-  } else if (h === "practice") openPractice();  // today.js
+  else if (h === "dev") showScreen("home");  // the tools that aren't part of the app yet
+  else if (h === "practice") openPractice();  // today.js
   else if (h === "done") openDone();  // today.js
   else if (h === "duel") openDuel();  // today.js
   else {
@@ -619,7 +605,7 @@ for (const b of $("gym-mode").querySelectorAll("[data-mode]")) {
 
 // ---------- words and phrases: one text, record, the graphs ----------
 
-const drill = { kind: "words", text: "", ref: null, result: null, prev: null, fromCheck: false, pendingText: null, state: {}, visit: 0 };
+const drill = { kind: "words", text: "", ref: null, result: null, prev: null, pendingText: null, state: {}, visit: 0 };
 
 function fillDrillItems() {
   listDrillItems("words");
@@ -657,11 +643,6 @@ function chipsOf(text) {
 }
 const chipLabel = (w, text) => (w === text ? "Whole paragraph" : w);
 
-function openWordDrill(word) {  // from the full check: its take, to go back to
-  drill.fromCheck = checkResult;
-  practice("words", word);
-}
-
 // Opens the Words or Phrases drill on `text`.
 function practice(kind, text) {
   drill.pendingText = text;
@@ -692,8 +673,6 @@ function openDrill(kind, start = null) {  // start: {item, own, text} to open on
   drill.kind = kind;
   for (const b of $("drill-mode").querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", b.dataset.mode === kind);
   $("drill-own").hidden = $("drill-item").value !== "own";
-  if (!drill.pendingText) drill.fromCheck = null;  // only right after coming from the full check
-  $("drill-back-check").hidden = !drill.fromCheck || kind !== "words";
   if (drill.pendingText) {
     $("drill-item").value = "own";
     $("drill-own").value = drill.pendingText;
@@ -703,7 +682,6 @@ function openDrill(kind, start = null) {  // start: {item, own, text} to open on
   drillItemChanged();
 }
 
-$("drill-back-check").addEventListener("click", () => { checkCarry = drill.fromCheck; location.hash = "#/check"; });
 
 function drillItemChanged() {
   const own = $("drill-item").value === "own";
@@ -729,7 +707,6 @@ async function drillText(text, force = false) {
   drill.ref = drill.result = drill.prev = null;
   showSay();
   $("drill-panel").innerHTML = $("drill-zoom").innerHTML = $("drill-score").innerHTML = "";
-  $("drill-more").hidden = true;
   setStatus($("drill-status"), "");
   // the native recording first: until it's in, its button and Record wait, spinning
   const buttons = [$("drill-hear"), $("drill-rec")];
@@ -836,7 +813,7 @@ async function drillSubmit(take, from = "") {  // from: what the take is, said b
   }
 }
 
-// The graphs that matter at this level, drawn by the same code as the full check's tabs.
+// The graphs that matter at this level (their drawing: index.html).
 // Draws the take. Redrawn (a resize, a new theme) where you were: the page keeps its scroll.
 function renderDrill() {
   if (!drill.result) return;
@@ -868,7 +845,6 @@ function renderDrill() {
   ghost = null;
   bindPlays(panel);
   drawParts();  // lab.js: binds its own plays
-  $("drill-more").hidden = false;
   drawZoom();
   drawDrillScore();
   window.scrollTo(0, scrollY);
@@ -1050,12 +1026,28 @@ async function drawZoom() {
   for (const b of box.querySelectorAll("[data-zoom]")) b.addEventListener("click", links[Number(b.dataset.zoom)][1]);
 }
 
+// A take that wasn't recorded here (a bench speaker's, your accent test's) in the Lab, as if
+// just recorded: the timeline, the scores, the parts. `back`: [label, what it reopens].
+async function openInLab(d, back) {
+  await Promise.all([decode(d.reference.audio_url), decode(d.you.audio_url)]);
+  showScreen("drill");
+  drill.visit += 1;
+  drill.kind = "phrases";
+  drill.text = d.text;
+  drill.ref = d.reference;
+  drill.prev = null;
+  drill.result = d;
+  $("drill-say").textContent = d.text;
+  $("drill-ipa").innerHTML = "";
+  $("drill-words").innerHTML = "";
+  setStatus($("drill-status"), "");
+  $("drill-status").insertAdjacentHTML("beforeend", `<p class="small"><button class="link" id="drill-back">↩ ${esc(back[0])}</button></p>`);
+  $("drill-back").addEventListener("click", back[1]);
+  renderDrill();
+}
+
 function openTarget(t) {
   gym.want = t.ipa;
   location.hash = t.diphthong ? "#/diphthongs" : "#/vowels";
 }
 
-$("drill-full").addEventListener("click", () => {
-  checkCarry = drill.result;
-  location.hash = "#/check";
-});

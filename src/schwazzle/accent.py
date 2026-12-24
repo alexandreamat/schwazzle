@@ -1,7 +1,7 @@
 """Everything specific to one target accent, loaded from accents/<code>/*.yaml:
 
-- accent.yaml: display name, aligner models, reference voices, phone recognizer, accent
-  classifier, the calibration words for live practice, mergers (settings);
+- accent.yaml: display name, aligner models, reference voices, phone recognizer, the
+  calibration words for live practice, mergers (settings);
 - phones.yaml: the aligner's phone labels, with the IPA symbol shown, the recognizer's
   symbol, example word, vowel or not, and a diphthong's offglide;
 - repertoire.yaml: practice items in groups;
@@ -180,14 +180,6 @@ class Recognizer:
 
 
 @dataclass(frozen=True)
-class Scorer:
-    model: str  # Hugging Face id of an accent classifier
-    target: str  # its label for this accent
-    # its labels for native accents: what the score (scoring.py) is fitted to, their sum
-    natives: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
 class Accent:
     code: str
     name: str
@@ -199,11 +191,9 @@ class Accent:
     groups: tuple[Group, ...]
     recognizer: Recognizer | None = None
     calibration: str = ""  # words to say, one per monophthong (live.py)
-    scorer: Scorer | None = None
     mergers: tuple[Merger, ...] = ()  # available as settings
     merged: tuple[Merger, ...] = ()  # switched on (see `with_mergers`)
     primary_stress: str = ""  # the stress mark of a word's main stress
-    weak_stress: str = ""  # the stress mark of an unstressed syllable
     # words said weak in a sentence though the dictionary stresses them (prosody.py)
     function_words: frozenset[str] = frozenset()
     # connected speech (distance.py): each sound's reduced forms in the recognizer's symbols
@@ -372,7 +362,6 @@ def load(code: str = DEFAULT) -> Accent:
         },
         stress_marks=str(phones.get("stress_marks", "")),
         primary_stress=str(phones.get("primary_stress", "")),
-        weak_stress=str(phones.get("weak_stress", "")),
         function_words=frozenset(str(meta.get("function_words", "")).lower().split()),
         reduced={
             str(k): tuple(map(str, v))
@@ -397,13 +386,6 @@ def load(code: str = DEFAULT) -> Accent:
         calibration=str(meta.get("calibration", "")),
         panel_voices=tuple(map(str, meta["tts"].get("panel", ()))),
         melody_voices=tuple(map(str, meta["tts"].get("melody", ()))),
-        scorer=Scorer(
-            str(meta["scorer"]["model"]),
-            str(meta["scorer"]["target"]),
-            tuple(str(x) for x in meta["scorer"].get("natives", [])),
-        )
-        if "scorer" in meta
-        else None,
         mergers=tuple(
             Merger(
                 str(m["id"]),

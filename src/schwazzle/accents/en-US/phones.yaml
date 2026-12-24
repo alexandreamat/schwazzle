@@ -27,7 +27,6 @@
 
 stress_marks: "012"
 primary_stress: "1"  # the mark of the main stress of a word
-weak_stress: "0"  # the mark of an unstressed syllable (often reduced to a schwa)
 
 phones:
   # monophthongs
