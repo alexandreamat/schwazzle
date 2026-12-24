@@ -235,7 +235,7 @@ function showCheck(r) {
   $("pr-result").innerHTML = `<div class="card"><div>${head}</div>${chances.map((c, k) => `<div class="td-chance"><span>${esc(c.word)}</span>
     <span class="${c.ok ? "ontarget" : "bad-t"}">${c.ok ? "✓" : `✗ ${esc(c.heard)}`}</span>
     <span class="plays"><button class="y" data-c="${k}" data-who="you">▶ you</button>${c.ref ? `<button class="r" data-c="${k}" data-who="ref">▶ native</button>` : ""}</span></div>`).join("")}
-    <p class="small muted" style="margin:8px 0 0">${td.free ? `Only ${esc(focusName(f))} is checked.` : "Only this week's focus is checked."}</p></div>`;
+    <p class="small muted" style="margin:8px 0 0">${td.free ? `Only ${esc(sound ? f.expected : focusName(f))} is checked.` : "Only this week's focus is checked."}</p></div>`;
   for (const b of $("pr-result").querySelectorAll("[data-c]")) {
     b.addEventListener("click", () => {
       const c = chances[Number(b.dataset.c)], ref = b.dataset.who === "ref", span = ref ? c.ref : c.you;
@@ -504,10 +504,10 @@ function openExercises() {
         ${mine.length ? `<optgroup label="Heard in your tests">${mine.map((o) => `<option value="${esc(o)}">/${esc(o)}/</option>`).join("")}</optgroup>` : ""}
         <optgroup label="${isVowel ? "Vowels" : "Consonants"}">${kin.map(opt).join("")}</optgroup></select>
     </div>
-    <button class="card td-ex" data-ex="words"><b>${ACC_EMOJI[f.dimension]} Words with /${esc(ex.sound)}/</b><span class="small muted">›</span></button>
-    <button class="card td-ex" data-ex="phrases"><b>${ACC_EMOJI[f.dimension]} Phrases with /${esc(ex.sound)}/</b><span class="small muted">›</span></button>
-    <button class="card td-ex" data-duel="confirm" ${c ? "" : "disabled"}><b>Is /${esc(ex.sound)}/ → /${esc(ex.other || "?")}/ a habit?</b><span class="small muted">${c ? "›" : "choose what's said instead"}</span></button>
-    <button class="card td-ex" data-duel="duel" ${c ? "" : "disabled"}><b>Duel: /${esc(ex.sound)}/ against /${esc(ex.other || "?")}/</b><span class="small muted">${c ? "›" : "choose what's said instead"}</span></button>
+    <button class="card td-ex" data-ex="words"><b>${ACC_EMOJI[f.dimension]}&nbsp; Words with /${esc(ex.sound)}/</b><span class="small muted">›</span></button>
+    <button class="card td-ex" data-ex="phrases"><b>${ACC_EMOJI[f.dimension]}&nbsp; Phrases with /${esc(ex.sound)}/</b><span class="small muted">›</span></button>
+    <button class="card td-ex" data-duel="confirm" ${c ? "" : "disabled"}><b>Is /${esc(ex.sound)}/ → /${esc(ex.other || "?")}/ a habit?</b><span class="small muted">${c ? "›" : "pick above"}</span></button>
+    <button class="card td-ex" data-duel="duel" ${c ? "" : "disabled"}><b>Duel: /${esc(ex.sound)}/ against /${esc(ex.other || "?")}/</b><span class="small muted">${c ? "›" : "pick above"}</span></button>
     ${isVowel ? `<a class="card td-ex" href="#/vowels"><b>🎯 Live vowel chart</b><span class="small muted">›</span></a>
       <a class="card td-ex" href="#/diphthongs"><b>🌊 Live vowel movement</b><span class="small muted">›</span></a>` : ""}
     <h3>The other parts</h3>
