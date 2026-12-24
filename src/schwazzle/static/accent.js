@@ -190,7 +190,7 @@ function drawReveal() {
     <div class="acc-donut">${accDonut(parts, g.score)}</div>
     ${cards || `<p class="small ontarget">✓ Nothing counted against you: you sound like a native.</p>`}
     <div class="row acc-sp" style="margin-top:10px"><button class="link" id="acc-more">Learn more</button>${againLink()}</div>
-    <div class="row"><button class="grow" id="acc-start">Start practicing</button></div>`;
+    <div class="row">${cards ? `<button class="grow" id="acc-start">Start practicing</button>` : `<button class="grow secondary" id="acc-free">Nothing to fix: play any exercise</button>`}</div>`;
   for (const s of box.querySelectorAll("[data-slice],[data-part]")) {
     s.addEventListener("click", () => {
       const k = s.dataset.slice || s.dataset.part, ds = t.kids(k);
@@ -202,7 +202,8 @@ function drawReveal() {
   }
   for (const b of box.querySelectorAll("[data-dim]")) b.addEventListener("click", () => { acc.view = { dim: b.dataset.dim }; drawAccent(); });
   $("acc-more").addEventListener("click", () => { acc.view = { learn: true }; drawAccent(); });
-  $("acc-start").addEventListener("click", () => { location.hash = "#/"; });
+  $("acc-start")?.addEventListener("click", () => { location.hash = "#/"; });
+  $("acc-free")?.addEventListener("click", () => { location.hash = "#/exercises"; });
   bindAgain(box);
   bindInfo(box);
 }

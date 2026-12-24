@@ -62,7 +62,7 @@ phones:
   K: {ipa: k, example: cat}
   L: {ipa: l, example: leg}
   M: {ipa: m, example: man}
-  N: {ipa: n, example: no}
+  N: {ipa: n, example: "no"}
   NG: {ipa: ŋ, example: sing}
   P: {ipa: p, example: pen}
   R: {ipa: ɹ, example: red}
@@ -72,6 +72,6 @@ phones:
   TH: {ipa: θ, example: think}
   V: {ipa: v, example: van}
   W: {ipa: w, example: wet}
-  Y: {ipa: j, example: yes}
+  Y: {ipa: j, example: "yes"}
   Z: {ipa: z, example: zoo}
   ZH: {ipa: ʒ, example: measure}

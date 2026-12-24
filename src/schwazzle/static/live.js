@@ -4,7 +4,7 @@
 // playSpan, renderers. All measuring is done by the server; this only streams the microphone
 // and draws what comes back.
 
-const SCREENS = ["home", "today", "practice", "duel", "done", "accent", "gym", "drill", "habits", "bench"];
+const SCREENS = ["home", "today", "practice", "duel", "done", "accent", "gym", "drill", "habits", "bench", "exercises"];
 
 function showScreen(id) {
   if (id !== "habits") hbLeave();  // habits.js
@@ -26,6 +26,7 @@ function route() {
   else if (h === "practice") openPractice();  // today.js
   else if (h === "done") openDone();  // today.js
   else if (h === "duel") openDuel();  // today.js
+  else if (h === "exercises") openExercises();  // today.js
   else {
     openToday();  // today.js: the home page
   }

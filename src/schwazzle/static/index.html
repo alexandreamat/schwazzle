@@ -75,6 +75,10 @@
   .td-start button { margin-top: 8px; font-size: 1.1rem; padding: 14px 28px; }
   .td-focus { border: 2px solid var(--accent); }
   .td-focus-name { font-size: 1.4rem; font-weight: 700; margin: 4px 0 2px; }
+  .td-ex.ex-part { background: none; border: 0; padding: 0 0 4px; }
+  #exercises select { width: 100%; }
+  .td-ex[disabled] { opacity: .5; }
+  a.td-ex { text-decoration: none; }
   .td-ex { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; color: var(--fg); font-weight: 400; border: 1px solid var(--line); }
   .td-test { border-style: dashed; background: none; }
   .td-dots { display: flex; gap: 4px; }
@@ -313,7 +317,7 @@
 <section id="today" hidden><div id="today-main"></div></section>
 <!-- One exercise item at a time (today.js) -->
 <section id="practice" hidden>
-  <div class="row" style="justify-content:space-between"><button class="link" onclick="location.hash='#/'">← Today</button><span class="small muted" id="pr-where"></span></div>
+  <div class="row" style="justify-content:space-between"><button class="link" id="pr-back" onclick="location.hash=tdHome()">← Today</button><span class="small muted" id="pr-where"></span></div>
   <p class="say" id="pr-say"></p>
   <div class="row">
     <button class="grow secondary" id="pr-hear">▶ Native</button>
@@ -327,7 +331,7 @@
 </section>
 <!-- Is it a habit? then the duel (today.js) -->
 <section id="duel" hidden>
-  <div class="row"><button class="link" onclick="location.hash='#/'">← Today</button></div>
+  <div class="row"><button class="link" id="du-back" onclick="location.hash=tdHome()">← Today</button></div>
   <div id="du-main"></div>
   <div class="row" id="du-controls" hidden>
     <button class="grow secondary" id="du-hear">▶ Native</button>
@@ -337,11 +341,14 @@
   <div id="du-status" class="status"></div>
 </section>
 <section id="done" hidden><div id="done-main"></div></section>
+<!-- Exercises: every exercise, on any sound (today.js) -->
+<section id="exercises" hidden><div id="ex-main"></div></section>
 <!-- Developer tools: what isn't part of the app yet -->
 <section id="home" hidden>
   <h2>Developer tools</h2>
   <div class="levels">
     <a class="level" href="#/accent"><span class="icon">🍩</span><h3>Your accent</h3><p>Read one paragraph: what your accent is made of</p></a>
+    <a class="level" href="#/exercises"><span class="icon">🏋️</span><h3>Exercises</h3><p>Every exercise, on any sound, at will</p></a>
     <a class="level" href="#/vowels"><span class="icon">🎯</span><h3>Vowels</h3><p>Live vowel chart</p></a>
     <a class="level" href="#/diphthongs"><span class="icon">🌊</span><h3>Diphthongs</h3><p>Live vowel movement</p></a>
     <a class="level" href="#/lab"><span class="icon">🔬</span><h3>Lab</h3><p>Say a word or a phrase: every part of your accent</p></a>
