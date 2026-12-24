@@ -4,11 +4,54 @@ Hear how foreign you sound, why, and what the fix sounds like in your own voice.
 
 Record a phrase. schwazzle compares it with a native reference saying the same words and tells you:
 
-- **how foreign** it sounds: one accent score, e.g. "93% Spanish";
+- **how native** it sounds: one score from 0 to 100, fitted to how American listeners rate accents;
 - **why**: which sounds, and which features of them (vowel quality, duration, pitch, rhythm), pull the score;
 - **what the fix sounds like**: your own recording, corrected toward the reference.
 
 Praat has the measurements but no score; accent apps have the score but no explanation. schwazzle joins the two.
+
+<!-- status:start -->
+## Where it stands (December 2026)
+
+*Written by `bench/fit.py` each time the score is fitted.*
+
+![How well the score agrees with American listeners](docs/status.png)
+
+**Does the score rank learners the way American listeners do?** Tested on 265 learners and 30 American natives reading “Please call Stella” (Speech Accent Archive), rated 1 to 7 by 1,143 American listeners (Wieling et al. 2014). Every speaker is scored by a fit that never saw them.
+
+- **82% of pairs of learners** come out in the listeners' order (50% would be a coin toss).
+- **Correlation r = 0.79** with the listeners' ratings (1: same order and spacing, 0: no relation); rank correlation ρ = 0.82.
+- **Natives:** the median native scores 75; one in ten scores below 46. The listeners put every American native near the top, so this is the weakest point.
+
+**What the score is made of** (its share of a learner's gap to native, and how well that measure alone ranks learners, ρ):
+
+- Vowels: 30% (ρ alone 0.84)
+- Consonants: 23% (ρ alone 0.76)
+- Connected speech: 17% (ρ alone 0.64)
+- Rhythm: 8% (ρ alone 0.52)
+- Pace: 8% (ρ alone 0.48)
+- Pauses: 7% (ρ alone 0.54)
+- Intonation: 5% (ρ alone 0.51)
+- Word stress: 2% (ρ alone 0.23)
+<!-- status:end -->
+
+## What's built
+
+- **First visit:** read “Please call Stella”, get the score, where you sit among natives,
+  a donut of what your accent is made of, and per dimension the places it showed, with
+  ▶ You and ▶ Native for each.
+- **Today:** one focus a week, the one low-level habit that costs you most, with its
+  exercises.
+- **Exercises:** vowels on a live chart (the server measures the microphone as you speak);
+  consonants as a confirm round (is the swap a habit?) then a duel of word pairs (very and
+  berry), the recognizer judging which word it heard.
+- **Lab:** one timeline per speaker (spectrogram, pitch, formants, words and sounds) with a
+  tab per part of the accent, you and the native side by side.
+- **Bench:** the score checked against listeners (above), every bench speaker playable.
+- **Access:** a private link per person through a tunnel to the server on the owner's Mac.
+
+Not built yet: exercises for word stress, rhythm, intonation, pace, pauses and connected
+speech (mocked up in reports/journey), accounts, an iPhone app.
 
 ## Pipeline
 

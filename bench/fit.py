@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 import yaml
 
-from bench import corpus, rated
+from bench import corpus, rated, status
 from bench.corpus import CACHE
 from schwazzle import distance, scoring
 from schwazzle.accent import DEFAULT
@@ -81,6 +81,7 @@ def main(code: str = DEFAULT) -> scoring.Model:
     }
     path.write_text(head + yaml.safe_dump(kept, sort_keys=False), encoding="utf-8")
     print(path, kept["fitted"])
+    status.write(model, samples())
     return model
 
 
