@@ -55,7 +55,7 @@ function drawBench() {
 // A scatter, each dot a speaker: full ticks, axis titles with units, the chart's title, and
 // r over the learners (natives all share one rating, so they would only inflate it).
 function benchScatter(pts) {
-  const W = 520, H = 400, L = 48, B = 46, T = 34, R = 12, score = bench.view === "score";
+  const W = 360, H = 330, L = 40, B = 42, T = 44, R = 8, score = bench.view === "score";
   const dim = bench.data.dimensions.find((m) => m.id === bench.view);
   const ys = score ? [0, 20, 40, 60, 80, 100] : niceTicks(0, Math.max(...pts.map((p) => p.y), 1), 5);
   const y1 = ys.at(-1), X = (v) => L + v / 100 * (W - L - R), Y = (v) => H - B - v / y1 * (H - B - T);
@@ -71,10 +71,10 @@ function benchScatter(pts) {
   }
   const title = score ? "The score against the listeners" : `${dim.name} alone against the listeners`;
   const alone = score ? "" : `, ρ = ${(bench.data.alone[bench.view] ?? NaN).toFixed(2)}`;
-  s += `<text x="${L}" y="18" style="font-size:14px;font-weight:700;fill:${C.fg}">${esc(title)}</text>`;
-  s += `<text x="${W - R}" y="18" text-anchor="end" style="font-size:12px;fill:${C.fg}">learners r = ${Number.isNaN(r) ? "–" : r.toFixed(2)}${alone}</text>`;
+  s += `<text x="${L - 34}" y="14" style="font-size:14px;font-weight:700;fill:${C.fg}">${esc(title)}</text>`;
+  s += `<text x="${L - 34}" y="30" style="font-size:12px;fill:${C.muted}">learners r = ${Number.isNaN(r) ? "–" : r.toFixed(2)}${alone}</text>`;
   s += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" style="font-size:11.5px;fill:${C.fg}">American listeners' rating (%)</text>`;
-  const yTitle = score ? "Schwazzle score (%)" : `${dim.name}: distance from the model (native spreads)`;
+  const yTitle = score ? "Schwazzle score (%)" : "distance (native spreads)";
   s += `<text transform="translate(13 ${(Y(0) + Y(y1)) / 2}) rotate(-90)" text-anchor="middle" style="font-size:11.5px;fill:${C.fg}">${esc(yTitle)}</text>`;
   const legend = Object.entries(BENCH_GROUP).map(([g, n]) => `<span><i style="background:${benchColor(g)}"></i>${n}</span>`).join("");
   return `<div class="bench-chart"><svg viewBox="0 0 ${W} ${H}">${s}</svg>
@@ -95,7 +95,7 @@ function benchRow(s) {
   const lang = s.language && s.language !== "english" ? `, ${esc(s.language)}` : "";
   return `<div><b>${esc(s.speaker)}</b> <span class="muted small">${esc(BENCH_GROUP[s.group])}${lang}</span></div>
     <div class="bench-bars"><span class="small muted">Listeners</span>${bar(s.rating, C.muted)}<span class="small muted">Score</span>${bar(s.score, benchColor(s.group))}</div>
-    ${s.attempt ? `<div class="row"><button class="secondary grow" data-play="${esc(s.attempt)}">▶ Listen</button><button class="secondary grow" data-lab="${esc(s.speaker)}">Open in the Lab</button></div>` : ""}`;
+    ${s.attempt ? `<div class="row bench-acts"><button class="secondary" data-play="${esc(s.attempt)}">▶ Listen</button><button class="secondary" data-lab="${esc(s.speaker)}">Open in the Lab</button></div>` : ""}`;
 }
 
 function benchBind(box) {
