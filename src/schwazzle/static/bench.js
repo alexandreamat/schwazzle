@@ -70,9 +70,8 @@ function benchScatter(pts) {
     s += `<circle data-pick="${esc(p.s.speaker)}" cx="${cx}" cy="${cy}" r="10" fill="transparent" style="cursor:pointer"><title>${esc(p.s.speaker)}</title></circle>`;
   }
   const title = score ? "The score against the listeners" : `${dim.name} alone against the listeners`;
-  const alone = score ? "" : `, ρ = ${(bench.data.alone[bench.view] ?? NaN).toFixed(2)}`;
   s += `<text x="${L - 34}" y="14" style="font-size:14px;font-weight:700;fill:${C.fg}">${esc(title)}</text>`;
-  s += `<text x="${L - 34}" y="30" style="font-size:12px;fill:${C.muted}">learners r = ${Number.isNaN(r) ? "–" : r.toFixed(2)}${alone}</text>`;
+  s += `<text x="${L - 34}" y="30" style="font-size:12px;fill:${C.muted}">learners r = ${Number.isNaN(r) ? "–" : r.toFixed(2)}</text>`;
   s += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" style="font-size:11.5px;fill:${C.fg}">American listeners' rating (%)</text>`;
   const yTitle = score ? "Schwazzle score (%)" : "distance (native spreads)";
   s += `<text transform="translate(13 ${(Y(0) + Y(y1)) / 2}) rotate(-90)" text-anchor="middle" style="font-size:11.5px;fill:${C.fg}">${esc(yTitle)}</text>`;

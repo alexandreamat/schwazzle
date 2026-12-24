@@ -11,6 +11,6 @@ from schwazzle import benchview
 def test_load(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="bench.fit"):
         benchview.load(tmp_path)
-    d = {"fitted": {"r": 0.8}, "spread": {"vowels": 0.1}, "alone": {}, "speakers": []}
+    d = {"fitted": {"r": 0.8}, "spread": {"vowels": 0.1}, "speakers": []}
     (tmp_path / "fit.json").write_text(json.dumps(d), encoding="utf-8")
     assert benchview.load(tmp_path) == d

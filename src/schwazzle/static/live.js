@@ -1032,7 +1032,16 @@ async function openInLab(d, back) {
   await Promise.all([decode(d.reference.audio_url), decode(d.you.audio_url)]);
   showScreen("drill");
   drill.visit += 1;
+  // the Lab's picker set to this text, so it stays consistent when you move on from here
+  drill.state[drill.kind] = { item: $("drill-item").value, own: $("drill-own").value, text: drill.text };
   drill.kind = "phrases";
+  listDrillItems("phrases");
+  const same = Object.values(items).find((it) => it.text === d.text && hasSentence(it));
+  $("drill-item").value = same ? same.id : "own";
+  $("drill-own").value = same ? "" : d.text;
+  $("drill-own").hidden = !!same;
+  $("drill-item").dataset.ready = "1";
+  for (const b of $("drill-mode").querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", b.dataset.mode === "phrases");
   drill.text = d.text;
   drill.ref = d.reference;
   drill.prev = null;

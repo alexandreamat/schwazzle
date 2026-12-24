@@ -141,5 +141,5 @@ def _speakers(model: scoring.Model, samples: Sequence[Sample]) -> None:
         if y is not None
     ]
     fitted = {k: v for k, v in model.fitted.items() if k != "left_out"}
-    out = {"fitted": fitted, "spread": model.spread, "alone": _alone(samples)}
+    out = {"fitted": fitted, "spread": model.spread}
     (CACHE / "fit.json").write_text(json.dumps(out | {"speakers": speakers}), encoding="utf-8")

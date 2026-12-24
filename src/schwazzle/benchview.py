@@ -16,8 +16,8 @@ FOLDER = Path(os.environ.get("SCHWAZZLE_BENCH") or Path.home() / ".cache" / "sch
 
 
 def load(folder: Path = FOLDER) -> dict[str, Any]:
-    """fit.json as bench/fit.py wrote it: `fitted` (how well), `spread` (σ per dimension),
-    `alone` (each dimension's agreement with the listeners on its own) and `speakers`."""
+    """fit.json as bench/fit.py wrote it: `fitted` (how well), `spread` (σ per dimension) and
+    `speakers`."""
     path = folder / "fit.json"
     if not path.exists():
         raise ValueError(f"No bench results here yet: run uv run python -m bench.fit ({path}).")
