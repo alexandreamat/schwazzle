@@ -1422,11 +1422,6 @@ window.addEventListener("resize", () => {
 for (const a of document.querySelectorAll("audio")) {
   a.addEventListener("play", () => { stopSpan(); for (const b of document.querySelectorAll("audio")) if (b !== a) b.pause(); });
 }
-for (const [id, who] of [["p-ref", "ref"], ["p-you", "you"]]) {
-  const a = $(id);
-  a.addEventListener("playing", () => startPlayhead(who, () => a.currentTime));
-  for (const ev of ["pause", "ended", "emptied"]) a.addEventListener(ev, () => stopPlayhead(who));
-}
 
 // once every script below has run (live.js, habits.js...): init uses them
 addEventListener("DOMContentLoaded", () => init().catch((e) => showError(visibleStatus(), "Could not load the practice list: " + e.message, e.code)));
