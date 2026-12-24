@@ -11,8 +11,8 @@ sound and feature, resynthesize the fix. Plan and pipeline: README.md.
   (FastAPI) and the one page (`static/index.html` with the shared basics: recording,
   playing, vowel colors, the measurement views; `static/live.js` with the screens, live
   vowels and the Lab's recording; `static/lab.js` with the Lab's timeline and its tabs per
-  part of the accent; `static/accent.js` the accent test; `static/today.js` Today and the
-  exercises; `static/habits.js` the Accentometer; `static/bench.js` the bench page;
+  part of the accent; `static/accent.js` the result screen (score and makeup) and the old one-paragraph test;
+  `static/today.js` Today and the exercises; `static/habits.js` the Accentometer, the test; `static/bench.js` the bench page;
   plain JS, shared globals) only pass input and show output. Live analysis is server-side
   too: the page streams the microphone over a WebSocket and live.py measures it.
   Results are dataclasses with a JSON-ready `to_dict()`.

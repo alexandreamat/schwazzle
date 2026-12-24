@@ -27,7 +27,12 @@
 session:
   words_per_line: 6
   sentences_from: [Harvard sentences, Passages]  # repertoire groups, split; and sentences.yaml
-  lines: 30  # a session ends after this many lines, decided or not
+  lines: 40  # a session ends after this many lines, sure or not
+  # The session's score (the lines pooled) is sure when its 80% band is this narrow (points),
+  # after min_lines lines at least: then the session ends. The owner's sessions reach it
+  # after about 30 lines.
+  band: 12
+  min_lines: 10
   confidence: 0.95  # how sure, for found or cleared, at the start (it eases as lines are read)
   min_items: 5
   tolerance: 0.25  # default for every habit

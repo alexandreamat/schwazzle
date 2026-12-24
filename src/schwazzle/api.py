@@ -220,6 +220,12 @@ class LineResult:
     recognized: bool = False  # the phone recognizer ran on it
     observations: tuple[habits.Observation, ...] = ()
     error: str = ""
+    # the score's measures of the line, pooled with the others' for the session's score: each
+    # dimension's raw distance and chances, and its findings (distance.py); a list of words
+    # shows fewer dimensions
+    measures: distance.Counted | None = None
+    findings: dict[str, list[dict[str, Any]]] | None = None
+    listed: bool = False
 
     def to_dict(self, *, observations: bool = True) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -232,6 +238,9 @@ class LineResult:
         }
         if observations:
             d["observations"] = [o.to_dict() for o in self.observations]
+            d["measures"] = self.measures
+            d["findings"] = self.findings
+            d["listed"] = self.listed
         return d
 
     @classmethod
@@ -244,6 +253,9 @@ class LineResult:
             bool(d["recognized"]),
             tuple(habits.Observation.from_dict(o) for o in d.get("observations", [])),
             str(d["error"]),
+            {k: (v[0], int(v[1])) for k, v in d["measures"].items()} if d.get("measures") else None,
+            d.get("findings"),
+            bool(d.get("listed", False)),
         )
 
 
@@ -312,18 +324,31 @@ class HabitsSession:
     lines: tuple[LineResult, ...]  # the lines analyzed so far, in reading order
     standings: tuple[habits.Standing, ...]
     confidence: float  # how sure, to decide a habit
+    # the lines pooled into one score (distance.pool): its grade and makeup, as a take's,
+    # and its 80% band (resampling the lines); None before a line is measured
+    score: dict[str, Any] | None = None
+    sure: bool = False  # the band narrow enough (habits.yaml, session)
+    # what makes the score sure (habits.yaml, session): its band (points) and lines read
+    band: float = 0.0
+    min_lines: int = 0
 
     @property
     def finished(self) -> bool:
-        """Every habit seen decided, or the last line read."""
+        """The score sure, or the last line read."""
         return self.progress == 100
 
     @property
     def progress(self) -> int:
-        """How far the session is, in percent: the share of lines read, or of habits
-        decided if that is more."""
-        decided = sum(s.state in habits.DECIDED for s in self.standings) / len(self.standings)
-        return math.floor(100 * min(1, max(decided, len(self.lines) / self.length)))
+        """How far the session is, in percent: the share of lines read, or how near the
+        score is to sure (lines read, then its band narrowing) if that is more; 100 once
+        sure."""
+        if self.sure or len(self.lines) >= self.length:
+            return 100
+        near = 0.0
+        if self.score and self.min_lines:
+            low, high = self.score["band"]
+            near = min(len(self.lines) / self.min_lines, self.band / max(high - low, 1e-9))
+        return math.floor(100 * min(0.99, max(near, len(self.lines) / self.length)))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -337,6 +362,8 @@ class HabitsSession:
             "habits": [s.to_dict() for s in self.standings],
             "finished": self.finished,
             "confidence": self.confidence,
+            "score": self.score,
+            "sure": self.sure,
         }
 
 
@@ -345,6 +372,7 @@ _ORDER["unreliable"] = 6
 # A habits session's plan starts with FIRST_LINES and grows as you read (habits_more), up
 # to PLAN_LINES, more than anyone reads in one.
 FIRST_LINES, PLAN_LINES = 6, 120
+BOOTSTRAP = 200  # resamples of a session's lines, for its score's band
 SENTENCE_WORDS = 3  # an attempt of this many words or more counts as a sentence, for habits
 
 
@@ -733,24 +761,75 @@ class Practice:
         except AttemptError as e:
             result = LineResult(index, error=str(e))
         else:
-            c = attempt.comparison
-            found = habits.observe(
-                self.accent.habits, line, c, attempt.reference.analysis, attempt.you.analysis,
-                c.accent,
-            )  # fmt: skip
-            result = LineResult(
-                index,
-                attempt.id,
-                attempt.you.audio,
-                attempt.reference.audio,
-                any(p.heard is not None for p in c.pairs),
-                tuple(found),
-            )
+            result = self._line_result(index, line, attempt)
         target = folder / f"line-{index}.json"
         part = target.with_suffix(".part")
         part.write_text(json.dumps(result.to_dict()), encoding="utf-8")
         part.replace(target)
         return self.habits_status(session_id)
+
+    def _line_result(self, index: int, line: habits.Line, attempt: Attempt) -> LineResult:
+        c = attempt.comparison
+        found = habits.observe(
+            self.accent.habits, line, c, attempt.reference.analysis, attempt.you.analysis,
+            c.accent,
+        )  # fmt: skip
+        measures = distance.explain(c)
+        return LineResult(
+            index,
+            attempt.id,
+            attempt.you.audio,
+            attempt.reference.audio,
+            any(p.heard is not None for p in c.pairs),
+            tuple(found),
+            measures=distance.counted(measures),
+            findings=distance.findings(measures, c),
+            listed=line.kind == "words",
+        )
+
+    def _measured(self, folder: Path, plan: Sequence[habits.Line], r: LineResult) -> LineResult:
+        """A line read before lines kept the score's measures, measured now and kept."""
+        if r.measures is not None or not r.attempt or r.error:
+            return r
+        try:
+            r = self._line_result(r.index, plan[r.index], self.reanalyze(r.attempt))
+        except (Problem, UnknownAttempt, OSError):
+            return r
+        target = folder / f"line-{r.index}.json"
+        part = target.with_suffix(".part")
+        part.write_text(json.dumps(r.to_dict()), encoding="utf-8")
+        part.replace(target)
+        return r
+
+    def _session_score(
+        self, session_id: str, lines: Sequence[LineResult], band: float, min_lines: int
+    ) -> tuple[dict[str, Any] | None, bool]:
+        """The lines pooled into one score (distance.pool), with its makeup and its 80% band
+        from resampling the lines (BOOTSTRAP times, the same each time); and whether it is
+        sure: the band at most `band` points wide after `min_lines` lines."""
+        model = self.accent.scoring
+        read = [r for r in lines if r.measures is not None]
+        if model is None or not read:
+            return None, False
+        counts = [(r.measures or {}, r.listed) for r in read]
+        grade = model.grade(distance.pool(counts), distance.tree())
+        rng = random.Random(session_id)
+        scores = [
+            model.grade(distance.pool([rng.choice(counts) for _ in counts]), distance.tree())[
+                "score"
+            ]
+            for _ in range(BOOTSTRAP)
+        ]
+        low, high = (float(x) for x in np.percentile(scores, [10, 90]))
+        found = [(r.index, r.findings or {}) for r in read]
+        score = {
+            "grade": grade,
+            "makeup": distance.pooled_makeup(grade, found),
+            "dimensions": distance.to_dict(),
+            "band": [round(low, 1), round(high, 1)],
+            "lines": len(read),
+        }
+        return score, len(read) >= min_lines and high - low <= band
 
     def habits_vowels(self, session_id: str) -> SessionVowels:
         """Every vowel read so far in a habits session, yours and the native voice's on the
@@ -819,6 +898,8 @@ class Practice:
             ),
             key=lambda r: r.index,
         )
+        plan = tuple(habits.Line(**x) for x in saved["plan"])
+        lines = [self._measured(folder, plan, r) for r in lines]
         seen: dict[str, list[tuple[int, habits.Observation]]] = {}
         for r in lines:
             for o in r.observations:
@@ -839,16 +920,21 @@ class Practice:
             for h in self.accent.habits
         ]
         standings.sort(key=lambda s: (_ORDER[s.state], -s.p))
+        score, sure = self._session_score(session_id, lines, session.band, session.min_lines)
         return HabitsSession(
             session_id,
             saved["voice"],
             tuple(saved["mergers"]),
-            tuple(habits.Line(**x) for x in saved["plan"]),
+            plan,
             float(saved["started"]),
             session.lines,
             tuple(lines),
             tuple(standings),
             confidence,
+            score,
+            sure,
+            session.band,
+            session.min_lines,
         )
 
     def _session_folder(self, session_id: str) -> Path:

@@ -271,7 +271,7 @@
   .hb-cheer { margin: 8px 0 0; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 1rem; }
   .hb-cheer b { font-size: 1.2rem; }
   .hb-queue { margin: 2px 0 0; }
-  .hb-intro { display: flex; justify-content: center; margin: 48px 0; }
+  .hb-intro { display: flex; flex-direction: column; align-items: center; gap: 24px; margin: 24px 0 48px; text-align: center; }
   .hb-intro button { font-size: 1.3rem; padding: 20px 40px; border-radius: 16px; }
   .hb-bar, .hb-p { display: block; height: 8px; border-radius: 4px; background: var(--meter); overflow: hidden; }
   .hb-bar { height: 12px; border-radius: 6px; }
@@ -347,12 +347,12 @@
 <section id="home" hidden>
   <h2>Developer tools</h2>
   <div class="levels">
-    <a class="level" href="#/accent"><span class="icon">🍩</span><h3>Your accent</h3><p>Read one paragraph: what your accent is made of</p></a>
+    <a class="level" href="#/accent"><span class="icon">🍩</span><h3>Your accent, one paragraph</h3><p>The old test: “Please call Stella” read once</p></a>
     <a class="level" href="#/exercises"><span class="icon">🏋️</span><h3>Exercises</h3><p>Every exercise, on any sound, at will</p></a>
     <a class="level" href="#/vowels"><span class="icon">🎯</span><h3>Vowels</h3><p>Live vowel chart</p></a>
     <a class="level" href="#/diphthongs"><span class="icon">🌊</span><h3>Diphthongs</h3><p>Live vowel movement</p></a>
     <a class="level" href="#/lab"><span class="icon">🔬</span><h3>Lab</h3><p>Say a word or a phrase: every part of your accent</p></a>
-    <a class="level" href="#/habits"><span class="icon">🧭</span><h3>Accentometer</h3><p>Read until it knows your habits</p></a>
+    <a class="level" href="#/habits"><span class="icon">🧭</span><h3>Accentometer</h3><p>The test: read line after line until your score is sure</p></a>
     <a class="level" href="#/bench"><span class="icon">⚖️</span><h3>Bench</h3><p>Does the score rank speakers as American listeners did?</p></a>
   </div>
 </section>
@@ -385,8 +385,8 @@
 
 <!-- Accentometer: the habits session (habits.js) -->
 <section id="habits" hidden>
-  <h2>Accentometer</h2>
-  <div id="hb-intro" class="hb-intro"><button id="hb-start">● Start reading</button></div>
+  <h2>How native do you sound?</h2>
+  <div id="hb-intro" class="hb-intro"><p class="small muted">Read each line out loud, then tap Next line. It stops once your score is sure: about two minutes.</p><button id="hb-start">● Start reading</button></div>
   <div id="hb-reader" hidden>
     <div class="card hb-card"><p class="hb-now" id="hb-now"></p></div>
     <div class="hb-dock">

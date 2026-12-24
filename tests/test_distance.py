@@ -1,6 +1,7 @@
 """Distances from the native model (distance.py)."""
 
 from dataclasses import replace
+from typing import Any
 
 import pytest
 from conftest import SAMPLE_TEXTGRID, SAMPLE_WAV
@@ -166,3 +167,31 @@ def test_the_makeup_shares_the_gap_and_groups_what_was_heard(sample: Analysis) -
     )
     (f,) = m["dimensions"]["consonants"]["findings"]
     assert f["heard"] == "[x]" and f["count"] == f["of"] == counts[sound]
+
+
+def test_pool_weighs_lines_by_their_chances() -> None:
+    a: distance.Counted = {"vowels": (0.5, 2), "pace": (1.0, 10)}
+    b: distance.Counted = {"vowels": (0.0, 6), "pace": (0.0, 10)}
+    pooled = distance.pool([(a, False), (b, True)])
+    assert pooled["vowels"] == 1 / 8  # 1 hit over 8 vowels
+    assert pooled["pace"] == 1.0  # a list of words has no pace
+    assert pooled["rhythm"] is None
+
+
+def test_pooled_makeup_is_sure_of_what_recurs() -> None:
+    grade = {"dimensions": {d.id: {"cost": 1.0, "typical": 0.0} for d in distance.DIMENSIONS}}
+
+    def finding(heard: str) -> dict[str, Any]:
+        row = {"cells": ["red", "/ɹ/", heard], "hit": True, "you": [0, 1], "ref": [0, 1]}
+        return {"expected": "/ɹ/", "heard": heard, "count": 1, "of": 2, "rows": [row]}
+
+    lines = [
+        (0, {"consonants": [finding("[w]")]}),
+        (3, {"consonants": [finding("[w]"), finding("[l]")]}),
+    ]
+    m = distance.pooled_makeup(grade, lines)
+    w, other = m["dimensions"]["consonants"]["findings"]
+    assert (w["heard"], w["count"], w["of"], w["lines"], w["sure"]) == ("[w]", 2, 4, 2, True)
+    assert [r["line"] for r in w["rows"]] == [0, 3]
+    assert not other["sure"]
+    assert [h["heard"] for h in m["habits"] if h["dimension"] == "consonants"] == ["[w]"]

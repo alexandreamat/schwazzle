@@ -31,28 +31,37 @@ would, splits the score into the parts of an accent, and shows where each part s
 
 ## What's built
 
-- **Your accent** (the test): read “Please call Stella”, get the score, where you sit among
-  natives, a donut of what your accent is made of, and per dimension the places it showed,
-  each with ▶ You and ▶ Native. Learn more shows how the score works and opens the take in the
-  Lab.
+- **The test** (Accentometer): read line after line, random words then a sentence, until
+  the score is sure (its 80% band 12 points wide, usually about 30 lines). The lines are
+  pooled into one take's worth: each dimension over all its chances (a list of words counts
+  for the sounds and word stress only). Then the score, where you sit among natives, a donut
+  of what your accent is made of, and per dimension the places it showed, each with ▶ You and
+  ▶ Native: only what showed in two lines or more, one-off slips left out. The habits it
+  detected come after, secondary.
+- **Your accent, one paragraph**: the old test, “Please call Stella” read once; Learn more
+  opens the take in the Lab.
 - **Today**: one focus a week, the one low-level habit that costs you most, with its
   exercises and a weekly test.
 - **Exercises**: vowels and diphthongs on a live chart (the server measures the microphone
   as you speak); a consonant said as another, as a confirm round (is it a habit? five words)
-  then a duel of word pairs (very and berry: the recognizer judges which word it heard).
+  then a duel of word pairs (very and berry: the recognizer judges which word it heard). The
+  Exercises panel runs any of them on any sound, and phrases checked on any other part.
 - **Lab**: say a word or a phrase; one timeline per speaker (spectrogram, pitch, formants,
   words and sounds) and a tab per part of the accent, you and the native side by side, and
   your take corrected toward the native's.
-- **Accentometer**: read line after line until it knows your habits.
 - **Bench**: the score against the listeners, every speaker playable and openable in the Lab.
 - **Access**: a private link per person, through a tunnel to the server on the owner's Mac.
 
 Not built yet: exercises for word stress, rhythm, intonation, pace, pauses and connected
 speech (mockups in `reports/journey`), accounts, an iPhone app.
 
-**Next** (owner, 2026-12-23): “Please call Stella” fitted and validated the score; the test
-moves to the Accentometer (targeted lines, read until the measures are sure), keeping the
-score and its makeup, habits in the background, and only examples the measures are sure of.
+Why the test moved (owner, 2026-12-23; checked 2026-12-24): “Please call Stella” fitted and
+validated the score, and the same score holds on short lines. Stella cut into its five
+sentences, each scored alone and pooled, gives r .98 with the whole passage's score and ρ .80
+with the listeners (.82 whole; 121 learners); natives stay near (median 70 against 75). On
+300 speechocean762 sentences it agrees with the experts at ρ .82, sentence by sentence. The
+owner's five Accentometer sessions, each on other lines, gave 39 to 43; single readings of
+Stella ranged from 22 to 62.
 
 ## How the score works
 

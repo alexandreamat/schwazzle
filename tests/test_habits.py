@@ -237,6 +237,14 @@ def test_session(practice: Practice, fakes: Fakes, tmp_path: Path) -> None:
     assert (th.chances, th.hits, th.state) == (1, 1, "checking")
     assert th.examples[0].observation.detail == "[s]"
     assert s.standings[0].habit.id == "th"  # most likely yours first
+    # the session's score: the line's measures pooled, a band, the makeup's findings by line
+    assert s.lines[0].measures and s.lines[0].listed is False
+    assert s.score is not None and not s.sure
+    low, high = s.score["band"]
+    assert low <= s.score["grade"]["score"] <= high
+    rows = [r for f in s.score["makeup"]["dimensions"]["consonants"]["findings"] for r in f["rows"]]
+    assert rows and all(r["line"] == 1 for r in rows)
+    assert not any(h["expected"] for h in s.score["makeup"]["habits"])  # one line: none sure
 
     silent = tmp_path / "silent.wav"
     with wave.open(str(silent), "wb") as w:

@@ -1,6 +1,7 @@
-// Accentometer: you read line after line (random words, then a sentence, and so on)
-// while the microphone streams; each line is sent for analysis as soon as you move on, and
-// the server keeps the evidence for every habit. Shares the page's globals (index.html,
+// Accentometer, the test: you read line after line (random words, then a sentence, and so
+// on) while the microphone streams; each line is sent for analysis as soon as you move on.
+// The server pools the lines into one score and stops you once it is sure (its band narrow
+// enough); the result is shown as Your accent's (accent.js), the habits it detected beside. Shares the page's globals (index.html,
 // live.js): $, api, esc, accent, startLive, stopLive, live, decode, playSpan, mergersSetting.
 
 const hb = {
@@ -13,6 +14,9 @@ const hb = {
   reading: false,
   timer: null,
   vowels: null, vowelsFor: "", vowelPick: null,  // every vowel read so far, the one shown
+  keep: false,  // open the session as it is (its habits and vowels), not a new one
+  result: false,  // show the result once the lines still being analyzed are in
+  tested: "",  // the session already kept as a test (today.js)
 };
 // The plan grows as you read, chosen for the habits still undecided: when no more than AHEAD
 // lines are left after the one being read, the server is asked for more.
@@ -31,8 +35,9 @@ const STATE_TEXT = {
 // a part of the accent's name (anatomy.yaml), lower case, for the chip beside a habit
 const partName = (id) => (accent?.parts?.find((p) => p.id === id)?.name || id).toLowerCase();
 
-function openHabits() {  // afresh each time: no old session
+function openHabits() {  // afresh each time, unless coming back to the session's habits
   showScreen("habits");
+  if (hb.keep && hb.session) { hb.keep = false; renderHabits(); return shown(); }
   hb.session = null;
   hb.vowels = null; hb.vowelsFor = ""; hb.vowelPick = null;
   $("hb-vowels").innerHTML = "";
@@ -56,7 +61,7 @@ LAST.habits = async (take, status) => {
   hb.vowels = null; hb.vowelsFor = ""; hb.vowelPick = null;
   $("hb-start").textContent = "● Start a new session";
   setStatus(status, "");
-  renderHabits();
+  if (hb.session.score) hbResult(); else renderHabits();
 };
 
 $("hb-start").addEventListener("click", async () => {
@@ -165,6 +170,7 @@ async function sendLine(index, chunks, type) {
     hb.pending--;
     renderHabits();
     tick();
+    if (hb.result && !hb.pending) hbResult();
   }
 }
 
@@ -190,6 +196,25 @@ function hbStop() {
   $("hb-intro").hidden = false;
   $("hb-start").textContent = "● Start a new session";
   renderHabits();
+  // the result, once the lines still being analyzed are in
+  hb.result = true;
+  if (!hb.pending) setTimeout(() => { if (hb.result && !hb.pending) hbResult(); }, 900);
+  else waiting($("hb-status"), "Analyzing your last lines…");
+}
+
+// The session's score and what it is made of, on Your accent's screen; kept as this week's
+// test (today.js). A session without a score (no line measured) shows its habits only.
+function hbResult() {
+  hb.result = false;
+  if ($("habits").hidden) return;  // left while the last lines were analyzed
+  const s = hb.session;
+  setStatus($("hb-status"), "");
+  if (!s?.score) return renderHabits();
+  acc.result = { ...s.score, session: s };
+  acc.view = null; acc.open = null; acc.info = null;
+  if (hb.tested !== s.id && s.finished) { hb.tested = s.id; tdTestDone(acc.result); }
+  location.hash = "#/accent";
+  if (!$("accent").hidden) drawAccent();
 }
 
 // Stops reading once the session is done (every habit decided, or its last line read), and
@@ -204,13 +229,13 @@ function tick() {
 // are shown at the end), how far, and a word of encouragement.
 function renderFooter() {
   const s = hb.session, pct = s.progress;
-  const count = (state) => s.habits.filter((h) => h.state === state).length;
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
   const cheer = pct < 10 ? "Good start: keep reading" : pct < 45 ? "Keep going" : pct < 60 ? "Halfway there"
     : pct < 85 ? "Keep going, you're doing great" : pct < 100 ? "Almost done" : "Done";
   const queue = hb.pending ? `analyzing ${n(hb.pending, "line", "lines")}…` : "";
-  const stat = (state, one, many) => { const k = count(state); return `<span class="${state}"><b>${k}</b>${k === 1 ? one : many}</span>`; };
-  $("hb-footer").innerHTML = `<div class="hb-stats">${stat("found", "accented speech habit", "accented speech habits")}${stat("occasional", "occasional mistake", "occasional mistakes")}</div>
+  const band = s.score?.band;
+  const stat = band ? `<span>Your score: <b>${Math.round(band[0])} to ${Math.round(band[1])}</b></span><span class="muted">narrowing down</span>` : `<span class="muted">Your score: measuring…</span>`;
+  $("hb-footer").innerHTML = `<div class="hb-stats">${stat}</div>
     <div class="hb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${Math.max(2, pct)}%"></i></div>
     <div class="hb-cheer"><span>${cheer}</span><b>${pct}%</b></div>${queue ? `<p class="hb-queue small muted">${queue}</p>` : ""}`;
 }

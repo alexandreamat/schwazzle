@@ -155,6 +155,8 @@ class Session:
     lines: int
     confidence: float
     min_items: int
+    band: float
+    min_lines: int
 
 
 @dataclass(frozen=True)
@@ -447,6 +449,8 @@ def _session(d: dict[str, Any], groups: tuple[Group, ...], own: list[str]) -> Se
         int(d["lines"]),
         float(d["confidence"]),
         int(d["min_items"]),
+        float(d["band"]),
+        int(d["min_lines"]),
     )
 
 

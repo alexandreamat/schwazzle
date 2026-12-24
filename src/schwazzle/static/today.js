@@ -52,9 +52,9 @@ async function openToday() {
   const s = tdStore(), box = $("today-main");
   if (!s.tests?.length) {
     box.innerHTML = `<div class="card td-start"><h2>How native do you sound?</h2>
-      <p>Read one short paragraph. You'll see what your accent is made of, and what to practice first.</p>
-      <button id="td-first" class="grow">Start: about 30 seconds</button></div>`;
-    $("td-first").addEventListener("click", () => { location.hash = "#/accent"; });
+      <p>Read a few lines out loud. You'll see what your accent is made of, and what to practice first.</p>
+      <button id="td-first" class="grow">Start: about two minutes</button></div>`;
+    $("td-first").addEventListener("click", () => { location.hash = "#/habits"; });
     return shown();
   }
   const f = s.focus, last = s.tests.at(-1), due = last.at + WEEK_MS - Date.now(), n = streak(s);
@@ -72,7 +72,7 @@ async function openToday() {
     <button class="card td-ex td-test" data-test><b>📋 Weekly test</b><span class="small muted">${due > 0 ? `in ${Math.ceil(due / 86400000)} day${due > 86400000 ? "s" : ""}` : "due now"}</span></button>`;
   for (const b of box.querySelectorAll("[data-ex]")) b.addEventListener("click", () => startExercise(b.dataset.ex));
   box.querySelector("[data-duel]")?.addEventListener("click", () => startDuel());
-  box.querySelector("[data-test]").addEventListener("click", () => { location.hash = "#/accent"; });
+  box.querySelector("[data-test]").addEventListener("click", () => { location.hash = "#/habits"; });
   shown();
 }
 const WORDS_N = 6, PHRASES_N = 6;

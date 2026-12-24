@@ -153,9 +153,20 @@ function drawAccent() {
 
 function nativeScore() { const g = acc.result.grade; return 100 / (1 + Math.pow(g.typical_total, g.slope)); }
 
+// An Accentometer session's result: the habits it detected, secondary to the score.
+function detectedHabits() {
+  const s = acc.result.session;
+  if (!s) return "";
+  const found = s.habits.filter((h) => h.state === "found");
+  return `<div class="card"><div class="small muted">We detected these habits</div>
+    ${found.length ? found.map((h) => `<div class="row acc-sp"><span>${esc(h.name)}</span><span class="small muted">${h.hits} of ${h.chances}</span></div>`).join("") : `<div class="small">None for sure.</div>`}
+    <button class="link small" id="acc-habits">Every habit and your vowels ›</button></div>`;
+}
+
 function againLink() { return `<button class="link" id="acc-again">Read again</button>`; }
 function bindAgain(box) {
   box.querySelector("#acc-again")?.addEventListener("click", () => {
+    if (acc.result?.session) { acc.result = null; location.hash = "#/habits"; return; }
     acc.result = null;
     $("acc-result").hidden = true;
     $("acc-read").hidden = false;
@@ -184,11 +195,13 @@ function drawReveal() {
   box.innerHTML = `
     <h2>Your accent</h2>
     <div class="acc-big">${Math.round(g.score)}<span>% native</span></div>
-    ${accScale(g.score, nativeScore())}
+    ${acc.result.band ? `<div class="small muted">Sure to within ${Math.round((acc.result.band[1] - acc.result.band[0]) / 2)} points: ${acc.result.lines} lines read</div>` : ""}
+    ${accScale(g.score, nativeScore(), acc.result.band)}
     <h3 class="acc-made">What your accent is made of ${infoButton("makeup")}</h3>
     ${infoText("makeup", "Each part's share of the distance between you and a typical native speaker. Tap a part.")}
     <div class="acc-donut">${accDonut(parts, g.score)}</div>
     ${cards || `<p class="small ontarget">✓ Nothing counted against you: you sound like a native.</p>`}
+    ${detectedHabits()}
     <div class="row acc-sp" style="margin-top:10px"><button class="link" id="acc-more">Learn more</button>${againLink()}</div>
     <div class="row">${cards ? `<button class="grow" id="acc-start">Start practicing</button>` : `<button class="grow secondary" id="acc-free">Nothing to fix: play any exercise</button>`}</div>`;
   for (const s of box.querySelectorAll("[data-slice],[data-part]")) {
@@ -204,6 +217,7 @@ function drawReveal() {
   $("acc-more").addEventListener("click", () => { acc.view = { learn: true }; drawAccent(); });
   $("acc-start")?.addEventListener("click", () => { location.hash = "#/"; });
   $("acc-free")?.addEventListener("click", () => { location.hash = "#/exercises"; });
+  $("acc-habits")?.addEventListener("click", () => { hb.keep = true; location.hash = "#/habits"; });
   bindAgain(box);
   bindInfo(box);
 }
@@ -228,11 +242,13 @@ function bindInfo(el) {
 }
 
 // You on a 0-100 line, with where native speakers land.
-function accScale(you, native) {
+// `band`: where the score surely is (an Accentometer session's), drawn around you.
+function accScale(you, native, band) {
   const W = 300, x = (v) => 8 + Math.max(0, Math.min(100, v)) / 100 * (W - 16);
   return `<svg viewBox="0 0 ${W} 50" style="width:100%;max-width:600px;display:block">
     <rect x="8" y="17" width="${W - 16}" height="8" rx="4" fill="${C.meter}"/>
     <rect x="${x(native)}" y="17" width="${x(100) - x(native)}" height="8" rx="4" fill="${C.native}"/>
+    ${band ? `<rect x="${x(band[0])}" y="13" width="${Math.max(2, x(band[1]) - x(band[0]))}" height="16" rx="8" fill="${C.fg}" opacity=".25"/>` : ""}
     <text x="${W - 8}" y="11" text-anchor="end" style="fill:${C.native};font-size:12px">natives</text>
     <circle cx="${x(you)}" cy="21" r="7.5" fill="${C.fg}"/>
     <text x="${x(you)}" y="45" text-anchor="middle" style="fill:${C.fg};font-size:12px">you</text>
@@ -269,7 +285,8 @@ function accDonut(parts, score) {
 function drawDimension(id) {
   const box = $("acc-result"), r = acc.result, t = accTree(), g = r.grade;
   const part = t.top(id), dim = t.tree.dimensions.find((d) => d.id === id);
-  const fs = t.m.dimensions[id]?.findings || [];
+  const all = t.m.dimensions[id]?.findings || [];
+  const fs = all.filter((f) => f.sure !== false), slips = all.length - fs.length;  // a session's one-off slips aren't examples
   const places = fs.flatMap((f) => f.rows.map((row) => ({ row, what: findingName(f, t.name(id)) })));
   const mine = g.dimensions[id]?.score;
   const habit = (t.m.habits || []).find((h) => h.dimension === id);
@@ -284,16 +301,19 @@ function drawDimension(id) {
       ? `<div class="card acc-place open"><div class="row acc-sp"><b>${esc(p.row.cells[0])}</b><span class="small bad-t">${esc(p.what)}</span></div>
           <div class="row" style="margin-top:8px"><button class="grow secondary" data-play="${i}" data-who="you">▶ You</button>${p.row.ref ? `<button class="grow secondary" data-play="${i}" data-who="ref">▶ Native</button>` : ""}</div></div>`
       : `<button class="card acc-place" data-place="${i}"><span class="row acc-sp"><span>${esc(p.row.cells[0])}</span><span class="small muted">▶ ›</span></span></button>`).join("")
-      : t.share(id) ? `<p class="small muted">Measured over the whole recording, not word by word.</p>` : `<p class="small ontarget">✓ Nothing here counted against you.</p>`}
+      : t.share(id) ? `<p class="small muted">${slips ? "Nothing here showed in more than one line." : "Measured over the whole recording, not word by word."}</p>` : `<p class="small ontarget">✓ Nothing here counted against you.</p>`}
+    ${slips && places.length ? `<p class="small muted">Not shown: ${slips} one-off ${slips === 1 ? "slip" : "slips"}, seen in one line only.</p>` : ""}
     ${habit ? `<div class="row" style="margin-top:10px"><button class="grow" id="acc-practice">Practice this</button></div>` : ""}
     <p class="small muted">Each dimension is one thing you can practice on its own.</p>`;
   box.querySelector("[data-back]").addEventListener("click", () => { acc.view = null; acc.place = 0; drawAccent(); });
   for (const b of box.querySelectorAll("[data-place]")) b.addEventListener("click", () => { acc.place = Number(b.dataset.place); drawDimension(id); shown(); });
   for (const b of box.querySelectorAll("[data-play]")) {
     b.addEventListener("click", () => {
-      const row = places[Number(b.dataset.play)].row, ref = b.dataset.who === "ref";
-      const span = ref ? row.ref : row.you, rec = ref ? r.reference : r.you;
-      if (span) playSpan(rec.audio_url, span[0] - 0.15, span[1] + 0.15, b, b.dataset.who);
+      const row = places[Number(b.dataset.play)].row, ref = b.dataset.who === "ref", span = ref ? row.ref : row.you;
+      // a session's row: in its line's recordings
+      const line = r.session?.lines.find((l) => l.index === row.line);
+      const url = line ? (ref ? line.ref_audio_url : line.you_audio_url) : (ref ? r.reference : r.you).audio_url;
+      if (span && url) decode(url).then(() => playSpan(url, span[0] - 0.15, span[1] + 0.15, b, b.dataset.who)).catch((e) => showError(visibleStatus(), e.message));
     });
   }
   $("acc-practice")?.addEventListener("click", () => {
@@ -317,9 +337,9 @@ function drawLearn() {
     <div class="card"><b>1.</b> Each dimension is measured in your recording and compared with how much natives vary on it.</div>
     <div class="card"><b>2.</b> Each counts by how well it alone predicts what American listeners hear.</div>
     <div class="card"><b>3.</b> The total becomes a score: a typical native gets ${Math.round(nativeScore())}.</div>
-    <button class="link" id="acc-lab">Open this take in the Lab: spectrograms, formants, every part ›</button>`;
+    ${acc.result.session ? `<div class="card"><b>4.</b> Every line you read counts by how much it holds; the band is where the score lands when the lines are drawn again at random, 8 times in 10.</div>` : `<button class="link" id="acc-lab">Open this take in the Lab: spectrograms, formants, every part ›</button>`}`;
   box.querySelector("[data-back]").addEventListener("click", () => { acc.view = null; drawAccent(); });
-  $("acc-lab").addEventListener("click", () => openInLab(acc.result, ["Back to your accent", () => { acc.view = { learn: true }; openAccent(); }]).catch((e) => showError(visibleStatus(), e.message, e.code)));
+  $("acc-lab")?.addEventListener("click", () => openInLab(acc.result, ["Back to your accent", () => { acc.view = { learn: true }; openAccent(); }]).catch((e) => showError(visibleStatus(), e.message, e.code)));
 }
 
 // A finding in words: a sound said as another, dropped, or added; else the dimension's words.

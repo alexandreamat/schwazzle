@@ -134,10 +134,13 @@ class Measure:
     steps: tuple[str, ...] = ()  # the calculation, with this take's numbers
     columns: tuple[str, ...] = ()
     rows: tuple[Row, ...] = ()
+    # what the raw distance is over (sounds, words, places): its weight when lines are pooled
+    chances: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "raw": None if self.raw is None else round(self.raw, 4),
+            "chances": self.chances,
             "steps": list(self.steps),
             "columns": list(self.columns),
             "rows": [r.to_dict() for r in self.rows],
@@ -202,10 +205,22 @@ def makeup(grade: dict[str, Any], measures: dict[str, Measure], c: Comparison) -
     of the whole gap. And each dimension's findings: the sounds or words it counted against
     you, grouped by what was heard (a sound said as another, in how many of its tokens), the
     most frequent first."""
+    return _makeup(grade, findings(measures, c))
+
+
+def findings(measures: dict[str, Measure], c: Comparison) -> dict[str, list[dict[str, Any]]]:
+    """Each dimension's findings in one take (makeup)."""
+    tokens = Counter(
+        _sound(p, c) for p in c.pairs if p.ref is not None and p.you is not None and p.checked
+    )
+    return {k: _findings(m, tokens) for k, m in measures.items()}
+
+
+def _makeup(grade: dict[str, Any], found: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
     gaps = {
         k: max(0.0, v["cost"] - v["typical"])
         for k, v in grade["dimensions"].items()
-        if k in measures  # a scoring fitted on other dimensions: only the shared ones
+        if k in found  # a scoring fitted on other dimensions: only the shared ones
     }
     whole = sum(gaps.values())
 
@@ -213,12 +228,8 @@ def makeup(grade: dict[str, Any], measures: dict[str, Measure], c: Comparison) -
         return round(g / whole, 4) if whole > 0 else 0.0
 
     groups = {g: sum(gaps[d] for d in ds if d in gaps) for g, ds in tree().items()}
-    tokens = Counter(
-        _sound(p, c) for p in c.pairs if p.ref is not None and p.you is not None and p.checked
-    )
     dims = {
-        k: {"gap": round(x, 4), "share": share(x), "findings": _findings(measures[k], tokens)}
-        for k, x in gaps.items()
+        k: {"gap": round(x, 4), "share": share(x), "findings": found[k]} for k, x in gaps.items()
     }
     return {
         "gap": round(whole, 4),
@@ -231,7 +242,8 @@ def makeup(grade: dict[str, Any], measures: dict[str, Measure], c: Comparison) -
 def _habits(dims: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     """The single things to practice, the costliest first: each finding of a dimension, with
     the dimension's share of the gap split among its findings by how often each showed (a
-    dimension with a gap and no finding counts as one habit)."""
+    dimension with a gap and no finding counts as one habit). Findings of several lines that
+    showed in one line only aren't habits (pooled_makeup)."""
     out = []
     for k, d in dims.items():
         if d["share"] <= 0:
@@ -239,6 +251,8 @@ def _habits(dims: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
         fs = d["findings"] or [{"expected": None, "heard": None, "count": 1}]
         total = sum(int(f["count"]) for f in fs)
         for f in fs:
+            if f.get("sure") is False:
+                continue
             out.append(
                 {
                     "dimension": k,
@@ -273,6 +287,67 @@ def _findings(m: Measure, tokens: Counter[str]) -> list[dict[str, Any]]:
             }
         )
     return sorted(out, key=lambda f: -int(f["count"]))
+
+
+# Several lines read (the Accentometer), pooled into one take's worth. A line of random words,
+# said one by one, shows only the single sounds and each word's stress: a list has no phrase
+# to give rhythm, melody, pace, pauses or links.
+IN_A_LIST = ("vowels", "consonants", "word_stress")
+# A finding is sure, worth showing as an example and practicing, when it showed in this many
+# lines: one slip in one line may be a slip, or the recognizer's.
+SURE_LINES = 2
+
+type Counted = dict[str, tuple[float | None, int]]  # dimension -> (raw, chances)
+
+
+def counted(measures: dict[str, Measure]) -> Counted:
+    return {k: (m.raw, m.chances) for k, m in measures.items()}
+
+
+def pool(lines: Sequence[tuple[Counted, bool]]) -> dict[str, float | None]:
+    """Each dimension's raw distance over several lines (each: its measures, and whether it
+    is a list of words): the lines' own, averaged with their chances as weights, so a share
+    becomes all the hits over all the chances. None where no line measured it."""
+    out: dict[str, float | None] = {}
+    for d in DIMENSIONS:
+        num = den = 0.0
+        for m, listed in lines:
+            raw, n = m.get(d.id, (None, 0))
+            if raw is None or n <= 0 or (listed and d.id not in IN_A_LIST):
+                continue
+            num, den = num + raw * n, den + n
+        out[d.id] = num / den if den else None
+    return out
+
+
+def pooled_makeup(
+    grade: dict[str, Any], lines: Sequence[tuple[int, dict[str, list[dict[str, Any]]]]]
+) -> dict[str, Any]:
+    """makeup over several lines (each: its index, its findings): the same sound said as
+    the same other merged, its rows marked with their line, and sure when it showed in
+    SURE_LINES lines or more."""
+    merged: dict[str, dict[tuple[Any, Any], dict[str, Any]]] = {}
+    for i, found in lines:
+        for k, fs in found.items():
+            for f in fs:
+                m = merged.setdefault(k, {}).setdefault(
+                    (f["expected"], f["heard"]),
+                    {"expected": f["expected"], "heard": f["heard"], "count": 0, "of": None,
+                     "rows": [], "lines": set()},
+                )  # fmt: skip
+                m["count"] += int(f["count"])
+                if f["of"] is not None:
+                    m["of"] = (m["of"] or 0) + int(f["of"])
+                m["rows"] += [r | {"line": i} for r in f["rows"]]
+                m["lines"].add(i)
+    out: dict[str, list[dict[str, Any]]] = {}
+    for d in DIMENSIONS:
+        fs = [
+            f | {"lines": len(f["lines"]), "sure": len(f["lines"]) >= SURE_LINES}
+            for f in merged.get(d.id, {}).values()
+        ]
+        out[d.id] = sorted(fs, key=lambda f: (not f["sure"], -int(f["count"])))
+    return _makeup(grade, out)
 
 
 def to_dict() -> dict[str, Any]:
@@ -373,7 +448,7 @@ def _sounds(pairs: Sequence[Pair], extra: Sequence[Extra], c: Comparison, kind: 
         Row((p.word, "nothing", f"[{sym}] {where} {_sound(p, c)}"), True, *_times(p))
         for p, where, _, sym in extra
     ]
-    return Measure(raw, steps, TOKEN_COLUMNS, tuple(rows))
+    return Measure(raw, steps, TOKEN_COLUMNS, tuple(rows), len(pairs))
 
 
 def _breaks(e: Extra, c: Comparison) -> bool:
@@ -437,7 +512,7 @@ def _connected(both: Sequence[Pair], breaks: Sequence[Extra], c: Comparison) -> 
         f"The model reduces {len(places)} sounds and links {links} pairs of words",
         f"You don't in {len(rows)}: {len(rows)} ÷ {total} = {raw:.2f}",
     )
-    return Measure(raw, steps, ("where", "the model", "you"), tuple(rows))
+    return Measure(raw, steps, ("where", "the model", "you"), tuple(rows), total)
 
 
 # A word's strong syllable is clear when its weight beats the next vowel's by this much (the
@@ -487,7 +562,8 @@ def _placement(vowels: Sequence[Pair], c: Comparison) -> Measure:
         f"Your strong syllable is another in {len(rows)}: {len(rows)} ÷ {counted} = "
         f"{len(rows) / counted:.2f}",
     )
-    return Measure(len(rows) / counted, steps, ("word", "stressed", "your strongest"), tuple(rows))
+    columns = ("word", "stressed", "your strongest")
+    return Measure(len(rows) / counted, steps, columns, tuple(rows), counted)
 
 
 def _rhythm(vowels: Sequence[Pair], c: Comparison) -> Measure:
@@ -528,7 +604,7 @@ def _rhythm(vowels: Sequence[Pair], c: Comparison) -> Measure:
         )
         for p in vowels
     )
-    return Measure(raw, steps, ("word", "vowel", "stress", "model ms", "you ms"), rows)
+    return Measure(raw, steps, ("word", "vowel", "stress", "model ms", "you ms"), rows, len(vowels))
 
 
 # The melody (Cheng 2011, Pearson's read-aloud scoring): each word's pitch curve, sampled at
@@ -591,7 +667,7 @@ def _melody(c: Comparison) -> Measure:
         "Per word: the root mean square gap to the nearest voice's curve",
         f"Mean over {len(gaps)} words = {raw:.2f}",
     )
-    return Measure(raw, steps, ("word", "nearest", "gap (SD)"), tuple(rows))
+    return Measure(raw, steps, ("word", "nearest", "gap (SD)"), tuple(rows), len(gaps))
 
 
 def _pace(both: Sequence[Pair]) -> Measure:
@@ -608,7 +684,7 @@ def _pace(both: Sequence[Pair]) -> Measure:
         "pauses left out)",
         f"Slower by log₂({mine:.2f} ÷ {theirs:.2f}), 0 if faster, = {raw:.2f}",
     )
-    return Measure(raw, steps)
+    return Measure(raw, steps, chances=len(both))
 
 
 # A silence between words longer than this is a pause (s): the usual threshold in fluency
@@ -642,4 +718,5 @@ def _pauses(both: Sequence[Pair]) -> Measure:
         f"the model's gap is shorter: {extra}",
         f"{extra} ÷ {len(spans)} words = {extra / len(spans):.2f}",
     )
-    return Measure(extra / len(spans), steps, ("between", "model ms", "you ms"), tuple(rows))
+    columns = ("between", "model ms", "you ms")
+    return Measure(extra / len(spans), steps, columns, tuple(rows), len(spans))
