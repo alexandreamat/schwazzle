@@ -195,7 +195,7 @@ function drawReveal() {
   box.innerHTML = `
     <h2>Your accent</h2>
     <div class="acc-big">${Math.round(g.score)}<span>% native</span></div>
-    ${acc.result.band ? `<div class="small muted">Sure to within ${Math.round((acc.result.band[1] - acc.result.band[0]) / 2)} points: ${acc.result.lines} lines read</div>` : ""}
+    ${acc.result.band ? `<div class="small muted">${acc.result.session?.sure ? `Sure to within ${Math.round((acc.result.band[1] - acc.result.band[0]) / 2)} points` : `Not sure yet: between ${Math.round(acc.result.band[0])} and ${Math.round(acc.result.band[1])}`}, ${acc.result.lines} lines read</div>` : ""}
     ${accScale(g.score, nativeScore(), acc.result.band)}
     <h3 class="acc-made">What your accent is made of ${infoButton("makeup")}</h3>
     ${infoText("makeup", "Each part's share of the distance between you and a typical native speaker. Tap a part.")}
